@@ -11,6 +11,7 @@ from .core.registry import discover
 from .core.pipeline import validated_config
 from .core.context import AnalysisContext,TABLES
 from .services.results import load_result
+from .core.match_type import classification_of
 from .version import APP_VERSION
 
 @asynccontextmanager
@@ -92,7 +93,7 @@ def result(jid:str):
     for mid,m in r['modules'].items():
         modules[mid]={**{k:v for k,v in m.items() if k not in ('evidence','metrics')},'evidence_count':len(m.get('evidence',[])),
             'metrics':[{**metric,'evidence_count':len(metric['evidence_refs']),'evidence_refs':metric['evidence_refs'][:5]} for metric in m.get('metrics',[])]}
-    return {**r,'modules':modules}
+    return {**r,'modules':modules,'match_classification':classification_of(r)}
 @app.get('/api/jobs/{jid}/round-stats')
 def round_stats(jid:str,round_id:str|None=None,player:str|None=None):
     details=result_of(jid)['modules'].get('basic_stats',{}).get('details',{})
@@ -144,10 +145,12 @@ def export(jid:str,format:str):
     raise HTTPException(400,'只支持 json/csv/html')
 @app.post('/api/aggregate')
 def aggregate(body:dict):
-    groups={};seen=set()
+    groups={};seen=set();excluded=[]
     for jid in body.get('job_ids',[]):
         r=result_of(jid)
         if r['demo']['demo_hash'] in seen:continue
+        match=classification_of(r)
+        if match.get('excluded'):excluded.append({'job_id':jid,'kind':match['kind'],'reason':match['reason']});continue
         seen.add(r['demo']['demo_hash'])
         for mid,module in r['modules'].items():
             for m in module['metrics']:
@@ -165,7 +168,7 @@ def aggregate(body:dict):
                 else:
                     if g['unavailable_demos']:g['value']=None
                     elif m['value'] is not None:g['value']+=m['value']
-    return {'distinct_demos':len(seen),'metrics':list(groups.values()),'limitations':['相同哈希只合并一次；仅相同参数/版本；分位数不平均，需导出样本重算']}
+    return {'distinct_demos':len(seen),'metrics':list(groups.values()),'excluded_jobs':excluded,'limitations':['相同哈希只合并一次；仅相同参数/版本；分位数不平均，需导出样本重算','拼刀局（全近战武器对局）不参与合并']}
 @app.get('/api/storage')
 def storage():
     return {'root':str(DATA),'groups':{name:sum(p.stat().st_size for p in (DATA/name).rglob('*') if p.is_file()) for name in ['uploads','facts','module_cache','results']},'policy':'清理应用内原始副本后，高频事实/证据仍可复查；无法补抽缺失字段。外部原始文件与旧 demo_output 永不删除。'}

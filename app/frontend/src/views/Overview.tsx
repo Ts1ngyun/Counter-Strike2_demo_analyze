@@ -190,6 +190,9 @@ export default function Overview({
 
   return (
     <div className="overview">
+      {result.match_classification?.excluded && (
+        <Callout tone="warn" title="拼刀局：不录入存档与多场汇总">{result.match_classification.reason}</Callout>
+      )}
       <section className="match-hero">
         <div className="match-hero-main">
           <div className="report-label"><span>比赛档案</span><span>MATCH REPORT / CS2</span></div>

@@ -37,6 +37,7 @@ export type Job = {
   updated: number;
   map_name?: string | null;
   patch_version?: string | null;
+  match_kind?: string | null;
 };
 
 export type Result = {
@@ -51,6 +52,7 @@ export type Result = {
   capabilities?: Obj;
   fields?: Obj;
   contract_version?: number;
+  match_classification?: {kind: 'melee_only' | 'standard' | 'unknown'; excluded: boolean; reason: string; melee_kills?: number};
 };
 
 export type RoundStatRow = {
