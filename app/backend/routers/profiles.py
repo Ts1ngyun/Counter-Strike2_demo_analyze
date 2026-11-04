@@ -8,7 +8,6 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from ..core.common import DATA, dumps, fingerprint, read_json
 from ..services.results import load_result
-from ..core.match_type import classification_of
 
 router = APIRouter(prefix='/api/profiles', tags=['personal archives'])
 
@@ -155,9 +154,6 @@ def save_players(profile_id: str, body: SaveInput):
     if any(not p.isascii() or not p.isdecimal() or p == '0' for p in player_ids):
         raise HTTPException(422, 'SteamID 必须为非零十进制字符串')
     result = load_result(body.job_id)
-    match = classification_of(result)
-    if match.get('excluded'):
-        raise HTTPException(422, '这场是拼刀局（全近战武器对局），不录入存档：' + match['reason'])
     snapshots = [(pid, player_snapshot(result, pid)) for pid in player_ids]
     outcome = []
     with connect() as con:

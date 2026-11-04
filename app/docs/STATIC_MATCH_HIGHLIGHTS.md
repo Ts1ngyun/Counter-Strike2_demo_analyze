@@ -13,7 +13,7 @@ The section follows the selected player, the single-round statistics mode, and t
 
 ## Counting rules
 
-- Only complete official scoring rounds enter analysis. Warmup, knife rounds and restarts that do not count toward the score follow the existing round classifier and are excluded. A scoring round with only knife kills remains eligible.
+- Only complete official scoring rounds enter analysis. Warmup, knife rounds and restarts follow the existing round classifier and are excluded. A knife round is a live round whose attack events (`weapon_fire`, `player_hurt`, `player_death`) all use melee weapons; it is excluded even if the server changed the score for it. A round with a knife kill and any firearm attack remains eligible.
 - Opponent rows use enemy `player_death` events whose attacker/victim identities and team fields match the round roster. Suicide, team kills and world deaths do not earn opponent kills or multi-kills. Zero-interaction opponents still appear from the per-round roster.
 - A three-kill round is counted once under three kills, never also under two kills.
 - A clutch attempt starts when a team has exactly one player alive and at least one opponent alive. The opponent count at that moment defines its 1vN category; later deaths do not reclassify it. Each side can have at most one attempt per round. Both sides may have a 1v1 attempt.

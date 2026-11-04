@@ -6,7 +6,6 @@ from .common import APP,DATA,VERSION,PROVIDERS_VERSION,save,read_json,fingerprin
 from .registry import discover,Analyzer,topo
 from .context import AnalysisContext
 from .contracts import metric_validator,evidence_validator
-from .match_type import classify_context
 from . import jobs
 from ..adapters.demo.parser import extract
 from ..features.build import build,VERSION as FEATURE_VERSION
@@ -79,7 +78,6 @@ def worker(jid):
             extract(j['source'],root,j['demo_hash'],fields,progress,cancel)
             save(root/'complete.json',fact_identity)
         context=AnalysisContext(root)
-        match_classification=classify_context(context)
         provider_hash=fingerprint({'identities':context.providers.identities,'weapon_config':context.providers.weapons.data,'code':hash_file(APP/'backend/providers/__init__.py')})
         feature_identity={'facts':fact_identity,'version':FEATURE_VERSION,'provider':provider_hash,'code':hash_file(APP/'backend/features/build.py')}
         needs_features=any(manifests[mid]['feature_dependencies'] for mid in config['modules'])
@@ -124,9 +122,9 @@ def worker(jid):
                 result['metrics']=[m for m in result['metrics'] if m['scope'].get('player_id') in config['players']]
                 result['evidence']=[e for e in result['evidence'] if e.get('player_id') in config['players']]
         elapsed=time.perf_counter()-started
-        output={'contract_version':1,'job_id':jid,'demo':context.meta,'facts_path':str(root),'capabilities':context.capabilities,'fields':context.fields,'players':context.query('players').to_dict('records'),'rounds':context.rounds(),'match_classification':match_classification,'config':config,'modules':results,'performance':{'wall_seconds':elapsed,'peak_sampled_worker_rss_bytes':peak[0],'rss_sample_interval_ms':50,'facts_bytes':sum(f.stat().st_size for f in root.rglob('*') if f.is_file()),'facts_cache_hit':reused},'limitations':['仅验证一个真实 demo 的补丁/地图','未完成 TrueView 客户端预测重建','没有职业/段位对比基线']}
+        output={'contract_version':1,'job_id':jid,'demo':context.meta,'facts_path':str(root),'capabilities':context.capabilities,'fields':context.fields,'players':context.query('players').to_dict('records'),'rounds':context.rounds(),'config':config,'modules':results,'performance':{'wall_seconds':elapsed,'peak_sampled_worker_rss_bytes':peak[0],'rss_sample_interval_ms':50,'facts_bytes':sum(f.stat().st_size for f in root.rglob('*') if f.is_file()),'facts_cache_hit':reused},'limitations':['仅验证一个真实 demo 的补丁/地图','未完成 TrueView 客户端预测重建','没有职业/段位对比基线']}
         destination=DATA/'results'/jid/'result.json';save(destination,output)
-        save(destination.with_name('summary.json'),{'map_name':context.meta['header'].get('map_name'),'patch_version':context.meta['header'].get('patch_version'),'match_kind':match_classification['kind']})
+        save(destination.with_name('summary.json'),{'map_name':context.meta['header'].get('map_name'),'patch_version':context.meta['header'].get('patch_version')})
         jobs.update(jid,status='partial' if failures or any(v['status']!='succeeded' for v in results.values()) else 'succeeded',stage='完成',detail=f'{elapsed:.1f} 秒；'+('复用事实缓存' if reused else '完成原始文件解析'),result=str(destination),error=dumps(failures) if failures else None)
     except InterruptedError:jobs.update(jid,status='cancelled',stage='已取消',detail='合作式取消；未完成缓存未发布')
     except BaseException as ex:jobs.update(jid,status='failed',stage='失败',error=str(ex),detail=traceback.format_exc())

@@ -142,7 +142,7 @@ export default function Jobs({jobs, active, result, onSelect, onCancel, onRetry,
                         <td><input type="checkbox" aria-label={'选择 ' + item.filename} disabled={!terminal} checked={chosenJobs.includes(item.id)} onChange={event => setChosenJobs(event.target.checked ? [...chosenJobs, item.id] : chosenJobs.filter(id => id !== item.id))} /></td>
                         <td>
                           <strong className="queue-file">{item.filename}</strong>
-                          <small>{item.map_name || '地图未知'} · {item.id.slice(0, 8)}{item.match_kind === 'melee_only' ? ' · 拼刀局' : ''}</small>
+                          <small>{item.map_name || '地图未知'} · {item.id.slice(0, 8)}</small>
                         </td>
                         <td><Badge status={item.status} /></td>
                         <td className="queue-stage">
@@ -183,7 +183,6 @@ export default function Jobs({jobs, active, result, onSelect, onCancel, onRetry,
           {aggregate ? (
             <>
               <div className="aggregate-head"><strong>{aggregate.distinct_demos} 个不同 demo</strong><span>{aggregate.metrics?.length || 0} 组可比指标{chosenJobs.length > aggregate.distinct_demos ? ' · 所选任务中有 ' + (chosenJobs.length - aggregate.distinct_demos) + ' 个重复内容，只计一次' : ''}</span></div>
-              {aggregate.excluded_jobs?.length > 0 && <p className="muted">已排除 {aggregate.excluded_jobs.length} 场拼刀局（全近战武器对局）：{aggregate.excluded_jobs.map((x: Obj) => jobs.find(item => item.id === x.job_id)?.filename || x.job_id).join('、')}</p>}
               <div className="table-scroll">
                 <table>
                   <thead><tr><th>模块 / 指标</th><th>范围</th><th>合并值</th><th>场数</th><th>覆盖率</th><th>质量</th></tr></thead>
