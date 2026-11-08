@@ -1,6 +1,6 @@
 # CS2 Demo Evidence Lab
 
-**1.0.1** · 源码整合包；首次需要 Python 3.12（64 位）与 Node.js 24。外层 `START.cmd` 启动，`STOP.cmd` 关闭。
+**1.1.0** · Windows x64 运行包内置 Web UI，需 Python 3.12 x64。Mac M 系列仅作为开发环境，见 [Mac 开发工作流](app/docs/MAC_DEVELOPMENT.md)。
 **用于 Counter-Strike 2 demo 分析与比赛复盘的离线工作台。**
 
 [English](README.md) · 简体中文
@@ -22,16 +22,16 @@
 | 2D 战术回放 | 离线雷达底图、玩家位置与朝向、事件定位、片段收藏、备注和绘图。 |
 | 个人存档 | 一个存档收录多个 SteamID，独立玩家趋势、重复比赛去重及历史快照。 |
 
-提供浅色、深色和跟随系统主题，以及舒适、紧凑布局。默认隐藏 100% 覆盖率标签和技术明细。
+提供四套主题、中英界面，以及全屏和窄窗口自适应布局。默认隐藏 100% 覆盖率标签和技术明细。
 
 ## 快速开始
 
 随附启动脚本面向 **Windows**。
 
-**环境要求：** Python 3.12（64 位）与 Node.js 24，均需加入 PATH。
+**运行要求：** Python 3.12 x64 加入 PATH。Windows Release 已含构建好的前端；只有源码开发或重新构建才需要 Node.js 24。
 
 1. 下载或克隆仓库。
-2. 运行 `app/setup.cmd` 安装依赖并构建前端；首次安装需要联网。
+2. 解压 Windows Release 后运行外层 `START.cmd`，首次联网安装 Python 依赖；从源码启动还需 Node.js 24 构建前端。
 3. 运行 `app/start.cmd`，打开 [http://127.0.0.1:8765](http://127.0.0.1:8765)。
 4. 导入 `.dem` 文件，分析完成后选择对应场次。
 5. 使用 `app/stop.cmd` 停止本地服务。
@@ -85,3 +85,9 @@ npm.cmd run build --prefix app/frontend
 
 内置雷达底图来源于 Awpy-data / Valve，来源与版权信息见 [地图资源声明](app/frontend/public/maps/NOTICE.txt)。第三方依赖遵循各自许可证。
 
+## 1.1.0 开发文档
+
+- [三人分工与未完成功能](app/docs/TEAM_PLAN_1.1.0.md)
+- [接口与合并约定](app/docs/INTEGRATION_API_1.1.0.md)
+- [3D 回放接入合同（待开发）](app/docs/REPLAY_3D_CONTRACT.md)
+- [静态外观、对位、多杀与残局](app/docs/STATIC_MATCH_HIGHLIGHTS.md)

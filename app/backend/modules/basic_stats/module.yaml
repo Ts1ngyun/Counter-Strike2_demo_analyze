@@ -1,8 +1,9 @@
 {
   "id": "basic_stats",
-  "version": "1.3.0",
+  "version": "1.4.1",
   "contract_version": 1,
   "title": "基础比赛统计",
+  "title_en": "Basic match stats",
   "status": "active",
   "enabled": true,
   "description": "基础比赛统计",
@@ -48,7 +49,12 @@
     "head_hurt_events_per_fire",
     "grenade_damage_raw",
     "raw_damage",
-    "round_swing"
+    "round_swing",
+    "multi_kill_rate",
+    "multikill_2k",
+    "multikill_3k",
+    "multikill_4k",
+    "multikill_5k_plus"
   ],
   "views": [
     "summary_cards",

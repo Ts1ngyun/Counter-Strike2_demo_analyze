@@ -81,6 +81,7 @@ def build_card(pid, start, end, anchor, death, events, shots, state_at, dt, prov
         for e in sorted(relevant, key=lambda e: (e['tick'], e['event_id']))]
     suffix = death['event_id'] if death else f'{pid}:{start}:{anchor}'
     return {'evidence_id': 'combat:'+suffix, 'kind': 'combat_review', 'round_id': rid, 'player_id': pid,
+        'team': before.get('team_num') if before else None,
         'tick': start, 'end_tick': end, 'anchor_tick': anchor, 'start_time': start*dt, 'end_time': end*dt,
         'review_type': 'death' if death else 'engagement', 'judgement': 'review_candidate', 'quality': 'derived',
         'weapon': provider.normalize(before.get('active_weapon_name')) if before else None,
@@ -141,13 +142,18 @@ def analyze(ctx, p, cancel, progress):
             evidence.append(build_card(pid,start,end,anchor,death,events,shots,state_at,dt,ctx.providers.weapons,rid,p))
     evidence.sort(key=lambda e: (-e['priority'], e['round_id'], e['anchor_tick'], e['player_id']))
     groups=defaultdict(list)
-    for e in evidence: groups[e['player_id']].append(e)
+    for e in evidence:
+        groups[(e['player_id'],None)].append(e)
+        if e.get('team') in (2,3):groups[(e['player_id'],e['team'])].append(e)
     metrics=[]
-    for pid, rows in groups.items():
+    for (pid,team), rows in groups.items():
+        scope={'player_id':pid}
+        if team in (2,3):scope['team']=team
+        side_basis='both' if team is None else 'observed_round_roster'
         for mid, predicate in [('review_clips',lambda e:True),('death_clips',lambda e:e['review_type']=='death'),
                 ('flagged_clips',lambda e:bool(e['tags']))]:
             chosen=[e for e in rows if predicate(e)]
-            metrics.append(metric(MID,mid,len(chosen),{'player_id':pid},eligible=len(rows),evidence=[e['evidence_id'] for e in chosen],sample_unit='clip',
+            metrics.append(metric(MID,mid,len(chosen),scope,eligible=len(rows),evidence=[e['evidence_id'] for e in chosen],side_basis=side_basis,sample_unit='clip',
                 method='完整回合中的事件复盘片段；标签不是失误判定',limitations=['片段可能重叠，不能把数量解释为独立交战次数']))
-    return {'status':'succeeded','metrics':metrics,'evidence':evidence,'details':{'notes':['默认按可解释的复盘优先级排序。','换弹、手持道具、多名伤害来源等均是情形标签，不自动判错。','前 10 条为本场优先复盘建议；可以人工标注问题、合理选择或不确定。'],
+    return {'status':'succeeded','metrics':metrics,'evidence':evidence,'details':{'side_support':{'supported':True,'teams':[2,3],'basis':'observed_round_roster','reason':None},'notes':['默认按可解释的复盘优先级排序。','换弹、手持道具、多名伤害来源等均是情形标签，不自动判错。','前 10 条为本场优先复盘建议；可以人工标注问题、合理选择或不确定。'],
         'recommended_evidence_ids':[e['evidence_id'] for e in evidence[:10]], 'priority_rule':'reload=3, utility=3, multiple attackers=2, moving first shot=2, blind event=1, trade=1'}}

@@ -81,30 +81,8 @@ button.primary,.button.primary,.upload-card { border-radius:12px; }
 .explain-lead { margin:10px 0; font-size:14px; }
 .explain-estimate { color:var(--warn); font-size:11px; }
 
-/* Static frosted surfaces: no backdrop sampling or continuously moving background. */
-body::after { content:''; position:fixed; inset:0; z-index:-1; pointer-events:none; background:radial-gradient(ellipse at 15% 20%,color-mix(in srgb,var(--accent) 14%,transparent),transparent 45%),radial-gradient(ellipse at 85% 70%,color-mix(in srgb,var(--accent-2) 10%,transparent),transparent 42%); opacity:.65; }
-body::before { z-index:-2; }
-:is(.sidebar,.topbar,.match-hero,.start-hero,.panel,.filter-bar,.stat-card,.performance-strip article,.modal,.explain-pop) {
-  background:linear-gradient(135deg,#ffffff18,transparent 55%),color-mix(in srgb,var(--surface) 94%,transparent);
-  border-color:var(--border); box-shadow:inset 0 1px 0 #ffffff70,inset 1px 0 0 #ffffff24,0 8px 24px #00000008;
-}
-:root[data-theme="dark"] :is(.stat-card,.performance-strip article,.panel,.sidebar,.topbar,.filter-bar,.modal,.explain-pop) { background:linear-gradient(135deg,#ffffff09,transparent 60%),var(--surface); box-shadow:inset 0 1px 0 #ffffff20,0 8px 24px #00000018; }
-.topbar,.modal,.explain-pop { background:linear-gradient(135deg,#ffffff09,transparent 60%),var(--surface); }
-/* Also neutralize legacy declarations on drawers and modal overlays. */
-*,*::before,*::after { backdrop-filter:none!important; -webkit-backdrop-filter:none!important; }
-@media(prefers-reduced-motion:no-preference) {
-  :root[data-motion="full"] .stat-card { transition:transform .22s ease,box-shadow .22s ease,border-color .22s ease; }
-  :root[data-motion="full"] .stat-card:hover { transform:translateY(-3px); box-shadow:inset 0 1px 0 #ffffff70,0 12px 30px #00000015; }
-  :root[data-motion="full"] button { transition:background .2s ease,transform .16s ease,box-shadow .2s ease; }
-  :root[data-motion="full"] button:active { transform:scale(.97); }
-  :root[data-motion="full"] .metric-group { animation:glass-enter .4s ease-out both; }
-  :root[data-motion="full"] .performance-strip article { animation:glass-enter .4s ease-out both; }
-  :root[data-motion="full"] .performance-strip article:nth-child(2) { animation-delay:.04s; }
-  :root[data-motion="full"] .performance-strip article:nth-child(3) { animation-delay:.08s; }
-  :root[data-motion="full"] .performance-strip article:nth-child(4) { animation-delay:.12s; }
-  :root[data-motion="full"] .performance-strip article:nth-child(5) { animation-delay:.16s; }
-}
-:root[data-motion="reduce"] body::after,:root[data-motion="reduce"] .metric-group,:root[data-motion="reduce"] .performance-strip article { animation:none; }
+/* Surfaces stay static; the optional wallpaper is rendered once. */
+*,*::before,*::after { backdrop-filter:none; -webkit-backdrop-filter:none; }
 @media(max-width:900px) {
   .analysis[data-layout="list"] .stat-card { grid-template-columns:minmax(130px,1fr) 100px 90px; }
   .analysis[data-layout="list"] .stat-line { grid-column:1 / -1; grid-row:2; }

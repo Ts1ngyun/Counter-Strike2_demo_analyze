@@ -1,0 +1,62 @@
+/* Original local entrance: white sheet, ink, one acid-yellow block. */
+.entrance { min-height: 100vh; display: flex; flex-direction: column; background: var(--bg); color: var(--text); padding: 18px clamp(18px, 3vw, 42px) 16px; }
+.entrance-top { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding-bottom: 14px; border-bottom: 1px solid var(--border-strong); }
+.entrance-local { display: inline-flex; align-items: center; gap: 9px; color: var(--muted); font: 600 10px/1 var(--font-label); letter-spacing: .16em; text-transform: uppercase; }
+.entrance-local i { width: 7px; height: 7px; background: var(--accent); display: inline-block; }
+.entrance-top button { min-height: 34px; padding: 4px 8px; border: 0; background: transparent; color: var(--muted); font: 600 11px/1 var(--font-label); letter-spacing: .1em; }
+.entrance-top button:hover { color: var(--text); }
+.entrance-top button span { margin-left: 8px; color: var(--faint); }
+.entrance-sheet { position: relative; flex: 1; min-height: 650px; max-height: 880px; margin-top: 18px; border: 1px solid var(--border); overflow: hidden; background: var(--surface); }
+.entrance-copy { position: absolute; left: clamp(24px, 6vw, 100px); bottom: clamp(54px, 9vh, 120px); z-index: 4; width: min(720px, 66vw); }
+.entrance-kicker { display: inline-flex; align-items: center; gap: 10px; color: var(--muted); font: 600 11px/1 var(--font-label); letter-spacing: .2em; text-transform: uppercase; }
+.entrance-kicker::before { content: ''; width: 36px; height: 1px; background: var(--text); }
+.entrance-copy h1 { margin: 22px 0 0; font-family: var(--font-sans); font-size: clamp(56px, 7.8vw, 120px); line-height: .98; letter-spacing: -.06em; font-weight: 700; }
+.entrance-copy h1 em { font-style: normal; position: relative; display: inline-block; padding: 0 .12em .06em 0; }
+.entrance-copy h1 em::after { content: ''; position: absolute; left: 0; right: .06em; bottom: .03em; height: .12em; background: var(--accent); z-index: -1; }
+.entrance-copy p { max-width: 49ch; margin: 24px 0 0; color: var(--text-2); font-size: 17px; line-height: 1.7; }
+.entrance-actions { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-top: 28px; }
+.entrance-enter { display: inline-flex; align-items: center; gap: 28px; min-height: 58px; padding: 0 22px; border: 1px solid #111; background: var(--accent); color: #111; font-size: 17px; font-weight: 700; }
+.entrance-enter:hover { background: #111; color: var(--accent); border-color: #111; }
+.entrance-actions > span { max-width: 30ch; color: var(--muted); font: 500 10px/1.5 var(--font-label); letter-spacing: .08em; text-transform: uppercase; }
+.entrance-index { position: absolute; right: clamp(26px, 5vw, 74px); top: 34px; display: flex; align-items: flex-start; gap: 10px; color: var(--text); z-index: 3; }
+.entrance-index b { font: 600 78px/.8 var(--font-label); letter-spacing: -.07em; }
+.entrance-index span { font: 600 10px/1.5 var(--font-label); letter-spacing: .16em; color: var(--muted); padding-top: 5px; }
+.entrance-mark { position: absolute; right: clamp(26px, 5vw, 74px); bottom: clamp(70px, 10vh, 118px); z-index: 3; display: flex; flex-direction: column; align-items: flex-end; font-family: var(--font-label); line-height: .78; letter-spacing: -.06em; }
+.entrance-mark span { font-size: 27px; font-weight: 600; color: var(--muted); }
+.entrance-mark strong { font-size: clamp(70px, 9vw, 150px); font-weight: 600; }
+.entrance-mark i { width: 100%; height: 12px; margin-top: 12px; background: var(--accent); }
+.entrance-grid { position: absolute; inset: 0; z-index: 1; display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); }
+.entrance-grid i { border-right: 1px solid var(--rule-soft); border-bottom: 1px solid var(--rule-soft); }
+.entrance-grid i:nth-child(3n) { border-right: 0; }
+.entrance-grid i:nth-child(n+7) { border-bottom: 0; }
+.entrance-coord { position: absolute; left: 22px; top: 18px; color: var(--faint); font: 500 9px/1 var(--font-label); letter-spacing: .14em; }
+.entrance-rail { position: absolute; left: 18px; top: 48%; z-index: 3; writing-mode: vertical-rl; color: var(--muted); font: 600 9px/1 var(--font-label); letter-spacing: .22em; }
+.entrance-stamp { position: absolute; left: clamp(24px, 6vw, 100px); top: 34px; display: flex; align-items: center; gap: 9px; z-index: 3; color: var(--faint); font: 500 9px/1 var(--font-label); letter-spacing: .1em; }
+.entrance-stamp b { padding: 3px 5px; background: #111; color: var(--accent); font-weight: 600; letter-spacing: .08em; }
+.entrance-stamp i { width: 30px; height: 1px; background: var(--border-strong); }
+.entrance-bottom { position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; display: flex; justify-content: space-between; gap: 12px; padding: 13px 18px; background: #111; color: #f7f7f2; font: 500 9px/1 var(--font-label); letter-spacing: .15em; text-transform: uppercase; }
+.entrance-footer { display: flex; justify-content: space-between; gap: 14px; padding: 12px 0 0; color: var(--faint); font: 500 9px/1 var(--font-label); letter-spacing: .13em; }
+@media (max-width: 900px) {
+  .entrance-sheet { min-height: 680px; }
+  .entrance-copy { width: calc(100% - 48px); bottom: 92px; }
+  .entrance-copy h1 { font-size: clamp(52px, 13vw, 92px); }
+  .entrance-mark { right: 22px; bottom: 92px; opacity: .12; }
+  .entrance-mark strong { font-size: 100px; }
+  .entrance-index { top: 24px; right: 22px; }
+  .entrance-index b { font-size: 48px; }
+  .entrance-index span { font-size: 8px; }
+  .entrance-stamp { left: 22px; top: 22px; }
+  .entrance-stamp span, .entrance-stamp i { display: none; }
+  .entrance-rail { display: none; }
+}
+@media (max-width: 520px) {
+  .entrance { padding: 12px; }
+  .entrance-sheet { min-height: 620px; margin-top: 12px; }
+  .entrance-copy { left: 18px; bottom: 78px; width: calc(100% - 36px); }
+  .entrance-copy h1 { font-size: clamp(44px, 15vw, 68px); }
+  .entrance-copy p { font-size: 15px; margin-top: 18px; }
+  .entrance-actions { margin-top: 20px; }
+  .entrance-enter { width: 100%; justify-content: space-between; }
+  .entrance-footer { flex-direction: column; gap: 5px; }
+  .entrance-bottom { font-size: 8px; letter-spacing: .06em; }
+}

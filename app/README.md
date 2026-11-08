@@ -1,4 +1,4 @@
-> **1.0.1**：使用外层 START.cmd / STOP.cmd。首次需要 Python 3.12（64 位）及 Node.js 24；参见外层使用说明.txt。
+> **1.1.0**：Windows Release 内置前端，运行需 Python 3.12 x64；源码开发需 Node.js 24。外层 START.cmd / STOP.cmd 启停。Mac 仅用于开发。
 
 # CS2 Demo Evidence Lab
 
@@ -6,6 +6,7 @@
 
 当前开发电脑已准备好依赖；合作伙伴收到源码包后，先安装 Python 3.12（64 位）和 Node.js 24，再运行 setup.cmd，完成后运行 start.cmd。源码包不是免安装 EXE。
 
+开发入口：[Mac 开发工作流](docs/MAC_DEVELOPMENT.md)。最终用户平台为 Windows x64。
 
 | 模块 | 当前交付 |
 |---|---|

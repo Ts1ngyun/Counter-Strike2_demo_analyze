@@ -1,0 +1,5 @@
+/* Metric assessment colours and their text equivalents. */
+.metric-good { color: var(--ok); }
+.metric-poor { color: var(--bad); }
+.metric-neutral { color: var(--text); }
+.metric-good .metric-mark, .metric-poor .metric-mark { font-size: 9px; }

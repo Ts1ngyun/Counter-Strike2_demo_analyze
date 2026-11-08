@@ -1,268 +1,193 @@
-import {BackgroundPanel} from '../theme/Background';
 import React, {useEffect, useState} from 'react';
+import {BackgroundPanel} from '../theme/Background';
 import Icon, {type IconName} from '../ui/Icon';
 import {Field, Modal, Segmented} from '../ui/primitives';
 import {PARAM_NAMES} from '../explain/MetricExplain';
 import type {Obj} from '../app/format';
-import {
-  autoFixPalette, contrastReport, defaultCustom, defaults, normalizeHex, PALETTES,
-  type CustomPair, type PaletteId, type Preferences,
-} from '../theme/appearance';
+import {defaults, THEMES, type Preferences, type ThemeStyle} from '../theme/appearance';
+import {useI18n} from '../i18n';
 import './chrome.css';
 
-export type Tab = 'overview' | 'analysis' | 'replay' | 'profiles' | 'jobs';
+export type Tab = 'overview' | 'analysis' | 'profiles' | 'replay' | 'jobs';
 
-const NAV: {id: Tab; label: string; hint: string; icon: IconName}[] = [
-  {id: 'overview', label: '概览', hint: '比分、回合与队列', icon: 'grid'},
-  {id: 'analysis', label: '比赛分析', hint: '指标与证据', icon: 'pulse'},
-  {id: 'replay', label: '2D 回放', hint: '位置、书签与画线', icon: 'play'},
-  {id: 'profiles', label: '个人存档', hint: '多 ID 与跨场趋势', icon: 'archive'},
-  {id: 'jobs', label: '任务与数据', hint: '队列、汇总与存储', icon: 'stack'},
+export const NAV: {id: Tab; labelKey: string; n: string; hintKey: string; icon: IconName}[] = [
+  {id: 'overview', labelKey: 'nav.matches', n: '01', hintKey: 'nav.matches.hint', icon: 'archive'},
+  {id: 'analysis', labelKey: 'nav.analysis', n: '02', hintKey: 'nav.analysis.hint', icon: 'pulse'},
+  {id: 'profiles', labelKey: 'nav.profiles', n: '03', hintKey: 'nav.profiles.hint', icon: 'users'},
+  {id: 'replay', labelKey: 'nav.replay', n: '04', hintKey: 'nav.replay.hint', icon: 'play'},
+  {id: 'jobs', labelKey: 'nav.jobs', n: '05', hintKey: 'nav.jobs.hint', icon: 'stack'},
 ];
 
-export function Sidebar({tab, onSelect, moduleTitle, paletteName, onAppearance, localOnly = true}: {
+export function Sidebar({tab, onSelect, onSettings, localOnly = true}: {
   tab: Tab;
   onSelect: (tab: Tab) => void;
-  moduleTitle?: string;
-  paletteName: string;
-  onAppearance: () => void;
+  onSettings: () => void;
   localOnly?: boolean;
 }) {
+  const {t} = useI18n();
   return (
-    <aside className="sidebar glass" aria-label="主导航区">
-      <div className="brand">
-        <span className="brand-mark"><Icon name="spark" size={22} /></span>
-        <div className="brand-text">
-          <strong>DEMO LAB</strong>
-          <span>战术复盘 / 本地分析</span>
-        </div>
-      </div>
-      <nav aria-label="主导航">
-        <span className="nav-label">WORKSPACE / 工作区</span>
-        {NAV.map((item, index) => (
-          <button
-            key={item.id}
-            type="button"
-            className={'nav-item' + (tab === item.id ? ' selected' : '')}
-            aria-current={tab === item.id ? 'page' : undefined}
-            onClick={() => onSelect(item.id)}
-          >
-            <span className="nav-index" aria-hidden="true">0{index + 1}</span><span className="nav-icon"><Icon name={item.icon} size={18} /></span>
-            <span className="nav-copy">
-              <span className="nav-title">{item.label}</span>
-              <small>{item.id === 'analysis' && moduleTitle ? moduleTitle : item.hint}</small>
-            </span>
+    <aside className="sidebar" aria-label={t('analysis.leftNav')}>
+      <button type="button" className="brand" onClick={() => onSelect('overview')} aria-label={t('app.title')}>
+        <span className="brand-mark" aria-hidden="true"><span className="brand-glyph">CS</span></span>
+        <span className="brand-text"><strong>DEMO LAB</strong><span>MATCH LEDGER</span></span>
+      </button>
+      <nav aria-label={t('analysis.leftNav')}>
+        {NAV.map(item => (
+          <button key={item.id} type="button" className={'nav-item' + (tab === item.id ? ' selected' : '')}
+            aria-current={tab === item.id ? 'page' : undefined} onClick={() => onSelect(item.id)}>
+            <span className="n" aria-hidden="true">{item.n}</span>
+            <span className="nav-copy"><span className="nav-title">{t(item.labelKey)}</span><span className="nav-sub">{t(item.hintKey)}</span></span>
+            <span className="nav-icon" aria-hidden="true"><Icon name={item.icon} size={18} /></span>
           </button>
         ))}
       </nav>
       <div className="sidebar-foot">
-        {localOnly && (
-          <div className="local-note">
-            <span className="live-dot" aria-hidden="true" />
-            <div><strong>仅在本机运行</strong><small>不上传云端 · 分析时可离线</small></div>
-          </div>
-        )}
-        <button type="button" className="theme-button" onClick={onAppearance} aria-label="主题与显示" aria-haspopup="dialog">
-          <span><strong>主题与显示</strong><small>{paletteName} · 明暗 / 自定义</small></span>
-          <Icon name="sliders" size={16} />
+        {localOnly && <div className="local-note"><span className="live-dot" aria-hidden="true" /><div><strong>{t('app.local')}</strong><small>{t('app.localNote')}</small></div></div>}
+        <button type="button" className="sidebar-settings" onClick={onSettings} aria-label={t('common.settings')} aria-haspopup="dialog">
+          <Icon name="settings" size={18} /><span>{t('common.settings')}</span>
         </button>
       </div>
     </aside>
   );
 }
 
-export function TopBar({title, eyebrow, children}: {title: React.ReactNode; eyebrow?: React.ReactNode; children?: React.ReactNode}) {
+export function TopBar({title, children, onSettings}: {title: React.ReactNode; children?: React.ReactNode; onSettings: () => void}) {
+  const {t} = useI18n();
   return (
     <header className="topbar">
-      <div className="page-heading">
-        {eyebrow && <span className="eyebrow">{eyebrow}</span>}
-        <h1>{title}</h1>
+      <span className="mobile-brand" aria-hidden="true"><span className="brand-mark"><span className="brand-glyph">CS</span></span>DEMO LAB</span>
+      <div className="topbar-crumb"><b>CS2</b><i aria-hidden="true" /><span>MATCH LEDGER</span><i aria-hidden="true" /><span>{title}</span></div>
+      <div className="topbar-actions">{children}
+        <button type="button" className="icon-button settings-trigger" onClick={onSettings} aria-label={t('common.settings')} title={t('common.settings')} aria-haspopup="dialog">
+          <Icon name="settings" size={18} />
+        </button>
       </div>
-      <div className="topbar-actions">{children}</div>
     </header>
   );
 }
 
-const themeOptions = [
-  {value: 'light', label: '明亮', icon: 'sun' as IconName},
-  {value: 'dark', label: '暗黑', icon: 'moon' as IconName},
-  {value: 'system', label: '跟随系统', icon: 'monitor' as IconName},
-];
-const motionOptions = [
-  {value: 'system', label: '跟随系统'},
-  {value: 'reduce', label: '减少动效'},
-];
-const densityOptions = [
-  {value: 'comfortable', label: '舒适'},
-  {value: 'compact', label: '紧凑'},
+export function MobileTabs({tab, onSelect, onSettings}: {tab: Tab; onSelect: (tab: Tab) => void; onSettings: () => void}) {
+  const {t} = useI18n();
+  return (
+    <nav className="mobile-tabs" aria-label={t('analysis.leftNav')}>
+      {NAV.map(item => (
+        <button key={item.id} type="button" aria-current={tab === item.id ? 'page' : undefined} onClick={() => onSelect(item.id)}>
+          <span className="n" aria-hidden="true">{item.n}</span>{t(item.labelKey)}
+        </button>
+      ))}
+      <button type="button" onClick={onSettings} aria-label={t('common.settings')}><span className="n" aria-hidden="true"><Icon name="settings" size={14} /></span>{t('common.settings')}</button>
+    </nav>
+  );
+}
+
+export type HeadFact = {value: React.ReactNode; unit?: string; label: string; note?: string};
+
+export function PageHeader({index, title, en, lede, facts, actions, compact = false}: {
+  index: string; title: React.ReactNode; en: string; lede?: React.ReactNode; facts?: HeadFact[]; actions?: React.ReactNode; compact?: boolean;
+}) {
+  return (
+    <header className={'page-head' + (compact ? ' compact' : '')}>
+      <div className="page-head-row">
+        <div className="page-title-block">
+          <span className="eyebrow"><span className="head-index">{index}</span>{en}</span>
+          <h1 className="page-title">{title}<span className="page-title-en">{en}</span></h1>
+          {lede && <p className="page-lede">{lede}</p>}
+          {actions && <div className="page-head-actions">{actions}</div>}
+        </div>
+        {facts && facts.length > 0 && <div className="head-facts">{facts.map(fact => (
+          <div className="head-fact" key={fact.label}><b>{fact.value}{fact.unit && <em>{fact.unit}</em>}</b><span>{fact.label}</span>{fact.note && <small>{fact.note}</small>}</div>
+        ))}</div>}
+      </div>
+    </header>
+  );
+}
+
+const displaySwitches: {key: keyof Preferences; labelKey: string; hintKey?: string}[] = [
+  {key: 'technicalDetails', labelKey: 'settings.technicalDetails'},
 ];
 
-const displaySwitches: {key: keyof Preferences; label: string; hint: string}[] = [
-  {key: 'fullCoverage', label: '显示全部覆盖率', hint: '100% 覆盖率默认隐藏，避免每张卡都重复一遍。'},
-  {key: 'sampleDetails', label: '显示样本明细', hint: '显示分子、分母、未知数与排除数。'},
-  {key: 'methodNotes', label: '显示方法说明', hint: '展开模块的算法说明与使用边界。'},
-  {key: 'qualityLabels', label: '显示全部质量标签', hint: '估计值与不可用始终保留，开启后连“计算得出”也标出。'},
-  {key: 'technicalDetails', label: '显示技术信息', hint: 'SteamID、版本、耗时、参数与原始证据。'},
-  {key: 'moduleStatus', label: '显示模块状态条', hint: '在分析页底部增加各模块状态快捷入口。'},
-];
-
-const colorLabels: {key: keyof CustomPair['light']; label: string; hint: string}[] = [
-  {key: 'accent', label: '主色', hint: '按钮、选中项、图表主线与焦点框。'},
-  {key: 'accent2', label: '对比色', hint: '次要图表、标签和高亮，不要与主色过近。'},
-  {key: 'bg', label: '页面底色', hint: '整页背景。'},
-  {key: 'surface', label: '卡片底色', hint: '卡片、面板与弹层的主体颜色。'},
-  {key: 'text', label: '文字颜色', hint: '正文和标题；工具会自动派生次要文字。'},
-];
-
-export function AppearancePanel({open, prefs, resolvedTheme, onChange, onPreview, onClose}: {
+export function SettingsDialog({open, prefs, onChange, onClose, onShowEntrance, modules = []}: {
   open: boolean;
   prefs: Preferences;
-  resolvedTheme: 'light' | 'dark';
   onChange: (next: Preferences) => void;
-  onPreview: (next: Preferences | null) => void;
   onClose: () => void;
+  onShowEntrance?: () => void;
+  modules?: Obj[];
 }) {
-  const [draft, setDraft] = useState<CustomPair>(prefs.custom);
-  const [editMode, setEditMode] = useState<'light' | 'dark'>(resolvedTheme);
-  const [message, setMessage] = useState('');
-
+  const {t, lang, setLang} = useI18n();
+  const [tab, setTab] = useState<'theme' | 'language' | 'display' | 'about'>('theme');
+  const [formulas, setFormulas] = useState<Obj | null>(null);
   useEffect(() => {
-    if (open) {
-      setDraft(prefs.custom);
-      setEditMode(resolvedTheme);
-      setMessage('');
-    }
-  }, [open, prefs.custom, resolvedTheme]);
-
-  useEffect(() => { setEditMode(resolvedTheme); }, [resolvedTheme]);
-
-  const commit = (next: Preferences) => { onPreview(null); onChange(next); };
-  const palette = draft[editMode];
-  const validFields = colorLabels.filter(item => !normalizeHex(palette[item.key]));
-  const valid = validFields.length === 0;
-  const report = contrastReport(palette);
-
-  function applyDraft(next: CustomPair) {
-    setDraft(next);
-    setMessage('');
-    if (colorLabels.every(item => normalizeHex(next[editMode][item.key]))) {
-      onPreview({...prefs, palette: 'custom', custom: next});
-    }
-  }
-
-  function setColor(key: keyof CustomPair['light'], value: string) {
-    applyDraft({...draft, [editMode]: {...draft[editMode], [key]: value}});
-  }
-
-  function saveCustom() {
-    if (!valid) { setMessage('还有颜色格式不正确，修正后再保存。'); return; }
-    const next = {...prefs, palette: 'custom' as PaletteId, custom: draft};
-    onPreview(null);
-    onChange(next);
-    setMessage('已保存。浅色与深色配置会分别记住。');
-  }
-
-  function resetCustom() {
-    setDraft(defaultCustom);
-    applyDraft(defaultCustom);
-    setMessage('自定义颜色已恢复为默认值，保存后生效。');
-  }
-
-  function resetAll() {
-    setDraft(defaultCustom);
-    commit({...defaults, custom: defaultCustom});
-    setMessage('已恢复全部默认设置。');
-  }
-
-  const activePalette = prefs.palette;
-
+    if (!open || formulas) return;
+    fetch('/api/meta/formulas').then(r => r.ok ? r.json() : null).then(setFormulas).catch(() => setFormulas(null));
+  }, [open, formulas]);
+  useEffect(() => { if (open) setTab('theme'); }, [open]);
   return (
-    <Modal open={open} onClose={() => {onPreview(null); onClose();}} title="主题与显示" eyebrow="APPEARANCE" label="主题与显示设置" side size="lg"
-      footer={<div className="appearance-foot"><button type="button" onClick={resetAll}>恢复全部默认</button><span className="muted">偏好只保存在当前浏览器。</span><button type="button" className="primary" onClick={() => {onPreview(null); onClose();}}>完成</button></div>}>
-      <div className="appearance-sheet">
-        <BackgroundPanel />
-        <section className="settings-section">
-          <div className="settings-heading"><h3>明暗模式</h3><small>跟随系统会随电脑外观自动切换。</small></div>
-          <Segmented label="明暗模式" value={prefs.theme} options={themeOptions} onChange={value => commit({...prefs, theme: value as Preferences['theme']})} />
-        </section>
+    <Modal open={open} onClose={onClose} title={t('settings.title')} eyebrow={t('settings.eyebrow')} label={t('settings.title')} side size="lg"
+      footer={<div className="settings-footer"><button type="button" onClick={() => onChange({...defaults})}>{t('settings.restore')}</button><span className="muted">{t('settings.fontNote')}</span><button type="button" className="primary" onClick={onClose}>{t('settings.done')}</button></div>}>
+      <div className="settings-shell">
+        <nav className="settings-tabs" role="tablist" aria-label={t('settings.title')}>
+          {([['theme','common.theme'],['language','common.language'],['display','common.display'],['about','common.about']] as const).map(([id, label]) => (
+            <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? 'active' : ''} onClick={() => setTab(id)}>{t(label)}</button>
+          ))}
+        </nav>
 
-        <section className="settings-section">
-          <div className="settings-heading"><h3>配色主题</h3><small>六套预设，每套都有明暗版本。</small></div>
-          <div className="palette-grid" role="group" aria-label="配色主题">
-            {PALETTES.map(item => {
-              return (
-                <button key={item.id} type="button" className={'palette-card' + (activePalette === item.id ? ' selected' : '')} aria-pressed={activePalette === item.id} onClick={() => commit({...prefs, palette: item.id})}>
-                  <span className="palette-name">{item.name}</span>
-                  {activePalette === item.id && <span className="palette-check"><Icon name="check" size={13} /></span>}
-                </button>
-              );
-            })}
-            <button type="button" className={'palette-card custom' + (activePalette === 'custom' ? ' selected' : '')} aria-pressed={activePalette === 'custom'} onClick={() => commit({...prefs, palette: 'custom'})}>
-              <span className="palette-name">自定义</span>
-              {activePalette === 'custom' && <span className="palette-check"><Icon name="check" size={13} /></span>}
-            </button>
-          </div>
-        </section>
-
-        <section className="settings-section custom-editor">
-          <div className="settings-heading">
-            <h3>自定义颜色</h3>
-            <small>浅色和暗色分别保存；编辑时如果当前不是该模式，切换明暗即可预览。</small>
-          </div>
-          <Segmented label="编辑浅色或深色配置" value={editMode} options={[{value: 'light', label: '浅色配置'}, {value: 'dark', label: '深色配置'}]} onChange={value => setEditMode(value as 'light' | 'dark')} />
-          <div className="color-rows">
-            {colorLabels.map(item => {
-              const value = palette[item.key];
-              const invalid = !normalizeHex(value);
-              return (
-                <div className={'color-row' + (invalid ? ' invalid' : '')} key={item.key}>
-                  <div className="color-meta"><strong>{item.label}</strong><small>{item.hint}</small></div>
-                  <input type="color" aria-label={item.label + ' 色盘'} value={normalizeHex(value) || '#000000'} onChange={event => setColor(item.key, event.target.value)} />
-                  <input className="color-text" aria-label={item.label + ' 十六进制值'} value={value} maxLength={7} spellCheck={false} onChange={event => setColor(item.key, event.target.value)} placeholder="#RRGGBB" />
-                </div>
-              );
-            })}
-          </div>
-          <div className={'contrast-box' + (report.warnings.length ? ' warn' : '')}>
-            <div className="contrast-head"><strong>对比度检查</strong><span>{report.warnings.length ? '存在可读性风险' : '主要组合可读'}</span></div>
-            <div className="contrast-grid">
-              <span>文字 / 底色 <b className={report.textOnBg < 4.5 ? 'danger-text' : 'ok-text'}>{report.textOnBg.toFixed(1)}:1</b></span>
-              <span>主色 / 卡片 <b className={report.accentOnSurface < 3 ? 'danger-text' : 'ok-text'}>{report.accentOnSurface.toFixed(1)}:1</b></span>
-              <span>对比色 / 卡片 <b className={report.accent2OnSurface < 3 ? 'danger-text' : 'ok-text'}>{report.accent2OnSurface.toFixed(1)}:1</b></span>
-            </div>
-            {report.warnings.map(text => <p key={text} className="contrast-warning">{text}</p>)}
-            <div className="contrast-actions">
-              <button type="button" onClick={() => applyDraft({...draft, [editMode]: autoFixPalette(palette)})}>自动修正对比度</button>
-              <button type="button" onClick={resetCustom}>恢复默认颜色</button>
-            </div>
-          </div>
-          {validFields.length > 0 && <p className="form-error" role="alert">这些颜色不是合法的十六进制：{validFields.map(item => item.label).join('、')}。格式示例 #e85d04。</p>}
-          {message && <p className="form-ok" role="status">{message}</p>}
-          <div className="custom-actions">
-            <button type="button" className="primary" disabled={!valid} onClick={saveCustom}>保存自定义配色</button>
-            <button type="button" onClick={() => {onPreview(null); setDraft(prefs.custom);}}>放弃未保存修改</button>
-          </div>
-        </section>
-
-        <section className="settings-section">
-          <div className="settings-heading"><h3>阅读与效果</h3><small>默认使用静态磨砂外观，不实时模糊背景。</small></div>
-          <div className="settings-inline">
-            <Field label="动态效果"><Segmented label="动态效果" value={prefs.motion} options={motionOptions} onChange={value => commit({...prefs, motion: value as Preferences['motion']})} /></Field>
-            <Field label="信息密度"><Segmented label="信息密度" value={prefs.density} options={densityOptions} onChange={value => commit({...prefs, density: value as Preferences['density']})} /></Field>
-          </div>
-        </section>
-
-        <section className="settings-section">
-          <div className="settings-heading"><h3>数据展示</h3><small>默认优先显示对复盘有用的信息；不确定性始终保留。</small></div>
-          <div className="switch-grid">
-            {displaySwitches.map(item => (
-              <label className="setting-toggle" key={item.key}>
-                <input type="checkbox" checked={Boolean(prefs[item.key])} onChange={event => commit({...prefs, [item.key]: event.target.checked})} />
-                <span>{item.label}<small>{item.hint}</small></span>
-              </label>
+        {tab === 'theme' && <section className="settings-section">
+          <div className="settings-heading"><div><h3>{t('settings.themeTitle')}</h3><p>{t('settings.themeHint')}</p></div></div>
+          <div className="theme-grid">
+            {THEMES.map(theme => (
+              <button key={theme.id} type="button" className={'theme-card theme-' + theme.id + (prefs.themeStyle === theme.id ? ' selected' : '')}
+                aria-pressed={prefs.themeStyle === theme.id} onClick={() => onChange({...prefs, themeStyle: theme.id as ThemeStyle})}>
+                <span className="theme-preview" aria-hidden="true"><i /><i /><i /><i /><b /><em /></span>
+                <span className="theme-copy"><strong>{t(theme.nameKey)}</strong><small>{t(theme.hintKey)}</small></span>
+                <span className="theme-state">{prefs.themeStyle === theme.id ? '●' : ''}</span>
+              </button>
             ))}
           </div>
-        </section>
+        </section>}
+
+        {tab === 'language' && <section className="settings-section">
+          <div className="settings-heading"><div><h3>{t('settings.languageTitle')}</h3><p>{t('settings.languageHint')}</p></div></div>
+          <div className="language-grid" role="group" aria-label={t('settings.languageTitle')}>
+            <button type="button" aria-pressed={lang === 'zh'} className={lang === 'zh' ? 'selected' : ''} onClick={() => setLang('zh')}><strong>中文</strong><small>简体中文界面、指标、说明与图表标签</small></button>
+            <button type="button" aria-pressed={lang === 'en'} className={lang === 'en' ? 'selected' : ''} onClick={() => setLang('en')}><strong>English</strong><small>Interface, metric names, explanations and chart labels</small></button>
+          </div>
+        </section>}
+
+        {tab === 'display' && <section className="settings-section">
+          <div className="settings-heading"><div><h3>{t('settings.displayTitle')}</h3><p>{t('settings.displayHint')}</p></div></div>
+          <div className="settings-inline">
+            <Field label={t('settings.motion')}><Segmented label={t('settings.motion')} value={prefs.motion} options={[{value:'system',label:t('settings.motionSystem')},{value:'reduce',label:t('settings.motionReduce')}]} onChange={value => onChange({...prefs, motion: value as Preferences['motion']})} /></Field>
+            <Field label={t('settings.density')}><Segmented label={t('settings.density')} value={prefs.density} options={[{value:'comfortable',label:t('settings.comfortable')},{value:'compact',label:t('settings.compact')}]} onChange={value => onChange({...prefs, density: value as Preferences['density']})} /></Field>
+          </div>
+          <div className="switch-grid">{displaySwitches.map(item => (
+            <label className="setting-toggle" key={item.key}><input type="checkbox" checked={Boolean(prefs[item.key])} onChange={event => onChange({...prefs, [item.key]: event.target.checked})} /><span>{t(item.labelKey)}</span></label>
+          ))}</div>
+          <div className="settings-subhead"><h3>{t('settings.background')}</h3><p>{t('settings.backgroundHint')}</p></div>
+          <BackgroundPanel />
+        </section>}
+
+        {tab === 'about' && <section className="settings-section about-sheet">
+          <div className="settings-heading"><div><h3>{t('settings.aboutTitle')}</h3><p>{t('settings.aboutHint')}</p></div><span className="version-chip">1.2.0 · UI 2026-11-03</span></div>
+          <div className="about-grid">
+            <article><h4>{t('about.rating')}</h4><p className="about-formula">{formulas?.rating?.formula || 'impact = 2.13*KPR + 0.42*APR − 0.41; rating = 0.0073*KAST% + 0.3591*KPR − 0.5329*DPR + 0.2372*impact + 0.0032*ADR + 0.1587'}</p><p>{t('common.notOfficial')} · Dave community regression</p><a href="https://dave.xn--tckwe/posts/reverse-engineering-hltv-rating/" target="_blank" rel="noreferrer">{t('common.source')} ↗</a></article>
+            <article><h4>{t('about.swing')}</h4><p>{formulas?.swing?.formula || 'Pre-plant elimination probability, each duel 50/50; mean signed change in percentage points.'}</p><p>{t('common.experimental')} · {t('common.notOfficial')}</p></article>
+            <article><h4>{t('about.awards')}</h4><p>{lang === 'en' ? (formulas?.awards?.normalization_en || 'Rating 65% + Swing 35%, min–max normalized; missing inputs excluded; ties kept.') : (formulas?.awards?.normalization || 'Rating 65% + Swing 35%, min–max normalized; missing inputs excluded; ties kept.')}</p><p>{t('common.notOfficial')} · application rule</p></article>
+            <article><h4>{t('about.why')}</h4><p>{lang === 'en' ? (formulas?.rating?.why_not_rating_30_en || 'HLTV publishes the components of Rating 3.0 but not a complete reproducible formula or the required map/economy win-probability tables. This app does not invent them.') : (formulas?.rating?.why_not_rating_30 || 'HLTV publishes the components of Rating 3.0 but not a complete reproducible formula or the required map/economy win-probability tables. This app does not invent them.')}</p></article>
+          </div>
+          <details className="about-details" open><summary>{t('about.version')}</summary>
+            <p>UI 2026-11-03 · contract {modules[0]?.contract_version || 1} · normalization 1.2.0</p>
+            <ul className="module-version-list">{modules.map(m => <li key={m.id}><b>{m.title_en || m.title}</b><span>{m.id} · v{m.version} · {m.status}</span></li>)}</ul>
+          </details>
+          <details className="about-details"><summary>{t('about.licenses')}</summary>
+            <p>HarmonyOS Sans SC · Saira (SIL Open Font License) · React · Vite · FastAPI · DuckDB · demoparser2. Radar assets: Awpy-data / Valve; see <a href="/maps/NOTICE.txt" target="_blank" rel="noreferrer">map notice</a>.</p>
+            <p><a href="/fonts/harmonyos/LICENSE.txt" target="_blank" rel="noreferrer">HarmonyOS Sans license</a> · <a href="/fonts/saira/OFL.txt" target="_blank" rel="noreferrer">Saira OFL</a></p>
+          </details>
+          <details className="about-details"><summary>{t('common.source')} · Rating 3.0 references</summary>
+            <p><a href="https://www.hltv.org/news/42485/introducing-rating-30" target="_blank" rel="noreferrer">Introducing Rating 3.0</a> · <a href="https://www.hltv.org/news/43047/rating-30-adjustments-go-live" target="_blank" rel="noreferrer">Adjustments</a> · <a href="https://www.hltv.org/news/45596/rating-30-receives-small-accuracy-improvements" target="_blank" rel="noreferrer">Accuracy improvements</a></p>
+          </details>
+          {onShowEntrance && <button type="button" className="ghost" onClick={onShowEntrance}>{lang === 'zh' ? '重看启动页' : 'Replay entrance'}</button>}
+        </section>}
       </div>
     </Modal>
   );
@@ -295,57 +220,41 @@ const PARAM_HELP: Record<string, string> = {
 };
 
 export function ParamsDialog({open, onClose, modules, selectedModules, onToggle, params, onParams, activeJob, onApply, result, steamIds, onSteamIds}: {
-  open: boolean;
-  onClose: () => void;
-  modules: Obj[];
-  selectedModules: string[];
-  onToggle: (id: string, enabled: boolean) => void;
-  params: Obj;
-  onParams: (next: Obj) => void;
-  activeJob: string;
-  onApply: () => void;
-  result: Obj | null;
-  steamIds: string;
-  onSteamIds: (value: string) => void;
+  open: boolean; onClose: () => void; modules: Obj[]; selectedModules: string[]; onToggle: (id: string, enabled: boolean) => void;
+  params: Obj; onParams: (next: Obj) => void; activeJob: string; onApply: () => void; result: Obj | null; steamIds: string; onSteamIds: (value: string) => void;
 }) {
+  const {t, lang} = useI18n();
+  const parameterErrors = modules.flatMap(module => {
+    if (!selectedModules.includes(module.id)) return [] as string[];
+    const properties = module.parameters_schema_body?.properties || {};
+    return Object.entries(properties as Record<string, any>).flatMap(([key, schema]) => {
+      const raw = params[module.id]?.[key];
+      if (raw === undefined || raw === null) return [] as string[];
+      const value = Number(raw);
+      const invalid = !Number.isFinite(value) || (schema.minimum !== undefined && value < schema.minimum) || (schema.maximum !== undefined && value > schema.maximum);
+      return invalid ? [module.title + ' / ' + (PARAM_NAMES[key] || schema.title || key)] : [];
+    });
+  });
   return (
-    <Modal open={open} onClose={onClose} title="分析配置" eyebrow="RUN CONFIGURATION" label="分析配置" size="lg"
-      footer={<div className="params-foot"><span className="muted">阈值为实验参数；修改不会改变原始事实。</span><button type="button" onClick={onClose}>关闭</button><button type="button" className="primary" disabled={!activeJob || !selectedModules.length} onClick={onApply}>用当前配置重新分析</button></div>}>
-      <p className="muted">选择要运行的模块并调整阈值。重新分析会创建新任务；可复用的解析结果与模块缓存仍会复用。</p>
-      <Field label="指定 SteamID（玩家唯一编号，可选）" hint="留空分析全部玩家。多个 ID 用逗号分隔；一个个人存档可以绑定多个 ID。">
-        <input value={steamIds} onChange={event => onSteamIds(event.target.value)} placeholder="例如 76561198041683378, 76561198074762801" />
+    <Modal open={open} onClose={onClose} title={lang === 'zh' ? '分析配置' : 'Analysis configuration'} eyebrow="Run configuration" label={t('settings.title')} size="lg"
+      footer={<div className="params-foot"><span className="muted">{lang === 'zh' ? '阈值为实验参数；修改不会改变原始事实。' : 'Thresholds are experimental; raw facts are not modified.'}</span><button type="button" onClick={onClose}>{t('common.close')}</button><button type="button" className="primary" disabled={!activeJob || !selectedModules.length || parameterErrors.length > 0} onClick={onApply}>{lang === 'zh' ? '用当前配置重新分析' : 'Re-analyse with these settings'}</button></div>}>
+      <p className="muted">{lang === 'zh' ? '选择要运行的模块并调整阈值。重新分析会创建新任务；可复用的解析结果与模块缓存仍会复用。' : 'Choose modules and thresholds. Re-analysis creates a new job and reuses compatible facts and module caches.'}</p>
+      <Field label={lang === 'zh' ? '指定 SteamID（可选）' : 'SteamID filter (optional)'} hint={lang === 'zh' ? '留空分析全部玩家；多个 ID 用逗号分隔。' : 'Leave empty for every player. Separate IDs with commas.'}>
+        <input value={steamIds} onChange={event => onSteamIds(event.target.value)} placeholder="76561198041683378, 76561198074762801" />
       </Field>
-      <div className="params-list">
-        {modules.map(module => {
-          const properties = module.parameters_schema_body?.properties || {};
-          const isSelected = selectedModules.includes(module.id);
-          return (
-            <section className={'param-module' + (isSelected ? ' selected' : '')} key={module.id}>
-              <header>
-                <label className="param-check">
-                  <input type="checkbox" disabled={!module.enabled} checked={isSelected} onChange={event => onToggle(module.id, event.target.checked)} />
-                  <span><strong>{module.title}</strong><small>{module.enabled ? 'v' + module.version : '规划中，暂不可运行'}</small></span>
-                </label>
-                {module.enabled && Object.keys(properties).length > 0 && <button type="button" className="ghost" onClick={() => onParams({...params, [module.id]: module.defaults})}>恢复默认</button>}
-              </header>
-              {Object.keys(properties).length > 0 && (
-                <div className="param-grid">
-                  {Object.entries(properties as Record<string, any>).map(([key, schema]) => (
-                    <label key={key}>
-                      <span>{PARAM_NAMES[key] || schema.title || key}</span>
-                      <input type="number" step={schema.type === 'integer' ? 1 : 'any'} min={schema.minimum} max={schema.maximum}
-                        value={params[module.id]?.[key] ?? schema.default}
-                        onChange={event => onParams({...params, [module.id]: {...params[module.id], [key]: Number(event.target.value)}})} />
-                      <small>{PARAM_HELP[key] || '分析参数'}</small>
-                    </label>
-                  ))}
-                </div>
-              )}
-            </section>
-          );
-        })}
-      </div>
-      {result && <p className="muted">当前结果的模块版本：{Object.entries(result.modules).map(([id, module]: [string, any]) => id + ' ' + (module.metrics?.[0]?.algorithm_version || '?')).join(' · ')}</p>}
+      <div className="params-list">{modules.map(module => {
+        const properties = module.parameters_schema_body?.properties || {};
+        const isSelected = selectedModules.includes(module.id);
+        return <section className={'param-module' + (isSelected ? ' selected' : '')} key={module.id}>
+          <header><label className="param-check"><input type="checkbox" disabled={!module.enabled} checked={isSelected} onChange={event => onToggle(module.id, event.target.checked)} /><span><strong>{module.title}</strong><small>{module.enabled ? 'v' + module.version : (lang === 'zh' ? '规划中，暂不可运行' : 'Planned, not runnable')}</small></span></label>
+            {module.enabled && Object.keys(properties).length > 0 && <button type="button" className="ghost" onClick={() => onParams({...params, [module.id]: module.defaults})}>{lang === 'zh' ? '恢复默认' : 'Defaults'}</button>}</header>
+          {Object.keys(properties).length > 0 && <div className="param-grid">{Object.entries(properties as Record<string, any>).map(([key, schema]) => (
+            <label key={key}><span>{PARAM_NAMES[key] || schema.title || key}</span><input type="number" step={schema.type === 'integer' ? 1 : 'any'} min={schema.minimum} max={schema.maximum} value={params[module.id]?.[key] ?? schema.default} onChange={event => onParams({...params, [module.id]: {...params[module.id], [key]: Number(event.target.value)}})} /><small>{PARAM_HELP[key] || '—'}</small></label>
+          ))}</div>}
+        </section>;
+      })}</div>
+      {parameterErrors.length > 0 && <p className="form-error" role="alert">{lang === 'zh' ? '参数超出 schema 范围：' : 'Parameters outside schema: '}{parameterErrors.join('、')}</p>}
+      {result && <p className="muted">{lang === 'zh' ? '当前结果的模块版本：' : 'Current result module versions: '}{Object.entries(result.modules).map(([id, module]: [string, any]) => id + ' ' + (module.metrics?.[0]?.algorithm_version || '?')).join(' · ')}</p>}
     </Modal>
   );
 }

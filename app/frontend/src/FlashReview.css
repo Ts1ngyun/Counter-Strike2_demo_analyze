@@ -1,36 +1,40 @@
-/* Flash review. */
-.flash-review { margin-top: 16px; }
-.flash-review h2 { margin: 0; }
-.flash-review .row p { margin-bottom: 0; }
-.flash-caveat { padding: 11px 14px; border-left: 3px solid var(--warn); background: var(--warn-soft); font-size: 12px; line-height: 1.7; color: var(--text-2); border-radius: 0 var(--r-sm) var(--r-sm) 0; }
-.flash-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 16px 0; }
-.flash-summary > span { padding: 12px 13px; background: var(--field); border: 1px solid var(--border); border-radius: var(--r-sm); font-size: 11.5px; color: var(--muted); }
-.flash-summary strong { display: block; font: 24px/1.4 var(--font-mono); color: var(--text); }
-.flash-toolbar { display: flex; gap: 12px; align-items: flex-end; margin-bottom: 14px; flex-wrap: wrap; }
-.flash-list { display: grid; gap: 10px; }
-.flash-card { border: 1px solid var(--border); border-radius: var(--r-md); padding: 15px; background: var(--surface); }
-.flash-card-heading { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.flash-card-heading > div { margin-right: auto; }
-.flash-card-heading small { display: block; margin-top: 2px; }
-.flash-card-heading button { white-space: nowrap; font-size: 11.5px; }
-.flash-effects { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0; }
-.flash-effect { min-width: 150px; display: flex; flex-direction: column; gap: 3px; border: 1px solid var(--border); border-left: 3px solid var(--muted); padding: 9px 11px; border-radius: var(--r-sm); font-size: 11.5px; background: var(--field); }
-.flash-effect strong { font: 16px var(--font-mono); }
-.flash-effect.flash-enemy { border-left-color: var(--accent); }
-.flash-effect.flash-teammate, .flash-effect.flash-self { border-left-color: var(--warn); }
-.flash-kills { background: var(--field); padding: 9px 12px; border-radius: var(--r-sm); margin-bottom: 9px; font-size: 11.5px; border: 1px solid var(--border); }
-.flash-kills p { margin: 4px 0; }
-.flash-card details { font-size: 11.5px; line-height: 1.7; color: var(--text-2); }
-.flash-card summary { cursor: pointer; color: var(--muted); }
-.flash-assists { border: 1px solid var(--border); border-radius: var(--r-sm); padding: 12px; margin-bottom: 14px; background: var(--field); }
-.flash-assist-row { display: flex; align-items: center; gap: 10px; justify-content: space-between; padding: 8px 0; border-top: 1px solid var(--border); font-size: 11.5px; }
-.flash-pagination { display: flex; gap: 8px; justify-content: flex-end; align-items: center; margin-top: 12px; font-size: 11.5px; }
-@media (max-width: 760px) {
-  .flash-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .flash-card { padding: 12px; }
-  .flash-card-heading { gap: 7px; }
-  .flash-toolbar { flex-wrap: wrap; }
-  .flash-assist-row { align-items: flex-start; }
-  .flash-effect { min-width: 120px; flex: 1; }
-  .flash-card-heading > div { min-width: 120px; }
+/* Flash review cards and effect rows. */
+.flash-review { margin: 0; }
+.flash-review .row { align-items: flex-start; margin-bottom: 8px; }
+.flash-review h2 { margin: 0; font-size: 16px; }
+.flash-caveat { border-left: 2px solid var(--warn); background: var(--warn-soft); padding: 7px 10px; font-size: 10px; color: var(--text-2); margin: 6px 0; }
+.flash-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); margin: 10px 0; }
+.flash-summary span { padding: 8px 10px 8px 0; border-right: 1px solid var(--rule-soft); font-size: 9px; color: var(--muted); display: flex; flex-direction: column; gap: 2px; }
+.flash-summary span:last-child { border-right: 0; }
+.flash-summary strong { font-family: var(--font-label); font-size: 22px; font-weight: 500; color: var(--text); }
+.flash-toolbar { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; margin: 8px 0; }
+.flash-toolbar label { font-size: 10px; }
+.flash-toolbar select { min-height: 30px; font-size: 10.5px; }
+.flash-toolbar button { min-height: 30px; font-size: 10.5px; }
+.flash-assists { border: 1px solid var(--border); padding: 8px 10px; margin: 8px 0; background: var(--surface-2); }
+.flash-assist-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 4px 0; font-size: 10px; }
+.flash-list { display: flex; flex-direction: column; gap: 6px; }
+.flash-card { border: 1px solid var(--border); padding: 10px 12px; background: var(--surface); }
+.flash-card-heading { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.flash-card-heading > div { display: flex; flex-direction: column; gap: 0; margin-right: auto; }
+.flash-card-heading strong { font-size: 12px; }
+.flash-card-heading small { font-size: 9px; color: var(--muted); }
+.flash-card-heading button { min-height: 26px; font-size: 9.5px; padding: 2px 7px; }
+.flash-effects { display: flex; gap: 5px; flex-wrap: wrap; margin: 8px 0; }
+.flash-effect { display: flex; flex-direction: column; gap: 0; padding: 5px 8px; border: 1px solid var(--border); min-width: 150px; background: var(--surface-2); }
+.flash-effect span { font-size: 9px; color: var(--muted); }
+.flash-effect strong { font-family: var(--font-label); font-size: 13px; font-weight: 500; }
+.flash-effect small { font-size: 8.5px; color: var(--faint); }
+.flash-enemy { border-left: 2px solid var(--accent); }
+.flash-teammate, .flash-self { border-left: 2px solid var(--warn); }
+.flash-kills { border-top: 1px solid var(--rule-soft); padding-top: 5px; }
+.flash-kills p { margin: 2px 0; font-size: 10px; }
+.flash-kills small { font-size: 9px; }
+.flash-card > details { margin-top: 6px; }
+.flash-card > details p { font-size: 9.5px; color: var(--muted); margin: 3px 0; }
+.flash-pagination { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 10px; }
+.flash-pagination button { min-height: 28px; font-size: 10px; }
+@media (max-width: 700px) {
+  .flash-summary { grid-template-columns: repeat(2, 1fr); }
+  .flash-effect { min-width: 130px; }
 }

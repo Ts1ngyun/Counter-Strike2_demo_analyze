@@ -1,42 +1,67 @@
 import {useBackgroundLayer} from '../theme/Background';
-import React, {useEffect, useMemo, useState} from 'react';
-import {AppearancePanel, ParamsDialog, Sidebar, TopBar, type Tab} from './chrome';
-import {useAppearance, PALETTES} from '../theme/appearance';
-import {api, ApiError, uploadDemo} from './api';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {MobileTabs, ParamsDialog, SettingsDialog, Sidebar, TopBar, type Tab} from './chrome';
+import {useAppearance} from '../theme/appearance';
+import {api, ApiError} from './api';
 import {Badge, Callout, EmptyState, Spinner} from '../ui/primitives';
 import Icon from '../ui/Icon';
 import Overview from '../views/Overview';
+import BatchImport from './BatchImport';
 import Analysis from '../views/Analysis';
 import Jobs from '../views/Jobs';
 import {Replay} from '../Replay';
 import Profiles from '../Profiles';
+import {useI18n} from '../i18n';
 import type {Job, Obj, Result} from './format';
 import '../styles/app.css';
 
 type ScopeMode = 'match' | 'round';
-type ReplayFocus = {tick: number; round_id?: string; player_id?: string; nonce: number; jobId: string};
+type ReplayFocus = {tick: number; round_id?: string; player_id?: string; module?: string; evidence?: string; nonce: number; jobId: string};
+
+const MemoAnalysis = React.memo(Analysis);
+const MemoProfiles = React.memo(Profiles);
 
 function query(name: string): string {
   try { return new URLSearchParams(window.location.search).get(name) || ''; } catch { return ''; }
 }
-function initialTab(): Tab {
-  const value = query('view');
-  return value === 'analysis' || value === 'replay' || value === 'profiles' || value === 'jobs' ? value : 'overview';
+function mapSection(value: string): string {
+  const map: Record<string, string> = {basic_stats: 'overview', combat_review: 'overview', head_line: 'aim', stop_shooting: 'stop', recoil_control: 'spray', utility_analysis: 'flash', fun_stats: 'overview', player_ability: 'abilities'};
+  return map[value] || value || 'overview';
+}
+function mapInitialTab(value: string): Tab {
+  if (value === 'maps') return 'replay';
+  if (value === 'match') return 'analysis';
+  if (value === 'profile') return 'profiles';
+  if (value === '2d' || value === 'replay') return 'replay';
+  if (value === 'analysis' || value === 'profiles' || value === 'jobs' || value === 'overview') return value;
+  return 'overview';
 }
 
-export default function App() {
+export default function App({onShowEntrance}:{onShowEntrance?:()=>void}={}) {
   useBackgroundLayer();
   const appearance = useAppearance();
   const {prefs} = appearance;
-  const [tab, setTab] = useState<Tab>(initialTab);
+  const {t, lang} = useI18n();
+  const [tab, setTabState] = useState<Tab>(() => mapInitialTab(query('view')));
+  const setTab = useCallback((next: Tab) => {
+    setTabState(next);
+    if (next === 'replay') {
+      try {
+        const u = new URLSearchParams(window.location.search);
+        if (u.get('view') === 'maps') u.set('panel', u.get('panel') || 'spatial');
+      } catch {}
+    }
+  }, []);
   const [modules, setModules] = useState<Obj[]>([]);
   const [jobs, setJobs] = useState<Job[]>([]);
+  const [matches, setMatches] = useState<Job[]>([]);
   const [jobsLoaded, setJobsLoaded] = useState(false);
   const [autoPicked, setAutoPicked] = useState(false);
   const [active, setActive] = useState(() => query('job'));
   const [result, setResult] = useState<Result | null>(null);
   const [resultLoading, setResultLoading] = useState(false);
-  const [moduleId, setModuleId] = useState(() => query('module') || 'basic_stats');
+  const [section, setSection] = useState(() => mapSection(query('section') || query('module') || 'overview'));
+  const [panel, setPanel] = useState(() => query('panel') || (query('view') === 'maps' ? 'spatial' : ''));
   const [player, setPlayer] = useState(() => query('player'));
   const [round, setRound] = useState(() => query('round'));
   const [scopeMode, setScopeMode] = useState<ScopeMode>(() => query('scope') === 'round' ? 'round' : 'match');
@@ -44,23 +69,66 @@ export default function App() {
   const [params, setParams] = useState<Obj>({});
   const [steamIds, setSteamIds] = useState('');
   const [showParams, setShowParams] = useState(false);
-  const [showAppearance, setShowAppearance] = useState(false);
-  const [uploading, setUploading] = useState(false);
-  const [uploadProgress, setUploadProgress] = useState(0);
+  const [showSettings, setShowSettings] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [replayFocus, setReplayFocus] = useState<ReplayFocus | undefined>();
+  const [replayFocus, setReplayFocus] = useState<ReplayFocus | undefined>(() => {
+    const rawTick = query('tick');
+    if (!rawTick) return undefined;
+    const value = Number(rawTick);
+    if (!Number.isFinite(value)) return undefined;
+    return {tick: value, round_id: query('round') || undefined, player_id: query('player') || undefined, module: query('module') || undefined, evidence: query('evidence') || undefined, nonce: 0, jobId: query('job')};
+  });
+  const replayNonce = useRef(0);
   const [mapFilter, setMapFilter] = useState('');
   const [chosenJobs, setChosenJobs] = useState<string[]>([]);
   const [aggregate, setAggregate] = useState<Obj | null>(null);
 
-  const job = jobs.find(item => item.id === active);
+  const jobRef = useRef<Job | undefined>(undefined);
+  const job = useMemo(() => {
+    const next = jobs.find(item => item.id === active);
+    const previous = jobRef.current;
+    if (previous && next && previous.id === next.id && previous.status === next.status && previous.stage === next.stage && previous.updated === next.updated && previous.error === next.error && previous.detail === next.detail && previous.map_name === next.map_name) return previous;
+    jobRef.current = next;
+    return next;
+  }, [jobs, active]);
   const terminal = Boolean(job && ['partial', 'succeeded'].includes(job.status));
   const running = Boolean(job && ['queued', 'running'].includes(job.status));
   const mapNames = Array.from(new Set<string>(jobs.map(item => item.map_name).filter((name): name is string => Boolean(name))));
-  const visibleJobs = mapFilter ? jobs.filter(item => item.map_name === mapFilter) : jobs;
-  const manifest = modules.find(item => item.id === moduleId);
-  const paletteName = prefs.palette === 'custom' ? '自定义配色' : (PALETTES.find(item => item.id === prefs.palette)?.name || '橙白');
+  const libraryJobs = mapFilter ? matches.filter(item => item.map_name === mapFilter) : matches;
+  const visibleJobs = tab === 'jobs' ? (mapFilter ? jobs.filter(item => item.map_name === mapFilter) : jobs) : libraryJobs;
+  const readyJobs = matches.filter(item => ['succeeded', 'partial'].includes(item.status));
+  const pendingJobs = jobs.filter(item => ['queued', 'running'].includes(item.status));
+
+  useEffect(() => {
+    const closeMenus = (event: PointerEvent) => {
+      document.querySelectorAll<HTMLDetailsElement>('details.match-menu[open], details.metric-detail[open]').forEach(menu => {
+        if (!menu.contains(event.target as Node)) menu.open = false;
+      });
+    };
+    const closeOnViewportChange = () => {
+      document.querySelectorAll<HTMLDetailsElement>('details.match-menu[open], details.metric-detail[open]').forEach(menu => { menu.open = false; });
+    };
+    document.addEventListener('pointerdown', closeMenus);
+    window.addEventListener('resize', closeOnViewportChange);
+    window.addEventListener('orientationchange', closeOnViewportChange);
+    window.addEventListener('scroll', closeOnViewportChange, {passive: true});
+    return () => {
+      document.removeEventListener('pointerdown', closeMenus);
+      window.removeEventListener('resize', closeOnViewportChange);
+      window.removeEventListener('orientationchange', closeOnViewportChange);
+      window.removeEventListener('scroll', closeOnViewportChange);
+    };
+  }, []);
+
+  useEffect(() => {
+    const titles: Record<Tab, string> = {overview: t('nav.matches'), analysis: t('nav.analysis'), profiles: t('nav.profiles'), replay: t('nav.replay'), jobs: t('nav.jobs')};
+    document.title = 'CS2 Demo Lab · ' + titles[tab];
+  }, [tab, t]);
+
+  useEffect(() => {
+    window.scrollTo({top: 0, left: 0, behavior: 'instant'});
+  }, [tab]);
 
   function catchError(input: any) {
     if (input instanceof ApiError) setError(input.message);
@@ -76,11 +144,20 @@ export default function App() {
       setParams(previous => Object.keys(previous).length ? previous : Object.fromEntries(list.map((item: Obj) => [item.id, item.defaults])));
     }).catch(catchError);
 
-    const load = () => api('/jobs').then(list => {
-      if (cancelled) return;
-      setJobs(list);
-      setJobsLoaded(true);
-    }).catch(catchError);
+    const signature = (list: Job[]) => list.map(item => [item.id, item.status, item.stage, item.updated, item.error, item.map_name].join('|')).join('~');
+    let lastSignature = '';
+    let lastMatchSignature = '';
+    const load = () => {
+      if (document.hidden) return;
+      Promise.all([api('/jobs'), api('/matches')]).then(([list, matchList]) => {
+        if (cancelled) return;
+        const nextMatchSignature = signature(matchList) + matchList.map((item: Job) => item.analysis_count).join(',');
+        if (nextMatchSignature !== lastMatchSignature) { lastMatchSignature = nextMatchSignature; setMatches(matchList); }
+        const nextSignature = signature(list);
+        if (nextSignature !== lastSignature) { lastSignature = nextSignature; setJobs(list); }
+        setJobsLoaded(true);
+      }).catch(catchError);
+    };
     load();
     const timer = window.setInterval(load, 3000);
     return () => { cancelled = true; window.clearInterval(timer); };
@@ -99,7 +176,8 @@ export default function App() {
     setResultLoading(false);
     if (!active || !terminal) return;
     setResultLoading(true);
-    api('/jobs/' + active + '/result').then(data => {
+    const controller = new AbortController();
+    api('/jobs/' + active + '/result', {signal: controller.signal}).then(data => {
       if (cancelled) return;
       setResult(data);
       setParams(previous => ({...previous, ...(data.config?.parameters || {})}));
@@ -108,11 +186,11 @@ export default function App() {
       setSelectedModules(Array.from(new Set<string>([...configured, ...missing])));
       setResultLoading(false);
     }).catch(input => {
-      if (cancelled) return;
+      if (cancelled || input?.name === 'AbortError') return;
       setResultLoading(false);
       catchError(input);
     });
-    return () => { cancelled = true; };
+    return () => { cancelled = true; controller.abort(); };
   }, [active, terminal, modules]);
 
   useEffect(() => {
@@ -129,18 +207,28 @@ export default function App() {
 
   useEffect(() => {
     const parameters = new URLSearchParams(window.location.search);
-    for (const key of ['job', 'view', 'module', 'player', 'round', 'scope']) parameters.delete(key);
+    for (const key of ['job', 'view', 'module', 'section', 'panel', 'player', 'round', 'scope', 'tick', 'evidence']) parameters.delete(key);
     if (active) parameters.set('job', active);
     if (tab !== 'overview') parameters.set('view', tab);
     if (tab === 'analysis') {
-      parameters.set('module', moduleId);
+      if (section && section !== 'overview') parameters.set('section', section);
       if (player) parameters.set('player', player);
       if (round) parameters.set('round', round);
       if (scopeMode === 'round') parameters.set('scope', 'round');
     }
+    if (tab === 'replay') {
+      if (panel && panel !== '2d') parameters.set('panel', panel);
+      if (replayFocus?.jobId === active) {
+        parameters.set('tick', String(replayFocus.tick));
+        if (replayFocus.round_id) parameters.set('round', replayFocus.round_id);
+        if (replayFocus.player_id) parameters.set('player', replayFocus.player_id);
+        if (replayFocus.module) parameters.set('module', replayFocus.module);
+        if (replayFocus.evidence) parameters.set('evidence', replayFocus.evidence);
+      }
+    }
     const search = parameters.toString();
     window.history.replaceState(null, '', window.location.pathname + (search ? '?' + search : ''));
-  }, [active, tab, moduleId, player, round, scopeMode]);
+  }, [active, tab, section, panel, player, round, scopeMode, replayFocus]);
 
   function config() {
     return {
@@ -159,35 +247,15 @@ export default function App() {
     }
   }
 
-  async function upload(files: FileList | File[]) {
-    if (!selectedModules.length) { setError('模块定义还在加载，请稍等一秒再选择文件。'); return; }
-    setMapFilter('');
-    setError(''); setNotice(''); setUploading(true); setUploadProgress(0);
-    try {
-      for (const file of Array.from(files)) {
-        setNotice('正在上传 ' + file.name + '…');
-        const created = await uploadDemo(file, config(), fraction => setUploadProgress(fraction));
-        if (created?.id) setActive(created.id);
-        setNotice(created?.duplicate ? '检测到相同内容，复用本地副本。任务已入队。' : '文件已入队，正在本机分析。');
-      }
-      setJobs(await api('/jobs'));
-    } catch (input) {
-      catchError(input);
-    } finally {
-      setUploading(false);
-      setUploadProgress(0);
-    }
-  }
-
-  async function cancelJob(id = active) {
+  const cancelJob = useCallback(async (id = active) => {
     try {
       await api('/jobs/' + id + '/cancel', {method: 'POST'});
       setNotice('已请求取消任务。已完成的模块结果可能仍会保留。');
       setJobs(await api('/jobs'));
     } catch (input) { catchError(input); }
-  }
+  }, [active]);
 
-  async function retryJob(id = active, changed = false) {
+  const retryJob = useCallback(async (id = active, changed = false) => {
     try {
       const created = await api('/jobs/' + id + '/retry', {
         method: 'POST',
@@ -201,14 +269,16 @@ export default function App() {
       setJobs(await api('/jobs'));
       setTab('analysis');
     } catch (input) { catchError(input); }
-  }
+  }, [active, selectedModules, params, steamIds]);
 
   function toggleModule(id: string, enabled: boolean) {
     setSelectedModules(previous => enabled ? Array.from(new Set([...previous, id])) : previous.filter(item => item !== id));
   }
 
-  function openAnalysis(options?: {player?: string; round?: string; scope?: ScopeMode; module?: string}) {
-    if (options?.module) setModuleId(options.module);
+  const openAnalysis = useCallback((options?: {player?: string; round?: string; scope?: ScopeMode; section?: string; module?: string}) => {
+    if (options?.section) setSection(options.section);
+    else if (options?.module) setSection(mapSection(options.module));
+    else if (options?.round) setSection('overview');
     if (options?.player) setPlayer(options.player);
     if (options?.round) {
       setRound(options.round);
@@ -218,145 +288,182 @@ export default function App() {
     }
     setTab('analysis');
     window.scrollTo({top: 0, behavior: 'auto'});
-  }
+  }, [setTab]);
 
-  function selectModule(id: string) {
-    setModuleId(id);
-    if (!['basic_stats', 'combat_review', 'utility_analysis'].includes(id)) setScopeMode('match');
-  }
+  const selectSection = useCallback((id: string) => {
+    setSection(id);
+  }, []);
 
-  function openReplay(focus: {tick: number; round_id?: string; player_id?: string}, jobId = active) {
+  const openReplay = useCallback((focus: {tick: number; round_id?: string; player_id?: string; module?: string; evidence?: string}, jobId = active) => {
     if (jobId !== active) setActive(jobId);
-    setReplayFocus({...focus, jobId, nonce: Date.now()});
+    setReplayFocus({...focus, jobId, nonce: ++replayNonce.current});
     if (focus.player_id) setPlayer(focus.player_id);
+    setPanel('2d');
     setTab('replay');
-  }
+  }, [active, setTab]);
+
+  const openConfig = useCallback(() => setShowParams(true), []);
+
+  const onRerun = useCallback(() => { void retryJob(active, true); }, [retryJob, active]);
+  const onCreated = useCallback((id: string) => { setMapFilter(''); setActive(id); api('/jobs').then(setJobs).catch(catchError); }, []);
+  const openJobFromProfile = useCallback((id: string, playerId: string) => { setMapFilter(''); setActive(id); if (playerId) setPlayer(playerId); setTab('analysis'); }, []);
+  const openReplayFromProfile = useCallback((jobId: string, focus: {tick: number; round_id?: string; player_id?: string}) => openReplay(focus, jobId), [openReplay]);
 
   const topbarActions = (
     <>
       {mapNames.length > 1 && (
-        <label className="map-control">
-          <span>地图</span>
-          <select value={mapFilter} onChange={event => changeMap(event.target.value)} aria-label="按地图筛选任务">
-            <option value="">全部地图</option>
+        <label className="field map-control">
+          <span className="field-label">{t('common.map')}</span>
+          <select value={mapFilter} onChange={event => changeMap(event.target.value)} aria-label={t('common.map')}>
+            <option value="">{t('common.all')}</option>
             {mapNames.map(name => <option key={name} value={name}>{name}</option>)}
           </select>
         </label>
       )}
-      <label className="match-control">
-        <span>当前比赛</span>
-        <select value={active} onChange={event => setActive(event.target.value)} aria-label="选择比赛任务">
-          <option value="">选择任务</option>
-          {[...visibleJobs].sort((a, b) => (b.created || 0) - (a.created || 0)).map(item => (
-            <option key={item.id} value={item.id}>{item.filename + ' · ' + (item.map_name || '地图未知')}</option>
+      <details className="match-menu" onKeyDown={event => {
+        const root = event.currentTarget as HTMLDetailsElement;
+        const items = Array.from(root.querySelectorAll<HTMLButtonElement>('.match-menu-list button'));
+        if (event.key === 'Escape') { root.open = false; root.querySelector<HTMLElement>('summary')?.focus(); event.preventDefault(); return; }
+        if (!root.open && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) { root.open = true; requestAnimationFrame(() => items[0]?.focus()); event.preventDefault(); return; }
+        if (!root.open || !items.length) return;
+        const index = items.indexOf(document.activeElement as HTMLButtonElement);
+        if (event.key === 'ArrowDown') { event.preventDefault(); items[Math.min(items.length - 1, index < 0 ? 0 : index + 1)].focus(); }
+        else if (event.key === 'ArrowUp') { event.preventDefault(); items[Math.max(0, index < 0 ? 0 : index - 1)].focus(); }
+        else if (event.key === 'Home') { event.preventDefault(); items[0].focus(); }
+        else if (event.key === 'End') { event.preventDefault(); items[items.length - 1].focus(); }
+      }}>
+        <summary aria-label={lang === 'zh' ? '选择比赛任务' : 'Choose match'} aria-haspopup="menu" title={job?.filename || undefined}>{job?.filename || (lang === 'zh' ? '选择比赛' : 'Choose match')}</summary>
+        <div className="match-menu-list" role="menu">
+          <button type="button" role="menuitem" className={!active ? 'active' : ''} onClick={event => { setActive(''); const root = event.currentTarget.closest('details') as HTMLDetailsElement; root.open = false; root.querySelector<HTMLElement>('summary')?.focus(); }}>{lang === 'zh' ? '选择比赛' : 'Choose match'}</button>
+          {[...(job && !visibleJobs.some(item => item.id === job.id) ? [job] : []), ...visibleJobs].sort((a, b) => (b.created || 0) - (a.created || 0)).map(item => (
+            <button type="button" role="menuitem" key={item.id} className={item.id === active ? 'active' : ''} onClick={event => { setActive(item.id); const root = event.currentTarget.closest('details') as HTMLDetailsElement; root.open = false; root.querySelector<HTMLElement>('summary')?.focus(); }}>
+              <b>{item.filename}</b><small>{item.map_name || (lang === 'zh' ? '地图未知' : 'map unknown')} · {t('status.' + item.status)}</small>
+            </button>
           ))}
-        </select>
-      </label>
+        </div>
+      </details>
       {job && <Badge status={job.status} />}
-      <button type="button" onClick={() => setShowParams(true)}><Icon name="sliders" size={15} />分析配置</button>
-      {result && (
-        <select className="export-select" aria-label="导出报告" defaultValue="" onChange={event => {
+      <button type="button" onClick={() => setShowParams(true)}><Icon name="sliders" size={14} /><span className="btn-label">{lang === 'zh' ? '分析配置' : 'Run config'}</span></button>
+      {active && (
+        <select className="export-select" aria-label={t('common.export')} defaultValue="" onChange={event => {
           if (event.target.value) window.open('/api/jobs/' + active + '/export/' + event.target.value, '_blank');
           event.target.value = '';
         }}>
-          <option value="">导出报告</option>
-          <option value="json">完整 JSON + 证据</option>
-          <option value="csv">指标 CSV</option>
-          <option value="html">离线 HTML 报告</option>
+          <option value="">{t('common.export')}</option>
+          <option value="json">{t('common.export')} JSON + {t('common.evidence')}</option>
+          <option value="csv">CSV</option>
+          <option value="html">HTML</option>
         </select>
       )}
-      <button type="button" className="appearance-trigger" onClick={() => setShowAppearance(true)} aria-haspopup="dialog"><Icon name="glass" size={15} />主题</button>
     </>
   );
 
-  const title = tab === 'analysis' ? '比赛分析' : tab === 'overview' ? '比赛概览' : tab === 'replay' ? '2D 战术回放' : tab === 'profiles' ? '个人存档' : '任务与数据';
-  const eyebrow = tab === 'overview' ? 'CS2 / LOCAL EVIDENCE' : tab === 'analysis' ? 'ANALYSIS / EVIDENCE FIRST' : tab === 'replay' ? 'REPLAY / OBSERVED STATE' : tab === 'profiles' ? 'ARCHIVE / MULTI STEAMID' : 'JOBS / LOCAL STORAGE';
-
   return (
-    <div className="app-shell">
-      <a className="skip-link" href="#main">跳到主要内容</a>
-      <Sidebar tab={tab} onSelect={setTab} moduleTitle={manifest?.title} paletteName={paletteName} onAppearance={() => setShowAppearance(true)} />
+    <div className="app-shell" data-workspace={tab}>
+      <a className="skip-link" href="#main">{lang === 'zh' ? '跳到主要内容' : 'Skip to main content'}</a>
+      <Sidebar tab={tab} onSelect={setTab} onSettings={() => setShowSettings(true)} />
       <div className="app-body">
-        <TopBar title={title} eyebrow={eyebrow}>{topbarActions}</TopBar>
-        <main id="main" className="page">
-          {error && <Callout tone="danger" title="操作没有完成" action={<button type="button" onClick={() => setError('')}>关闭</button>}>{error}</Callout>}
-          {notice && <Callout tone="ok" action={<button type="button" onClick={() => setNotice('')}>关闭</button>}>{notice}</Callout>}
+        <TopBar title={t(tab === 'overview' ? 'nav.matches' : 'nav.' + tab)} onSettings={() => setShowSettings(true)}>{topbarActions}</TopBar>
+        <main id="main" className="page"><div key={tab} className="route-rule" aria-hidden="true" />
+          {(error || notice) && <div className="page-alerts">
+          {error && <Callout tone="danger" title={lang === 'zh' ? '操作没有完成' : 'The action did not complete'} action={<><button type="button" onClick={() => setError('')}>{t('common.close')}</button><button type="button" className="primary" onClick={() => window.location.reload()}>{t('common.retry')}</button></>}>{error}</Callout>}
+          {notice && <Callout tone="ok" action={<button type="button" onClick={() => setNotice('')}>{t('common.close')}</button>}>{notice}</Callout>}
+          </div>}
 
-          {!result && running && (
+          {tab !== 'overview' && !result && running && (
             <section className="panel running-panel">
               <div className="running-head">
                 <Spinner />
-                <div><h2>{job?.status === 'queued' ? '任务排队中' : '正在从录像构建事实'}</h2><p>{job?.stage || '等待工作进程'}</p></div>
-                <button type="button" onClick={() => cancelJob()}>取消任务</button>
+                <div><h2>{job?.status === 'queued' ? (lang === 'zh' ? '任务排队中' : 'Queued') : (lang === 'zh' ? '正在从录像构建事实' : 'Building facts from the demo')}</h2><p>{job?.stage || (lang === 'zh' ? '等待工作进程' : 'Waiting for a worker')}</p></div>
+                <button type="button" onClick={() => cancelJob()}>{t('common.cancel')}</button>
               </div>
               {job?.detail && <pre className="running-detail">{String(job.detail)}</pre>}
-              <p className="muted">分析在本机后台进行，可以切换页面；完成后结果会自动出现。原始文件解析可能需要几分钟。</p>
+              <p className="muted">{lang === 'zh' ? '分析在本机后台进行，可以切换页面；完成后结果会自动出现。原始文件解析可能需要几分钟。' : 'Analysis runs locally in the background. You can change pages; the result appears when ready.'}</p>
             </section>
           )}
 
-          {!result && job && ['failed', 'cancelled'].includes(job.status) && (
+          {tab !== 'overview' && !result && job && ['failed', 'cancelled'].includes(job.status) && (
             <section className="panel failed-panel">
-              <div className="section-head"><div><h2>{job.status === 'failed' ? '这个文件分析失败' : '任务已取消'}</h2><p>{job.error || '任务没有产生结果。'}</p></div><button type="button" onClick={() => retryJob()}>重试 / 复用缓存</button></div>
-              {job.detail && <details><summary>诊断细节</summary><pre>{job.detail}</pre></details>}
+              <div className="section-head"><div><h2>{job.status === 'failed' ? (lang === 'zh' ? '这个文件分析失败' : 'Analysis failed') : t('status.cancelled')}</h2><p>{job.error || (lang === 'zh' ? '任务没有产生结果。' : 'No result was produced.')}</p></div><button type="button" onClick={() => retryJob()}>{t('common.retry')}</button></div>
+              {job.detail && <details><summary>{lang === 'zh' ? '诊断细节' : 'Diagnostics'}</summary><pre>{job.detail}</pre></details>}
             </section>
           )}
 
-          {resultLoading && <div className="page-loading"><Spinner label="正在载入分析结果…" /></div>}
+          {resultLoading && <div className="page-loading" role="status" aria-live="polite"><Spinner label={t('common.loading')} /></div>}
 
-          {tab === 'overview' && (
+          {(
+            <div hidden={tab !== 'overview'}>
             <Overview
               result={result} jobs={visibleJobs} active={active} modules={modules}
-              uploading={uploading} uploadProgress={uploadProgress}
-              onUpload={upload} onSelectJob={setActive}
+              onSelectJob={setActive}
               onOpenAnalysis={openAnalysis}
-              onOpenReplay={() => setTab('replay')}
+              onOpenReplay={() => { setPanel('2d'); setTab('replay'); }}
               onOpenJobs={() => setTab('jobs')}
+              onOpenProfiles={() => setTab('profiles')}
+              onOpenMaps={() => { setPanel('spatial'); setTab('replay'); }}
               onCancel={() => cancelJob()} onRetry={() => retryJob()}
-              onOpenConfig={() => setShowParams(true)}
+              onOpenConfig={openConfig}
               technicalDetails={prefs.technicalDetails}
+              mapNames={mapNames} mapFilter={mapFilter} onMapFilter={changeMap}
+              importPanel={<BatchImport hidden={tab !== 'overview'} config={config()} jobs={jobs} onCancelJob={cancelJob} onRetryJob={id => retryJob(id)} onConfig={() => setShowParams(true)} onCreated={id => { setMapFilter(''); setActive(id); api('/jobs').then(setJobs).catch(catchError); }} />}
             />
+            </div>
+          )}
+
+          {tab === 'analysis' && !result && (
+            <header className="fallback-mast">
+              <div className="fallback-index"><span>02</span><small>MATCH LEDGER</small></div>
+              <div className="fallback-main"><span className="rule-code">PLAYER ANALYSIS / STANDBY</span><h1>{t('analysis.title')}</h1><p>{lang === 'zh' ? '选择一场已完成比赛，再从名单里选一名玩家；没有结果时不会生成示例指标。' : 'Choose a finished match, then a player. No sample numbers are invented.'}</p></div>
+            </header>
           )}
 
           {tab === 'analysis' && (
             result && !resultLoading && modules.length ? (
-              <Analysis
+              <MemoAnalysis
                 key={active}
-                result={result} job={job} active={active} modules={modules} manifest={manifest}
-                moduleId={moduleId} onModule={selectModule}
+                result={result} job={job} active={active} modules={modules}
+                section={section} onSection={selectSection}
                 player={player} onPlayer={setPlayer}
                 round={round} onRound={setRound}
                 scopeMode={scopeMode} onScope={setScopeMode}
                 prefs={prefs}
-                onOpenConfig={() => setShowParams(true)}
+                onOpenConfig={openConfig}
                 onReplay={openReplay}
-                onRerun={() => retryJob(active, true)}
+                onRerun={onRerun}
               />
             ) : (result && !modules.length ? (
-              <div className="page-loading"><Spinner label="正在读取模块定义…" /></div>
+              <div className="page-loading" role="status" aria-live="polite"><Spinner label={t('common.loading')} /></div>
             ) : (!resultLoading && !running && (
-              <EmptyState icon="pulse" title={job ? '这个任务还没有结果' : '还没有选择比赛'} actions={<><button type="button" onClick={() => setTab('overview')}>回到概览</button><button type="button" onClick={() => setShowParams(true)}>分析配置</button></>}>
-                <p>{job ? '任务需要先成功或部分完成，才能查看分析。' : '先在概览选择一场已完成任务，或上传新的 demo。'}</p>
+              <EmptyState icon="pulse" title={job ? (lang === 'zh' ? '这个任务还没有结果' : 'This job has no result yet') : (lang === 'zh' ? '还没有选择比赛' : 'No match selected')} actions={<><button type="button" className="primary" onClick={() => setTab('overview')}>{t('nav.matches')}</button><button type="button" onClick={() => setShowParams(true)}>{lang === 'zh' ? '分析配置' : 'Run config'}</button></>}>
+                <p>{job ? (lang === 'zh' ? '任务需要先成功或部分完成，才能查看分析。' : 'The job must finish successfully or partially before analysis is available.') : (lang === 'zh' ? '先在比赛库选择一场已完成任务，或上传新的 demo。' : 'Choose a finished match in Matches, or import a new demo.')}</p>
               </EmptyState>
             )))
           )}
 
+          {tab === 'replay' && !result && !resultLoading && (
+            <header className="fallback-mast">
+              <div className="fallback-index"><span>04</span><small>OFFLINE REPLAY</small></div>
+              <div className="fallback-main"><span className="rule-code">ROUND REPLAY / READY</span><h1>{t('replay.title')}</h1><p>{lang === 'zh' ? '按回合查看位置、事件与地图；没有结果时显示空状态。' : 'Review positions, events and the map by round; an empty state appears without a result.'}</p></div>
+            </header>
+          )}
+
           {tab === 'replay' && (result ? (
-            <Replay key={active} jobId={active} focus={replayFocus?.jobId === active ? replayFocus : undefined} onSelectPlayer={setPlayer} />
-          ) : (
-            <EmptyState icon="play" title="先选择一场已完成比赛" actions={<button type="button" onClick={() => setTab('overview')}>回到概览</button>}>
-              <p>2D 回放读取真实位置与事件；没有结果时不会绘制模拟轨迹。</p>
+            <Replay key={active} jobId={active} result={result} focus={replayFocus?.jobId === active ? replayFocus : undefined} panel={panel || '2d'} onPanel={setPanel} onSelectPlayer={setPlayer} onOpenJob={(id, focus) => openReplay(focus, id)} />
+          ) : (!resultLoading && (
+            <EmptyState icon="play" title={lang === 'zh' ? '先选择一场已完成比赛' : 'Choose a finished match first'} actions={<button type="button" onClick={() => setTab('overview')}>{t('nav.matches')}</button>}>
+              <p>{lang === 'zh' ? '先打开一场已完成的比赛，再回到回放。' : 'Open a finished match, then return to replay.'}</p>
             </EmptyState>
-          ))}
+          )))}
 
           {tab === 'profiles' && (
-            <Profiles showFullCoverage={prefs.fullCoverage} technicalDetails={prefs.technicalDetails} jobId={active} result={result} currentPlayer={player}
-              onOpenJob={(id, playerId) => { setMapFilter(''); setActive(id); if (playerId) setPlayer(playerId); setTab('analysis'); }}
-              onReplay={(jobId, focus) => openReplay(focus, jobId)} />
+            <MemoProfiles showFullCoverage={prefs.fullCoverage} technicalDetails={prefs.technicalDetails} jobId={active} result={result} currentPlayer={player}
+              onOpenJob={openJobFromProfile}
+              onReplay={openReplayFromProfile} />
           )}
 
           {tab === 'jobs' && (
             <Jobs
-              jobs={visibleJobs} active={active} result={result}
+              jobs={visibleJobs} allJobs={jobs} active={active} result={result}
               onSelect={setActive}
               onCancel={cancelJob}
               onRetry={id => retryJob(id)}
@@ -368,15 +475,17 @@ export default function App() {
           )}
 
           <footer className="app-footer">
-            <a href="/fonts/harmonyos/LICENSE.txt" target="_blank" rel="noreferrer">使用 HarmonyOS Sans 字体 · © Huawei · 字体许可</a>
-            <span>CS2 Demo Lab · 本地分析</span>
-            <span>离线复盘工具</span>
+            {onShowEntrance && <button type="button" className="ghost" onClick={onShowEntrance}>{lang === 'zh' ? '重看启动页' : 'Replay entrance'}</button>}
+            <a href="/fonts/harmonyos/LICENSE.txt" target="_blank" rel="noreferrer">HarmonyOS Sans · OFL</a>
+            <a href="/fonts/saira/OFL.txt" target="_blank" rel="noreferrer">Saira · OFL</a>
+            <span className="footer-push">CS2 Demo Lab · {t('app.local')}</span>
+            <span>{lang === 'zh' ? '不上传录像' : 'No uploads'}</span>
           </footer>
         </main>
       </div>
+      <MobileTabs tab={tab} onSelect={setTab} onSettings={() => setShowSettings(true)} />
 
-      <AppearancePanel open={showAppearance} prefs={prefs} resolvedTheme={appearance.resolvedTheme}
-        onChange={appearance.setPrefs} onPreview={appearance.setPreview} onClose={() => setShowAppearance(false)} />
+      <SettingsDialog open={showSettings} prefs={prefs} onChange={appearance.setPrefs} onClose={() => setShowSettings(false)} onShowEntrance={onShowEntrance} modules={modules} />
 
       <ParamsDialog open={showParams} onClose={() => setShowParams(false)} modules={modules}
         selectedModules={selectedModules} onToggle={toggleModule} params={params} onParams={setParams}

@@ -61,7 +61,7 @@ def analyze_context_windows(ctx,p,cancel,progress,measure):
             distance=None
             if all(isinstance(s.get(k),(int,float)) for s in (before,other) for k in ('X','Y','Z')):distance=math.sqrt(sum((before[k]-other[k])**2 for k in ('X','Y','Z')))
             row={'evidence_id':'context-aim:'+a['mode']+':'+a['ref'],'round_id':rid,'player_id':pid,'target_id':a['target'],
-                'tick':start,'end_tick':end,'anchor_tick':t,'analysis_mode':a['mode'],'kind':'context_aim',
+                'team':before.get('team_num'),'tick':start,'end_tick':end,'anchor_tick':t,'analysis_mode':a['mode'],'kind':'context_aim',
                 'judgement':judgement,'exclusion_code':code,'quality':'derived','weapon':weapon,'distance_units':distance,
                 'distance_bucket':None if distance is None else distance_bucket(distance),
                 'self_airborne':before.get('is_airborne'),'target_airborne':other.get('is_airborne'),
@@ -76,16 +76,18 @@ def analyze_context_windows(ctx,p,cancel,progress,measure):
                 firing=measure(firing_rows,t,a['sequence_end_tick'],dt,ctx.providers.weapons)
                 row['phase_summaries']['shooting_phase']={k:firing[k] for k in ('valid_seconds','sample_count','pitch_p95_p5','pitch_range')}
                 row['phase_summaries']['shooting_phase'].update(start_tick=t,end_tick=a['sequence_end_tick'])
-            evidence.append(row);groups[(pid,a['mode'])].append(row)
+            evidence.append(row);groups[(pid,a['mode'],None)].append(row)
+            if row.get('team') in (2,3):groups[(pid,a['mode'],row['team'])].append(row)
     metrics=[]
-    for (pid,mode),rows in groups.items():
+    for (pid,mode,team),rows in groups.items():
         for weapon in [None]+sorted({r['weapon'] for r in rows if r['weapon']}):
             chosen=[r for r in rows if weapon is None or r['weapon']==weapon]
             eligible=[r for r in chosen if r['judgement']!='excluded'];known=[r for r in eligible if r['judgement']=='descriptive']
             scope={'player_id':pid,'analysis_mode':mode}
             if weapon:scope['weapon']=weapon
+            if team in (2,3):scope['team']=team
             common=dict(scope=scope,eligible=len(eligible),evaluated_count=len(known),unknown=len(eligible)-len(known),excluded=len(chosen)-len(eligible),
-                sample_unit=mode,quality='derived',evidence=[r['evidence_id'] for r in chosen],limitations=['锚点选择不是首次看到敌人','各分析视图分母独立','没有击杀不等于失误'])
+                sample_unit=mode,quality='derived',side_basis='both' if team is None else 'observed_round_roster',evidence=[r['evidence_id'] for r in chosen],limitations=['锚点选择不是首次看到敌人','各分析视图分母独立','没有击杀不等于失误'])
             prefix='death' if mode=='death_window' else 'nonkill'
             for suffix,field in [('pitch_span_p50','pitch_p95_p5'),('pitch_range_p50','pitch_range')]:
                 m=metric('head_line',prefix+'_'+suffix,float(np.median([r[field] for r in known])) if known else None,unit='degrees',method='每个锚点前1秒有效垂直幅度的中位数',**common)

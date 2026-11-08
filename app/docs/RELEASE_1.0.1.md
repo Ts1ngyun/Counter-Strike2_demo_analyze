@@ -13,7 +13,7 @@ app/
 
 `app` 保存后端、前端、测试、文档、锁文件、字体许可、雷达资源及安装脚本。`app/SOURCE_MANIFEST.json` 记录文件 SHA256、版本和生成时间；ZIP 旁边的 `.sha256` 校验文件验证整包。
 
-本版包含静态外观、本地背景柔化、对位、多杀与残局，以及 Impact 移除。
+本版包含静态外观、本地背景柔化、对位、多杀与残局、Impact 移除，以及此前的基础统计/回放/存档功能。后续工作见 [三人分工](TEAM_PLAN_1.0.1.md)，接口见 [集成文档](INTEGRATION_API_1.0.1.md) 和 [3D 合同](REPLAY_3D_CONTRACT.md)。
 
 验证：196 项后端测试通过；TypeScript/Vite 构建通过。外层 STOP/START 在现有 Windows 环境执行成功，health 与 OpenAPI 均返回 1.0.1。未声称已经完成无 Python/Node 的干净系统安装测试。
 

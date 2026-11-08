@@ -1,0 +1,928 @@
+{
+  "kills_per_round": {
+    "title": "每回合击杀",
+    "title_zh": "每回合击杀",
+    "title_en": "Kills per round",
+    "definition": "对敌击杀除以该玩家参与完整正式回合。",
+    "definition_zh": "对敌击杀除以该玩家参与完整正式回合。",
+    "definition_en": "Enemy kills / participated complete official rounds.",
+    "formula": "对敌击杀 / 参与回合",
+    "unit": "count / round",
+    "sample_unit": "round",
+    "numerator_denominator": "比率使用该 side 的原始分子/分母；Both 为两侧之和，不平均比率；零分母为 null。",
+    "inclusion": "完整正式回合，实际 live roster 的 team_num；玩家在该回合的实际 T/CT。",
+    "exclusion": "热身、重开、不完整/未计分回合；无法确定 side 的样本进入 unknown。",
+    "field_dependencies": [
+      "events",
+      "rounds",
+      "player_states",
+      "active_weapon_name"
+    ],
+    "parameters": {
+      "trade_seconds": 5
+    },
+    "source": "本产品公开计算规则 v1；Rating 公式来自 Dave 社区回归",
+    "limitations": "NULL 不是 0；原始伤害可能含过量；不生成行业 0-100 分。",
+    "algorithm_version": "1.0.0",
+    "group": "firepower",
+    "direction": 1,
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/player_ability?metric_id=kills_per_round"
+  },
+  "kills_per_win_round": {
+    "title": "获胜回合击杀",
+    "title_zh": "获胜回合击杀",
+    "title_en": "Kills per won round",
+    "definition": "只统计该玩家所在队伍赢下的回合；不是每回合击杀。",
+    "definition_zh": "只统计该玩家所在队伍赢下的回合；不是每回合击杀。",
+    "definition_en": "Enemy kills in rounds won by this player's team / won rounds.",
+    "formula": "获胜回合中的对敌击杀 / 获胜回合",
+    "unit": "count / won round",
+    "sample_unit": "round",
+    "numerator_denominator": "比率使用该 side 的原始分子/分母；Both 为两侧之和，不平均比率；零分母为 null。",
+    "inclusion": "完整正式回合，实际 live roster 的 team_num；玩家在该回合的实际 T/CT。",
+    "exclusion": "热身、重开、不完整/未计分回合；无法确定 side 的样本进入 unknown。",
+    "field_dependencies": [
+      "events",
+      "rounds",
+      "player_states",
+      "active_weapon_name"
+    ],
+    "parameters": {
+      "trade_seconds": 5
+    },
+    "source": "本产品公开计算规则 v1；Rating 公式来自 Dave 社区回归",
+    "limitations": "NULL 不是 0；原始伤害可能含过量；不生成行业 0-100 分。",
+    "algorithm_version": "1.0.0",
+    "group": "firepower",
+    "direction": 1,
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/player_ability?metric_id=kills_per_win_round"
+  },
+  "damage_diff_per_round": {
+    "title": "每回合伤害净差",
+    "title_zh": "每回合伤害净差",
+    "title_en": "Damage difference per round",
+    "definition": "原始伤害可能含过量伤害；负值不等于失败原因。",
+    "definition_zh": "原始伤害可能含过量伤害；负值不等于失败原因。",
+    "definition_en": "(Enemy raw damage − damage taken) / participated rounds; raw damage may overcount.",
+    "formula": "(对敌原始伤害 − 受到伤害) / 参与回合",
+    "unit": "hp / round",
+    "sample_unit": "round",
+    "numerator_denominator": "比率使用该 side 的原始分子/分母；Both 为两侧之和，不平均比率；零分母为 null。",
+    "inclusion": "完整正式回合，实际 live roster 的 team_num；玩家在该回合的实际 T/CT。",
+    "exclusion": "热身、重开、不完整/未计分回合；无法确定 side 的样本进入 unknown。",
+    "field_dependencies": [
+      "events",
+      "rounds",
+      "player_states",
+      "active_weapon_name"
+    ],
+    "parameters": {
+      "trade_seconds": 5
+    },
+    "source": "本产品公开计算规则 v1；Rating 公式来自 Dave 社区回归",
+    "limitations": "NULL 不是 0；原始伤害可能含过量；不生成行业 0-100 分。",
+    "algorithm_version": "1.0.0",
+    "group": "firepower",
+    "direction": 1,
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/player_ability?metric_id=damage_diff_per_round"
+  },
+  "rounds_with_kill_share": {
+    "title": "有击杀回合占比",
+    "title_zh": "有击杀回合占比",
+    "title_en": "Rounds with a kill",
+    "definition": "每回合只要至少一次对敌击杀即计入。",
+    "definition_zh": "每回合只要至少一次对敌击杀即计入。",
+    "definition_en": "Rounds with at least one enemy kill / participated rounds.",
+    "formula": "至少 1 次对敌击杀的回合 / 参与回合",
+    "unit": "ratio",
+    "sample_unit": "round",
+    "numerator_denominator": "比率使用该 side 的原始分子/分母；Both 为两侧之和，不平均比率；零分母为 null。",
+    "inclusion": "完整正式回合，实际 live roster 的 team_num；玩家在该回合的实际 T/CT。",
+    "exclusion": "热身、重开、不完整/未计分回合；无法确定 side 的样本进入 unknown。",
+    "field_dependencies": [
+      "events",
+      "rounds",
+      "player_states",
+      "active_weapon_name"
+    ],
+    "parameters": {
+      "trade_seconds": 5
+    },
+    "source": "本产品公开计算规则 v1；Rating 公式来自 Dave 社区回归",
+    "limitations": "NULL 不是 0；原始伤害可能含过量；不生成行业 0-100 分。",
+    "algorithm_version": "1.0.0",
+    "group": "firepower",
+    "direction": 1,
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/player_ability?metric_id=rounds_with_kill_share"
+  },
+  "multi_kill_round_share": {
+    "title": "多杀回合占比",
+    "title_zh": "多杀回合占比",
+    "title_en": "Multi-kill round share",
+    "definition": "多杀只按该回合对敌击杀数。",
+    "definition_zh": "多杀只按该回合对敌击杀数。",
+    "definition_en": "Rounds with 2+ enemy kills / participated rounds.",
+    "formula": "至少 2 次对敌击杀的回合 / 参与回合",
+    "unit": "ratio",
+    "sample_unit": "round",
+    "numerator_denominator": "比率使用该 side 的原始分子/分母；Both 为两侧之和，不平均比率；零分母为 null。",
+    "inclusion": "完整正式回合，实际 live roster 的 team_num；玩家在该回合的实际 T/CT。",
+    "exclusion": "热身、重开、不完整/未计分回合；无法确定 side 的样本进入 unknown。",
+    "field_dependencies": [
+      "events",
+      "rounds",
+      "player_states",
+      "active_weapon_name"
+    ],
+    "parameters": {
+      "trade_seconds": 5
+    },
+    "source": "本产品公开计算规则 v1；Rating 公式来自 Dave 社区回归",
+    "limitations": "NULL 不是 0；原始伤害可能含过量；不生成行业 0-100 分。",
+    "algorithm_version": "1.0.0",
+    "group": "firepower",
+    "direction": 1,
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/player_ability?metric_id=multi_kill_round_share"
+  },
+  "tradeable_deaths_per_round": {
+    "title": "可补枪死亡",
+    "title_zh": "可补枪死亡",
+    "title_en": "Tradeable deaths per round",
+    "definition": "只表示存在仍存活的队友，不验证距离或视线。",
+    "definition_zh": "只表示存在仍存活的队友，不验证距离或视线。",
+    "definition_en": "Deaths with a living teammate inside the trade window / participated rounds.",
+    "formula": "死亡瞬间至少一名队友仍存活 / 参与回合",
+    "unit": "count / round",
+    "sample_unit": "round",
+    "numerator_denominator": "比率使用该 side 的原始分子/分母；Both 为两侧之和，不平均比率；零分母为 null。",
+    "inclusion": "完整正式回合，实际 live roster 的 team_num；玩家在该回合的实际 T/CT。",
+    "exclusion": "热身、重开、不完整/未计分回合；无法确定 side 的样本进入 unknown。",
+    "field_dependencies": [
+      "events",
+      "rounds",
+      "player_states",
+      "active_weapon_name"
+    ],
+    "parameters": {
+      "trade_seconds": 5
+    },
+    "source": "本产品公开计算规则 v1；Rating 公式来自 Dave 社区回归",
+    "limitations": "NULL 不是 0；原始伤害可能含过量；不生成行业 0-100 分。",
+    "algorithm_version": "1.0.0",
+    "group": "entrying",
+    "direction": -1,
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/player_ability?metric_id=tradeable_deaths_per_round"
+  },
+  "deaths_traded_share": {
+    "title": "阵亡被补枪占比",
+    "title_zh": "阵亡被补枪占比",
+    "title_en": "Deaths traded",
+    "definition": "补枪窗口应用参数 trade_seconds；同 tick 顺序不明处保守。",
+    "definition_zh": "补枪窗口应用参数 trade_seconds；同 tick 顺序不明处保守。",
+    "definition_en": "Deaths traded by a teammate within the window / tradeable deaths.",
+    "formula": "5 秒内被队友击杀击杀者的死亡 / 死亡",
+    "unit": "ratio",
+    "sample_unit": "round",
+    "numerator_denominator": "比率使用该 side 的原始分子/分母；Both 为两侧之和，不平均比率；零分母为 null。",
+    "inclusion": "完整正式回合，实际 live roster 的 team_num；玩家在该回合的实际 T/CT。",
+    "exclusion": "热身、重开、不完整/未计分回合；无法确定 side 的样本进入 unknown。",
+    "field_dependencies": [
+      "events",
+      "rounds",
+      "player_states",
+      "active_weapon_name"
+    ],
+    "parameters": {
+      "trade_seconds": 5
+    },
+    "source": "本产品公开计算规则 v1；Rating 公式来自 Dave 社区回归",
+    "limitations": "NULL 不是 0；原始伤害可能含过量；不生成行业 0-100 分。",
+    "algorithm_version": "1.0.0",
+    "group": "entrying",
+    "direction": 1,
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/player_ability?metric_id=deaths_traded_share"
+  },
+  "opening_deaths_traded_share": {
+    "title": "首死被补枪占比",
+    "title_zh": "首死被补枪占比",
+    "title_en": "Opening deaths traded",
+    "definition": "只对唯一的本回合首个对敌死亡计算。",
+    "definition_zh": "只对唯一的本回合首个对敌死亡计算。",
+    "definition_en": "Opening deaths traded / opening deaths.",
+    "formula": "首死中 5 秒内被补掉的次数 / 首死次数",
+    "unit": "ratio",
+    "sample_unit": "round",
+    "numerator_denominator": "比率使用该 side 的原始分子/分母；Both 为两侧之和，不平均比率；零分母为 null。",
+    "inclusion": "完整正式回合，实际 live roster 的 team_num；玩家在该回合的实际 T/CT。",
+    "exclusion": "热身、重开、不完整/未计分回合；无法确定 side 的样本进入 unknown。",
+    "field_dependencies": [
+      "events",
+      "rounds",
+      "player_states",
+      "active_weapon_name"
+    ],
+    "parameters": {
+      "trade_seconds": 5
+    },
+    "source": "本产品公开计算规则 v1；Rating 公式来自 Dave 社区回归",
+    "limitations": "NULL 不是 0；原始伤害可能含过量；不生成行业 0-100 分。",
+    "algorithm_version": "1.0.0",
+    "group": "entrying",
+    "direction": 1,
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/player_ability?metric_id=opening_deaths_traded_share"
+  },
+  "trade_opportunities_per_round": {
+    "title": "每回合补枪机会",
+    "title_zh": "每回合补枪机会",
+    "title_en": "Trade opportunities per round",
+    "definition": "机会不等于实际可补，未验证距离/视线。",
+    "definition_zh": "机会不等于实际可补，未验证距离/视线。",
+    "definition_en": "Trade opportunities with a living teammate inside the window / rounds.",
+    "formula": "队友死亡时该玩家仍存活的次数 / 参与回合",
+    "unit": "count / round",
+    "sample_unit": "round",
+    "numerator_denominator": "比率使用该 side 的原始分子/分母；Both 为两侧之和，不平均比率；零分母为 null。",
+    "inclusion": "完整正式回合，实际 live roster 的 team_num；玩家在该回合的实际 T/CT。",
+    "exclusion": "热身、重开、不完整/未计分回合；无法确定 side 的样本进入 unknown。",
+    "field_dependencies": [
+      "events",
+      "rounds",
+      "player_states",
+      "active_weapon_name"
+    ],
+    "parameters": {
+      "trade_seconds": 5
+    },
+    "source": "本产品公开计算规则 v1；Rating 公式来自 Dave 社区回归",
+    "limitations": "NULL 不是 0；原始伤害可能含过量；不生成行业 0-100 分。",
+    "algorithm_version": "1.0.0",
+    "group": "trading",
+    "direction": 1,
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/player_ability?metric_id=trade_opportunities_per_round"
+  },
+  "trade_kills_per_round": {
+    "title": "每回合补枪击杀",
+    "title_zh": "每回合补枪击杀",
+    "title_en": "Trade kills per round",
+    "definition": "严格晚于队友死亡，5 秒窗口内。",
+    "definition_zh": "严格晚于队友死亡，5 秒窗口内。",
+    "definition_en": "Kills that trade a teammate's death / rounds.",
+    "formula": "5 秒内击杀刚击杀队友的敌人 / 参与回合",
+    "unit": "count / round",
+    "sample_unit": "round",
+    "numerator_denominator": "比率使用该 side 的原始分子/分母；Both 为两侧之和，不平均比率；零分母为 null。",
+    "inclusion": "完整正式回合，实际 live roster 的 team_num；玩家在该回合的实际 T/CT。",
+    "exclusion": "热身、重开、不完整/未计分回合；无法确定 side 的样本进入 unknown。",
+    "field_dependencies": [
+      "events",
+      "rounds",
+      "player_states",
+      "active_weapon_name"
+    ],
+    "parameters": {
+      "trade_seconds": 5
+    },
+    "source": "本产品公开计算规则 v1；Rating 公式来自 Dave 社区回归",
+    "limitations": "NULL 不是 0；原始伤害可能含过量；不生成行业 0-100 分。",
+    "algorithm_version": "1.0.0",
+    "group": "trading",
+    "direction": 1,
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/player_ability?metric_id=trade_kills_per_round"
+  },
+  "assisted_kills_per_round": {
+    "title": "每回合助攻击杀",
+    "title_zh": "每回合助攻击杀",
+    "title_en": "Assisted kills per round",
+    "definition": "使用游戏事件助攻，不是伤害阈值推算。",
+    "definition_zh": "使用游戏事件助攻，不是伤害阈值推算。",
+    "definition_en": "Kills assisted by this player / rounds.",
+    "formula": "游戏 player_death.assister_steamid 助攻 / 参与回合",
+    "unit": "count / round",
+    "sample_unit": "round",
+    "numerator_denominator": "比率使用该 side 的原始分子/分母；Both 为两侧之和，不平均比率；零分母为 null。",
+    "inclusion": "完整正式回合，实际 live roster 的 team_num；玩家在该回合的实际 T/CT。",
+    "exclusion": "热身、重开、不完整/未计分回合；无法确定 side 的样本进入 unknown。",
+    "field_dependencies": [
+      "events",
+      "rounds",
+      "player_states",
+      "active_weapon_name"
+    ],
+    "parameters": {
+      "trade_seconds": 5
+    },
+    "source": "本产品公开计算规则 v1；Rating 公式来自 Dave 社区回归",
+    "limitations": "NULL 不是 0；原始伤害可能含过量；不生成行业 0-100 分。",
+    "algorithm_version": "1.0.0",
+    "group": "trading",
+    "direction": 1,
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/player_ability?metric_id=assisted_kills_per_round"
+  },
+  "opening_attempt_share": {
+    "title": "首杀尝试率",
+    "title_zh": "首杀尝试率",
+    "title_en": "Opening attempt share",
+    "definition": "本回合首个对敌死亡不唯一时不把该回合算作可判定尝试。",
+    "definition_zh": "本回合首个对敌死亡不唯一时不把该回合算作可判定尝试。",
+    "definition_en": "Rounds with a first-contact attempt / participated rounds.",
+    "formula": "参与本回合首个对敌击杀（击杀或死亡）的回合 / 参与回合",
+    "unit": "ratio",
+    "sample_unit": "round",
+    "numerator_denominator": "比率使用该 side 的原始分子/分母；Both 为两侧之和，不平均比率；零分母为 null。",
+    "inclusion": "完整正式回合，实际 live roster 的 team_num；玩家在该回合的实际 T/CT。",
+    "exclusion": "热身、重开、不完整/未计分回合；无法确定 side 的样本进入 unknown。",
+    "field_dependencies": [
+      "events",
+      "rounds",
+      "player_states",
+      "active_weapon_name"
+    ],
+    "parameters": {
+      "trade_seconds": 5
+    },
+    "source": "本产品公开计算规则 v1；Rating 公式来自 Dave 社区回归",
+    "limitations": "NULL 不是 0；原始伤害可能含过量；不生成行业 0-100 分。",
+    "algorithm_version": "1.0.0",
+    "group": "opening",
+    "direction": 1,
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/player_ability?metric_id=opening_attempt_share"
+  },
+  "opening_kill_share": {
+    "title": "首杀成功率",
+    "title_zh": "首杀成功率",
+    "title_en": "Opening kill share",
+    "definition": "不是回合胜率。",
+    "definition_zh": "不是回合胜率。",
+    "definition_en": "Opening kills / opening attempts.",
+    "formula": "首杀 / 首杀尝试",
+    "unit": "ratio",
+    "sample_unit": "round",
+    "numerator_denominator": "比率使用该 side 的原始分子/分母；Both 为两侧之和，不平均比率；零分母为 null。",
+    "inclusion": "完整正式回合，实际 live roster 的 team_num；玩家在该回合的实际 T/CT。",
+    "exclusion": "热身、重开、不完整/未计分回合；无法确定 side 的样本进入 unknown。",
+    "field_dependencies": [
+      "events",
+      "rounds",
+      "player_states",
+      "active_weapon_name"
+    ],
+    "parameters": {
+      "trade_seconds": 5
+    },
+    "source": "本产品公开计算规则 v1；Rating 公式来自 Dave 社区回归",
+    "limitations": "NULL 不是 0；原始伤害可能含过量；不生成行业 0-100 分。",
+    "algorithm_version": "1.0.0",
+    "group": "opening",
+    "direction": 1,
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/player_ability?metric_id=opening_kill_share"
+  },
+  "first_contact_time_median": {
+    "title": "首战时间中位数",
+    "title_zh": "首战时间中位数",
+    "title_en": "Median first-contact time",
+    "definition": "首次接触只使用观测到的伤害/击杀事件；不等同首次看到敌人。",
+    "definition_zh": "首次接触只使用观测到的伤害/击杀事件；不等同首次看到敌人。",
+    "definition_en": "Median seconds from live start to this player's first contact.",
+    "formula": "从 freeze end 到首次参与对敌伤害/击杀的中位秒数",
+    "unit": "seconds",
+    "sample_unit": "round",
+    "numerator_denominator": "比率使用该 side 的原始分子/分母；Both 为两侧之和，不平均比率；零分母为 null。",
+    "inclusion": "完整正式回合，实际 live roster 的 team_num；玩家在该回合的实际 T/CT。",
+    "exclusion": "热身、重开、不完整/未计分回合；无法确定 side 的样本进入 unknown。",
+    "field_dependencies": [
+      "events",
+      "rounds",
+      "player_states",
+      "active_weapon_name"
+    ],
+    "parameters": {
+      "trade_seconds": 5
+    },
+    "source": "本产品公开计算规则 v1；Rating 公式来自 Dave 社区回归",
+    "limitations": "NULL 不是 0；原始伤害可能含过量；不生成行业 0-100 分。",
+    "algorithm_version": "1.0.0",
+    "group": "opening",
+    "direction": -1,
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/player_ability?metric_id=first_contact_time_median"
+  },
+  "first_contact_order_p50": {
+    "title": "队内首战排序中位数",
+    "title_zh": "队内首战排序中位数",
+    "title_en": "Median team first-contact order",
+    "definition": "仅在同一队伍的玩家之间排序。",
+    "definition_zh": "仅在同一队伍的玩家之间排序。",
+    "definition_en": "Median order of this player's first contact within the team (1 = first).",
+    "formula": "队内首次交战时间顺序（1 最早）；同 tick 并列的回合不计",
+    "unit": "ordinal",
+    "sample_unit": "round",
+    "numerator_denominator": "比率使用该 side 的原始分子/分母；Both 为两侧之和，不平均比率；零分母为 null。",
+    "inclusion": "完整正式回合，实际 live roster 的 team_num；玩家在该回合的实际 T/CT。",
+    "exclusion": "热身、重开、不完整/未计分回合；无法确定 side 的样本进入 unknown。",
+    "field_dependencies": [
+      "events",
+      "rounds",
+      "player_states",
+      "active_weapon_name"
+    ],
+    "parameters": {
+      "trade_seconds": 5
+    },
+    "source": "本产品公开计算规则 v1；Rating 公式来自 Dave 社区回归",
+    "limitations": "NULL 不是 0；原始伤害可能含过量；不生成行业 0-100 分。",
+    "algorithm_version": "1.0.0",
+    "group": "opening",
+    "direction": -1,
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/player_ability?metric_id=first_contact_order_p50"
+  },
+  "time_alive_per_round": {
+    "title": "每回合存活时长",
+    "title_zh": "每回合存活时长",
+    "title_en": "Time alive per round",
+    "definition": "只描述观测到的存活时长，不评价站位。",
+    "definition_zh": "只描述观测到的存活时长，不评价站位。",
+    "definition_en": "Seconds alive from freeze end / participated rounds.",
+    "formula": "从 freeze end 到死亡或回合结束的秒数 / 参与回合",
+    "unit": "seconds",
+    "sample_unit": "round",
+    "numerator_denominator": "比率使用该 side 的原始分子/分母；Both 为两侧之和，不平均比率；零分母为 null。",
+    "inclusion": "完整正式回合，实际 live roster 的 team_num；玩家在该回合的实际 T/CT。",
+    "exclusion": "热身、重开、不完整/未计分回合；无法确定 side 的样本进入 unknown。",
+    "field_dependencies": [
+      "events",
+      "rounds",
+      "player_states",
+      "active_weapon_name"
+    ],
+    "parameters": {
+      "trade_seconds": 5
+    },
+    "source": "本产品公开计算规则 v1；Rating 公式来自 Dave 社区回归",
+    "limitations": "NULL 不是 0；原始伤害可能含过量；不生成行业 0-100 分。",
+    "algorithm_version": "1.0.0",
+    "group": "closing",
+    "direction": 1,
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/player_ability?metric_id=time_alive_per_round"
+  },
+  "alive_post_plant_share": {
+    "title": "下包后存活率",
+    "title_zh": "下包后存活率",
+    "title_en": "Alive at plant",
+    "definition": "需要下包 tick 的存活状态；缺失计入 unknown。",
+    "definition_zh": "需要下包 tick 的存活状态；缺失计入 unknown。",
+    "definition_en": "Rounds alive at plant or later / rounds with a plant.",
+    "formula": "下包 tick 仍存活的回合 / 有下包的参与回合",
+    "unit": "ratio",
+    "sample_unit": "round",
+    "numerator_denominator": "比率使用该 side 的原始分子/分母；Both 为两侧之和，不平均比率；零分母为 null。",
+    "inclusion": "完整正式回合，实际 live roster 的 team_num；玩家在该回合的实际 T/CT。",
+    "exclusion": "热身、重开、不完整/未计分回合；无法确定 side 的样本进入 unknown。",
+    "field_dependencies": [
+      "events",
+      "rounds",
+      "player_states",
+      "active_weapon_name"
+    ],
+    "parameters": {
+      "trade_seconds": 5
+    },
+    "source": "本产品公开计算规则 v1；Rating 公式来自 Dave 社区回归",
+    "limitations": "NULL 不是 0；原始伤害可能含过量；不生成行业 0-100 分。",
+    "algorithm_version": "1.0.0",
+    "group": "closing",
+    "direction": 1,
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/player_ability?metric_id=alive_post_plant_share"
+  },
+  "last_alive_share": {
+    "title": "最后存活率",
+    "title_zh": "最后存活率",
+    "title_en": "Last alive share",
+    "definition": "同 tick 多名死亡按同时状态处理。",
+    "definition_zh": "同 tick 多名死亡按同时状态处理。",
+    "definition_en": "Rounds where this player was the last teammate alive / rounds.",
+    "formula": "队友全部阵亡后仍存活的回合 / 参与回合",
+    "unit": "ratio",
+    "sample_unit": "round",
+    "numerator_denominator": "比率使用该 side 的原始分子/分母；Both 为两侧之和，不平均比率；零分母为 null。",
+    "inclusion": "完整正式回合，实际 live roster 的 team_num；玩家在该回合的实际 T/CT。",
+    "exclusion": "热身、重开、不完整/未计分回合；无法确定 side 的样本进入 unknown。",
+    "field_dependencies": [
+      "events",
+      "rounds",
+      "player_states",
+      "active_weapon_name"
+    ],
+    "parameters": {
+      "trade_seconds": 5
+    },
+    "source": "本产品公开计算规则 v1；Rating 公式来自 Dave 社区回归",
+    "limitations": "NULL 不是 0；原始伤害可能含过量；不生成行业 0-100 分。",
+    "algorithm_version": "1.0.0",
+    "group": "closing",
+    "direction": 1,
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/player_ability?metric_id=last_alive_share"
+  },
+  "clutch_attempts_per_round": {
+    "title": "每回合残局次数",
+    "title_zh": "每回合残局次数",
+    "title_en": "Clutch attempts per round",
+    "definition": "N 为至少 1 名敌人。",
+    "definition_zh": "N 为至少 1 名敌人。",
+    "definition_en": "1vN clutch attempts / participated rounds.",
+    "formula": "1vN 局面次数 / 参与回合",
+    "unit": "count / round",
+    "sample_unit": "round",
+    "numerator_denominator": "比率使用该 side 的原始分子/分母；Both 为两侧之和，不平均比率；零分母为 null。",
+    "inclusion": "完整正式回合，实际 live roster 的 team_num；玩家在该回合的实际 T/CT。",
+    "exclusion": "热身、重开、不完整/未计分回合；无法确定 side 的样本进入 unknown。",
+    "field_dependencies": [
+      "events",
+      "rounds",
+      "player_states",
+      "active_weapon_name"
+    ],
+    "parameters": {
+      "trade_seconds": 5
+    },
+    "source": "本产品公开计算规则 v1；Rating 公式来自 Dave 社区回归",
+    "limitations": "NULL 不是 0；原始伤害可能含过量；不生成行业 0-100 分。",
+    "algorithm_version": "1.0.0",
+    "group": "closing",
+    "direction": 1,
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/player_ability?metric_id=clutch_attempts_per_round"
+  },
+  "clutch_win_share": {
+    "title": "残局胜率",
+    "title_zh": "残局胜率",
+    "title_en": "Clutch win share",
+    "definition": "按回合 winner 与实际 side 映射；未知胜队不计。",
+    "definition_zh": "按回合 winner 与实际 side 映射；未知胜队不计。",
+    "definition_en": "Clutch attempts won / clutch attempts.",
+    "formula": "赢下 1vN 局面 / 1vN 局面",
+    "unit": "ratio",
+    "sample_unit": "round",
+    "numerator_denominator": "比率使用该 side 的原始分子/分母；Both 为两侧之和，不平均比率；零分母为 null。",
+    "inclusion": "完整正式回合，实际 live roster 的 team_num；玩家在该回合的实际 T/CT。",
+    "exclusion": "热身、重开、不完整/未计分回合；无法确定 side 的样本进入 unknown。",
+    "field_dependencies": [
+      "events",
+      "rounds",
+      "player_states",
+      "active_weapon_name"
+    ],
+    "parameters": {
+      "trade_seconds": 5
+    },
+    "source": "本产品公开计算规则 v1；Rating 公式来自 Dave 社区回归",
+    "limitations": "NULL 不是 0；原始伤害可能含过量；不生成行业 0-100 分。",
+    "algorithm_version": "1.0.0",
+    "group": "closing",
+    "direction": 1,
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/player_ability?metric_id=clutch_win_share"
+  },
+  "sniper_round_share": {
+    "title": "狙击回合占比",
+    "title_zh": "狙击回合占比",
+    "title_en": "Sniper round share",
+    "definition": "任意 live tick 持有即计入；不推断购买意图。",
+    "definition_zh": "任意 live tick 持有即计入；不推断购买意图。",
+    "definition_en": "Rounds holding a sniper rifle / rounds.",
+    "formula": "本回合持有 AWP/SSG08 的回合 / 参与回合",
+    "unit": "ratio",
+    "sample_unit": "round",
+    "numerator_denominator": "比率使用该 side 的原始分子/分母；Both 为两侧之和，不平均比率；零分母为 null。",
+    "inclusion": "完整正式回合，实际 live roster 的 team_num；玩家在该回合的实际 T/CT。",
+    "exclusion": "热身、重开、不完整/未计分回合；无法确定 side 的样本进入 unknown。",
+    "field_dependencies": [
+      "events",
+      "rounds",
+      "player_states",
+      "active_weapon_name"
+    ],
+    "parameters": {
+      "trade_seconds": 5
+    },
+    "source": "本产品公开计算规则 v1；Rating 公式来自 Dave 社区回归",
+    "limitations": "NULL 不是 0；原始伤害可能含过量；不生成行业 0-100 分。",
+    "algorithm_version": "1.0.0",
+    "group": "sniping",
+    "direction": 1,
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/player_ability?metric_id=sniper_round_share"
+  },
+  "sniper_kills_per_round": {
+    "title": "每回合狙击击杀",
+    "title_zh": "每回合狙击击杀",
+    "title_en": "Sniper kills per round",
+    "definition": "使用击杀事件武器。",
+    "definition_zh": "使用击杀事件武器。",
+    "definition_en": "Sniper-rifle kills / rounds.",
+    "formula": "AWP/SSG08 击杀 / 参与回合",
+    "unit": "count / round",
+    "sample_unit": "round",
+    "numerator_denominator": "比率使用该 side 的原始分子/分母；Both 为两侧之和，不平均比率；零分母为 null。",
+    "inclusion": "完整正式回合，实际 live roster 的 team_num；玩家在该回合的实际 T/CT。",
+    "exclusion": "热身、重开、不完整/未计分回合；无法确定 side 的样本进入 unknown。",
+    "field_dependencies": [
+      "events",
+      "rounds",
+      "player_states",
+      "active_weapon_name"
+    ],
+    "parameters": {
+      "trade_seconds": 5
+    },
+    "source": "本产品公开计算规则 v1；Rating 公式来自 Dave 社区回归",
+    "limitations": "NULL 不是 0；原始伤害可能含过量；不生成行业 0-100 分。",
+    "algorithm_version": "1.0.0",
+    "group": "sniping",
+    "direction": 1,
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/player_ability?metric_id=sniper_kills_per_round"
+  },
+  "awp_round_share": {
+    "title": "AWP 回合占比",
+    "title_zh": "AWP 回合占比",
+    "title_en": "AWP round share",
+    "definition": "任意 live tick 持有即计入。",
+    "definition_zh": "任意 live tick 持有即计入。",
+    "definition_en": "Rounds holding an AWP / rounds.",
+    "formula": "本回合持有 AWP 的回合 / 参与回合",
+    "unit": "ratio",
+    "sample_unit": "round",
+    "numerator_denominator": "比率使用该 side 的原始分子/分母；Both 为两侧之和，不平均比率；零分母为 null。",
+    "inclusion": "完整正式回合，实际 live roster 的 team_num；玩家在该回合的实际 T/CT。",
+    "exclusion": "热身、重开、不完整/未计分回合；无法确定 side 的样本进入 unknown。",
+    "field_dependencies": [
+      "events",
+      "rounds",
+      "player_states",
+      "active_weapon_name"
+    ],
+    "parameters": {
+      "trade_seconds": 5
+    },
+    "source": "本产品公开计算规则 v1；Rating 公式来自 Dave 社区回归",
+    "limitations": "NULL 不是 0；原始伤害可能含过量；不生成行业 0-100 分。",
+    "algorithm_version": "1.0.0",
+    "group": "sniping",
+    "direction": 1,
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/player_ability?metric_id=awp_round_share"
+  },
+  "awp_kills_per_round": {
+    "title": "每回合 AWP 击杀",
+    "title_zh": "每回合 AWP 击杀",
+    "title_en": "AWP kills per round",
+    "definition": "使用击杀事件武器。",
+    "definition_zh": "使用击杀事件武器。",
+    "definition_en": "AWP kills / rounds.",
+    "formula": "AWP 击杀 / 参与回合",
+    "unit": "count / round",
+    "sample_unit": "round",
+    "numerator_denominator": "比率使用该 side 的原始分子/分母；Both 为两侧之和，不平均比率；零分母为 null。",
+    "inclusion": "完整正式回合，实际 live roster 的 team_num；玩家在该回合的实际 T/CT。",
+    "exclusion": "热身、重开、不完整/未计分回合；无法确定 side 的样本进入 unknown。",
+    "field_dependencies": [
+      "events",
+      "rounds",
+      "player_states",
+      "active_weapon_name"
+    ],
+    "parameters": {
+      "trade_seconds": 5
+    },
+    "source": "本产品公开计算规则 v1；Rating 公式来自 Dave 社区回归",
+    "limitations": "NULL 不是 0；原始伤害可能含过量；不生成行业 0-100 分。",
+    "algorithm_version": "1.0.0",
+    "group": "sniping",
+    "direction": 1,
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/player_ability?metric_id=awp_kills_per_round"
+  },
+  "smokes_per_round": {
+    "title": "每回合烟雾弹",
+    "title_zh": "每回合烟雾弹",
+    "title_en": "Smokes per round",
+    "definition": "投出不等于有效封烟。",
+    "definition_zh": "投出不等于有效封烟。",
+    "definition_en": "Smoke grenades thrown / rounds.",
+    "formula": "烟雾弹投出事件 / 参与回合",
+    "unit": "count / round",
+    "sample_unit": "round",
+    "numerator_denominator": "比率使用该 side 的原始分子/分母；Both 为两侧之和，不平均比率；零分母为 null。",
+    "inclusion": "完整正式回合，实际 live roster 的 team_num；玩家在该回合的实际 T/CT。",
+    "exclusion": "热身、重开、不完整/未计分回合；无法确定 side 的样本进入 unknown。",
+    "field_dependencies": [
+      "events",
+      "rounds",
+      "player_states",
+      "active_weapon_name"
+    ],
+    "parameters": {
+      "trade_seconds": 5
+    },
+    "source": "本产品公开计算规则 v1；Rating 公式来自 Dave 社区回归",
+    "limitations": "NULL 不是 0；原始伤害可能含过量；不生成行业 0-100 分。",
+    "algorithm_version": "1.0.0",
+    "group": "utility",
+    "direction": 1,
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/player_ability?metric_id=smokes_per_round"
+  },
+  "flashbangs_per_round": {
+    "title": "每回合闪光弹",
+    "title_zh": "每回合闪光弹",
+    "title_en": "Flashbangs per round",
+    "definition": "投出不等于有效致盲。",
+    "definition_zh": "投出不等于有效致盲。",
+    "definition_en": "Flashbangs thrown / rounds.",
+    "formula": "闪光弹投出事件 / 参与回合",
+    "unit": "count / round",
+    "sample_unit": "round",
+    "numerator_denominator": "比率使用该 side 的原始分子/分母；Both 为两侧之和，不平均比率；零分母为 null。",
+    "inclusion": "完整正式回合，实际 live roster 的 team_num；玩家在该回合的实际 T/CT。",
+    "exclusion": "热身、重开、不完整/未计分回合；无法确定 side 的样本进入 unknown。",
+    "field_dependencies": [
+      "events",
+      "rounds",
+      "player_states",
+      "active_weapon_name"
+    ],
+    "parameters": {
+      "trade_seconds": 5
+    },
+    "source": "本产品公开计算规则 v1；Rating 公式来自 Dave 社区回归",
+    "limitations": "NULL 不是 0；原始伤害可能含过量；不生成行业 0-100 分。",
+    "algorithm_version": "1.0.0",
+    "group": "utility",
+    "direction": 1,
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/player_ability?metric_id=flashbangs_per_round"
+  },
+  "molotovs_per_round": {
+    "title": "每回合燃烧弹",
+    "title_zh": "每回合燃烧弹",
+    "title_en": "Molotovs per round",
+    "definition": "投出不等于有效区域控制。",
+    "definition_zh": "投出不等于有效区域控制。",
+    "definition_en": "Molotov/incendiary grenades thrown / rounds.",
+    "formula": "燃烧瓶/燃烧弹投出事件 / 参与回合",
+    "unit": "count / round",
+    "sample_unit": "round",
+    "numerator_denominator": "比率使用该 side 的原始分子/分母；Both 为两侧之和，不平均比率；零分母为 null。",
+    "inclusion": "完整正式回合，实际 live roster 的 team_num；玩家在该回合的实际 T/CT。",
+    "exclusion": "热身、重开、不完整/未计分回合；无法确定 side 的样本进入 unknown。",
+    "field_dependencies": [
+      "events",
+      "rounds",
+      "player_states",
+      "active_weapon_name"
+    ],
+    "parameters": {
+      "trade_seconds": 5
+    },
+    "source": "本产品公开计算规则 v1；Rating 公式来自 Dave 社区回归",
+    "limitations": "NULL 不是 0；原始伤害可能含过量；不生成行业 0-100 分。",
+    "algorithm_version": "1.0.0",
+    "group": "utility",
+    "direction": 1,
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/player_ability?metric_id=molotovs_per_round"
+  },
+  "he_per_round": {
+    "title": "每回合高爆手雷",
+    "title_zh": "每回合高爆手雷",
+    "title_en": "HE grenades per round",
+    "definition": "投出不等于有效伤害。",
+    "definition_zh": "投出不等于有效伤害。",
+    "definition_en": "HE grenades thrown / rounds.",
+    "formula": "高爆手雷投出事件 / 参与回合",
+    "unit": "count / round",
+    "sample_unit": "round",
+    "numerator_denominator": "比率使用该 side 的原始分子/分母；Both 为两侧之和，不平均比率；零分母为 null。",
+    "inclusion": "完整正式回合，实际 live roster 的 team_num；玩家在该回合的实际 T/CT。",
+    "exclusion": "热身、重开、不完整/未计分回合；无法确定 side 的样本进入 unknown。",
+    "field_dependencies": [
+      "events",
+      "rounds",
+      "player_states",
+      "active_weapon_name"
+    ],
+    "parameters": {
+      "trade_seconds": 5
+    },
+    "source": "本产品公开计算规则 v1；Rating 公式来自 Dave 社区回归",
+    "limitations": "NULL 不是 0；原始伤害可能含过量；不生成行业 0-100 分。",
+    "algorithm_version": "1.0.0",
+    "group": "utility",
+    "direction": 1,
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/player_ability?metric_id=he_per_round"
+  },
+  "utility_damage_per_round": {
+    "title": "每回合道具伤害",
+    "title_zh": "每回合道具伤害",
+    "title_en": "Utility damage per round",
+    "definition": "原始伤害可能含过量伤害；不含闪光致盲。",
+    "definition_zh": "原始伤害可能含过量伤害；不含闪光致盲。",
+    "definition_en": "Enemy damage from grenades / rounds.",
+    "formula": "手雷/燃烧原始伤害 / 参与回合",
+    "unit": "hp / round",
+    "sample_unit": "round",
+    "numerator_denominator": "比率使用该 side 的原始分子/分母；Both 为两侧之和，不平均比率；零分母为 null。",
+    "inclusion": "完整正式回合，实际 live roster 的 team_num；玩家在该回合的实际 T/CT。",
+    "exclusion": "热身、重开、不完整/未计分回合；无法确定 side 的样本进入 unknown。",
+    "field_dependencies": [
+      "events",
+      "rounds",
+      "player_states",
+      "active_weapon_name"
+    ],
+    "parameters": {
+      "trade_seconds": 5
+    },
+    "source": "本产品公开计算规则 v1；Rating 公式来自 Dave 社区回归",
+    "limitations": "NULL 不是 0；原始伤害可能含过量；不生成行业 0-100 分。",
+    "algorithm_version": "1.0.0",
+    "group": "utility",
+    "direction": 1,
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/player_ability?metric_id=utility_damage_per_round"
+  },
+  "rating_estimate": {
+    "title": "Rating 2.0 估算",
+    "title_zh": "Rating 2.0 估算",
+    "title_en": "Rating 2.0 estimate",
+    "definition": "KPR/DPR/KAST/ADR/助攻；缺失、零回合或口径冲突不计算。",
+    "definition_zh": "KPR/DPR/KAST/ADR/助攻；缺失、零回合或口径冲突不计算。",
+    "definition_en": "Dave community Rating 2.0 estimate from KPR, DPR, KAST, ADR and assists; not official HLTV.",
+    "formula": "Dave 社区回归；非 HLTV 官方",
+    "unit": "index",
+    "sample_unit": "round",
+    "numerator_denominator": "Estimate, not a raw count. Profile aggregation is a mean weighted by participated rounds; no synthetic numerator.",
+    "inclusion": "完整正式回合，实际 live roster 的 team_num；玩家在该回合的实际 T/CT。",
+    "exclusion": "热身、重开、不完整/未计分回合；无法确定 side 的样本进入 unknown。",
+    "field_dependencies": [
+      "events",
+      "rounds",
+      "player_states",
+      "active_weapon_name"
+    ],
+    "parameters": {
+      "trade_seconds": 5
+    },
+    "source": "本产品公开计算规则 v1；Rating 公式来自 Dave 社区回归",
+    "limitations": "NULL 不是 0；原始伤害可能含过量；不生成行业 0-100 分。",
+    "algorithm_version": "1.0.0",
+    "group": "rating",
+    "direction": 1,
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/player_ability?metric_id=rating_estimate",
+    "aggregation": "weighted_mean"
+  },
+  "round_swing": {
+    "title": "Round Swing 实验估算",
+    "title_zh": "Round Swing 实验估算",
+    "title_en": "Experimental Round Swing",
+    "definition": "实验估算，不是 HLTV Round Swing。",
+    "definition_zh": "实验估算，不是 HLTV Round Swing。",
+    "definition_en": "Mean signed pre-plant elimination-probability change with a 50/50 duel model; experimental.",
+    "formula": "下包前人数模型的每回合平均百分点变化",
+    "unit": "pp / round",
+    "sample_unit": "round",
+    "numerator_denominator": "比率使用该 side 的原始分子/分母；Both 为两侧之和，不平均比率；零分母为 null。",
+    "inclusion": "完整正式回合，实际 live roster 的 team_num；玩家在该回合的实际 T/CT。",
+    "exclusion": "热身、重开、不完整/未计分回合；无法确定 side 的样本进入 unknown。",
+    "field_dependencies": [
+      "events",
+      "rounds",
+      "player_states",
+      "active_weapon_name"
+    ],
+    "parameters": {
+      "trade_seconds": 5
+    },
+    "source": "本产品公开计算规则 v1；Rating 公式来自 Dave 社区回归",
+    "limitations": "NULL 不是 0；原始伤害可能含过量；不生成行业 0-100 分。",
+    "algorithm_version": "1.0.0",
+    "group": "rating",
+    "direction": 1,
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/player_ability?metric_id=round_swing"
+  },
+  "kill_diff_per_round": {
+    "title": "每回合击杀净差",
+    "title_zh": "每回合击杀净差",
+    "title_en": "Kill difference per round",
+    "definition": "对敌击杀减去死亡，再除以该玩家参与完整正式回合；负值表示死亡多于击杀。",
+    "definition_zh": "对敌击杀减去死亡，再除以该玩家参与完整正式回合；负值表示死亡多于击杀。",
+    "definition_en": "Enemy kills minus deaths, divided by participated complete official rounds; negative means more deaths than kills.",
+    "formula": "(对敌击杀 − 死亡) / 参与回合",
+    "unit": "count / round",
+    "sample_unit": "round",
+    "numerator_denominator": "原始净击杀使用该 side 的击杀与死亡计数；两者都按实际 side 过滤；零分母为 null。",
+    "inclusion": "完整正式回合，实际 live roster 的 team_num；玩家在该回合的实际 T/CT。",
+    "exclusion": "热身、重开、不完整/未计分回合；未知 side 不分配。",
+    "field_dependencies": [
+      "events",
+      "rounds",
+      "player_states"
+    ],
+    "parameters": {},
+    "source": "本产品公开计算规则 v1",
+    "limitations": "NULL 不是 0；净击杀不是评分，不衡量对手强度或角色。",
+    "algorithm_version": "1.0.0",
+    "group": "firepower",
+    "direction": 1,
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/player_ability?metric_id=kill_diff_per_round"
+  }
+}

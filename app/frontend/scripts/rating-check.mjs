@@ -1,0 +1,15 @@
+import fs from 'node:fs';
+import assert from 'node:assert/strict';
+import ts from 'typescript';
+const source = fs.readFileSync(new URL('../src/ui/RatingEstimate.tsx', import.meta.url), 'utf8');
+const calculation = source.slice(source.indexOf('export function'), source.indexOf('export default')).replace('export function', 'function');
+const javascript = ts.transpileModule(calculation, {compilerOptions: {target: ts.ScriptTarget.ES2022}}).outputText;
+const estimate = new Function(javascript + '; return estimateRating;')();
+const metrics = (rounds, kills, deaths, assists, kast, damage) => Object.entries({participated_rounds: rounds, kpr: kills/rounds, dpr: deaths/rounds, assists, kast_local: kast/rounds, adr_raw: damage/rounds}).map(([metric_id,value]) => ({metric_id,value}));
+const a = metrics(20,22,12,8,17,3085), b = metrics(10,5,8,1,5,400);
+assert.equal(estimate(a).toFixed(2), '1.85');
+assert.equal(estimate(a.slice(1)), null);
+assert.equal(estimate([...a,a[0]]), null);
+assert.equal(estimate(a.map(m => ({...m,value: null}))), null);
+assert.ok(Math.abs(estimate(metrics(30,27,20,9,22,3485)) - (estimate(a)*20+estimate(b)*10)/30) < 1e-12);
+console.log('Rating inputs, missing data and round-weighted aggregation passed.');

@@ -24,7 +24,9 @@
     "source": "产品复盘排序规则v1",
     "limitations": "不证明可见性，不自动评价错误；片段可以重叠",
     "algorithm_version": "1.0.0",
-    "evidence_entry": "GET /api/jobs/{job_id}/evidence/combat_review"
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/combat_review",
+    "title_en": "Reviewable clips",
+    "definition_en": "Round clips grouped from the death window and surrounding fire/damage events; not independent duels or mistakes"
   },
   "death_clips": {
     "title": "死亡复盘片段",
@@ -51,7 +53,9 @@
     "source": "产品复盘排序规则v1",
     "limitations": "不证明可见性，不自动评价错误；片段可以重叠",
     "algorithm_version": "1.0.0",
-    "evidence_entry": "GET /api/jobs/{job_id}/evidence/combat_review"
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/combat_review",
+    "title_en": "Death review clips",
+    "definition_en": "Round clips grouped from the death window and surrounding fire/damage events; not independent duels or mistakes"
   },
   "flagged_clips": {
     "title": "含情形标签的片段",
@@ -78,6 +82,8 @@
     "source": "产品复盘排序规则v1",
     "limitations": "不证明可见性，不自动评价错误；片段可以重叠",
     "algorithm_version": "1.0.0",
-    "evidence_entry": "GET /api/jobs/{job_id}/evidence/combat_review"
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/combat_review",
+    "title_en": "Flagged clips",
+    "definition_en": "Round clips grouped from the death window and surrounding fire/damage events; not independent duels or mistakes"
   }
 }

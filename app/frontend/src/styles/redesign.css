@@ -1,0 +1,55 @@
+/* Global 2026-11-03 layer. Applied after legacy styles; local tokens enlarged,
+   never page zoom. */
+html { scroll-padding-top: 82px; }
+body { font-size: var(--fs-body); line-height: 1.65; background: var(--bg); }
+body::before { display: none; }
+h1, h2, h3, h4 { letter-spacing: -.02em; }
+h2 { font-size: var(--fs-h2); }
+h3 { font-size: var(--fs-h3); }
+h4 { font-size: 17px; }
+p { line-height: 1.65; }
+small { font-size: var(--fs-small); }
+code, pre, .mono { font-size: 14px; }
+button, .button { min-height: 44px; padding: 8px 14px; border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 0; font-size: 14px; cursor: pointer; transition: background var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease); }
+button:hover, .button:hover { border-color: var(--border-strong); }
+button.primary, .button.primary { background: var(--button-accent-bg); border-color: var(--button-accent-bg); color: var(--button-accent-fg); font-weight: 700; }
+button.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+button.ghost, .button.ghost { background: transparent; border-color: var(--border); }
+button.link, .link { min-height: 0; padding: 0; border: 0; background: transparent; color: var(--accent-ink); text-decoration: underline; text-underline-offset: 3px; font-size: 12px; }
+button:disabled, .button:disabled { opacity: .45; cursor: not-allowed; }
+input, select, textarea { min-height: 44px; padding: 8px 10px; border: 1px solid var(--border); background: var(--field); color: var(--text); border-radius: 0; font-size: 15px; }
+select { padding-right: 32px; }
+textarea { min-height: 90px; }
+label { color: var(--text-2); font-size: 13px; }
+.field-label { color: var(--muted); font: 600 11px/1.2 var(--font-label); letter-spacing: .1em; text-transform: uppercase; }
+.field-hint { color: var(--muted); font-size: 12px; font-weight: 400; line-height: 1.5; }
+.muted { color: var(--muted); font-size: 13px; line-height: 1.6; }
+.panel { border: 1px solid var(--border); background: var(--surface); padding: 18px; }
+.section-head h2, .section-head h3 { font-size: 22px; }
+.section-head p { font-size: 13px; }
+table { font-size: 13px; }
+th { padding: 9px 10px; }
+td { padding: 9px 10px; }
+.pill, .badge, .quality-tag { border-radius: 0; }
+.notice { border: 1px solid var(--accent-border); background: var(--accent-soft); padding: 10px 14px; font-size: 13px; }
+.alert.error { border: 1px solid var(--danger-border); background: var(--danger-soft); color: var(--bad); padding: 10px 14px; font-size: 13px; }
+.spinner { width: 18px; height: 18px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 900ms linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.modal-backdrop { background: var(--overlay); }
+.modal-panel, .modal { background: var(--surface); color: var(--text); border: 1px solid var(--border-strong); box-shadow: var(--shadow-lg); border-radius: 0; }
+.modal-head, .modal-foot { border-color: var(--border); }
+.modal-head h2 { font-size: 28px; }
+.modal-close { width: 42px; height: 42px; }
+.wallpaper-picker, .wallpaper-range { font-size: 13px; }
+.wallpaper-picker input[type=file] { max-width: 100%; }
+.route-rule { display: none; }
+.appearance-trigger { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; scroll-behavior: auto !important; }
+}
+:root[data-motion="reduce"] *, :root[data-motion="reduce"] *::before, :root[data-motion="reduce"] *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; scroll-behavior: auto !important; }
+@media (max-width: 780px) {
+  body { font-size: 18px; }
+  button, input, select { font-size: 15px; }
+  .modal-panel, .modal { width: 100% !important; max-width: 100% !important; max-height: 92vh !important; }
+}

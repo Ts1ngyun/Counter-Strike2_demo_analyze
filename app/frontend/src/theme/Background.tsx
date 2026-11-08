@@ -1,4 +1,5 @@
 import React, {useEffect, useState, useSyncExternalStore} from 'react';
+import {useI18n} from '../i18n';
 
 type Background = {blob?: Blob; rendered?: Blob; renderVersion?: number; name: string; opacity: number; blur: number};
 let current: Background = {name:'', opacity:55, blur:2};
@@ -46,6 +47,8 @@ export function useBackgroundLayer() {
   },[value]);
 }
 export function BackgroundPanel() {
+  const {lang} = useI18n();
+  const T = (zh: string, en: string) => lang === 'zh' ? zh : en;
   const {value,error,setError}=useBackground();
   const [busy,setBusy]=useState(false);
   const [blur,setBlur]=useState(value.blur);
@@ -58,15 +61,14 @@ export function BackgroundPanel() {
     try {await ready?.catch(()=>{});await save(await bake({...current,blob:file,name:file.name}));}
     catch(e){setError(e instanceof Error ? e.message : '无法读取或保存这张图片。');}finally{setBusy(false);}
   }
-  return <section className="settings-section wallpaper-settings">
-    <div className="settings-heading"><h3>背景图片</h3><small>只保存在当前浏览器，不上传服务器</small></div>
-    <label className="wallpaper-picker">{busy?'正在保存…':'选择背景图片'}<input aria-label="上传背景图片" type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={e=>{void select(e.target.files?.[0]);e.target.value='';}}/></label>
-    <p className="muted">{value.name || '未设置背景 · JPG / PNG / WebP，最大 12 MB'}</p>
-    {value.blob && <><label className="wallpaper-range">图片强度 <span>{value.opacity}%</span><input aria-label="背景图片强度" type="range" min="10" max="100" value={value.opacity} disabled={busy} onChange={e=>void commit({...value,opacity:Number(e.target.value)})}/></label>
-    <label className="wallpaper-range">背景柔化 <span>{blur}</span><input aria-label="背景柔化" type="range" min="0" max="20" value={blur} disabled={busy} onChange={e=>setBlur(Number(e.target.value))}/></label>
+  return <section className="wallpaper-settings">
+    <label className="wallpaper-picker">{busy?T('正在保存…','Saving…'):T('选择背景图片','Choose background image')}<input aria-label={T('上传背景图片','Upload background image')} type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={e=>{void select(e.target.files?.[0]);e.target.value='';}}/></label>
+    <p className="muted">{value.name || T('未设置背景 · JPG / PNG / WebP，最大 12 MB','No background · JPG / PNG / WebP, max 12 MB')}</p>
+    {value.blob && <><label className="wallpaper-range">{T('图片强度','Image opacity')} <span>{value.opacity}%</span><input aria-label={T('背景图片强度','Background opacity')} type="range" min="10" max="100" value={value.opacity} disabled={busy} onChange={e=>void commit({...value,opacity:Number(e.target.value)})}/></label>
+    <label className="wallpaper-range">{T('背景柔化','Background blur')} <span>{blur}</span><input aria-label={T('背景柔化','Background blur')} type="range" min="0" max="20" value={blur} disabled={busy} onChange={e=>setBlur(Number(e.target.value))}/></label>
     <button disabled={busy || blur===value.blur} onClick={()=>void commit({...value,blur},true)}>保存静态背景</button>
-    <p className="muted">仅保存时处理一次，浏览页面时不实时模糊。</p>
-    <button disabled={busy} onClick={()=>void commit({name:'',opacity:55,blur:2})}>移除背景图片</button></>}
+    <p className="muted">{T('仅保存时处理一次，浏览页面时不实时模糊。','Baked once on save; no live blur while browsing.')}</p>
+    <button disabled={busy} onClick={()=>void commit({name:'',opacity:55,blur:2})}>{T('移除背景图片','Remove background image')}</button></>}
     {error && <p role="alert">{error}</p>}
   </section>;
 }

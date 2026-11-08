@@ -1,0 +1,8 @@
+/* Batch import specifics that the workbench sheet does not set. */
+.batch-list-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--border); }
+.batch-list-head strong { font-size: 12px; }
+.batch-list-head span { font-family: var(--font-label); font-size: 9.5px; letter-spacing: .06em; color: var(--muted); }
+.batch-list > button { margin: 10px 14px; }
+@media (max-width: 720px) {
+  .batch-list-head { flex-direction: column; gap: 2px; }
+}

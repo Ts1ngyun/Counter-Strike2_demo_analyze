@@ -7,7 +7,10 @@ from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from ..core.common import DATA, dumps, fingerprint, read_json
+from ..core import jobs
 from ..services.results import load_result
+from ..services.player_analytics import enrich_snapshot, dashboard
+from ..services.spatial import build_snapshot
 
 router = APIRouter(prefix='/api/profiles', tags=['personal archives'])
 
@@ -69,8 +72,8 @@ def player_snapshot(result, player_id):
         raise HTTPException(422, '所选 SteamID 不在这场比赛中')
     modules = {}
     for mid, module in result['modules'].items():
-        metrics = [m for m in module.get('metrics', []) if m.get('scope', {}).get('player_id') == player_id]
-        evidence = [e for e in module.get('evidence', []) if e.get('player_id') == player_id]
+        metrics = [m for m in module.get('metrics', []) if str(m.get('scope', {}).get('player_id')) == player_id]
+        evidence = [e for e in module.get('evidence', []) if str(e.get('player_id')) == player_id]
         modules[mid] = {'status': module.get('status'), 'metrics': metrics, 'evidence': evidence}
     if not any(m['metrics'] or m['evidence'] for m in modules.values()):
         raise HTTPException(422, '该玩家没有可保存的分析数据；请先为这个 ID 完成分析')
@@ -91,7 +94,7 @@ def player_snapshot(result, player_id):
     all_bookmarks = read_json(bookmark_path).get('bookmarks', []) if bookmark_path.exists() else []
     bookmarks = [b for b in all_bookmarks if b.get('player_id') == player_id]
     shared_bookmarks = [b for b in all_bookmarks if b.get('player_id') in (None, '')]
-    return {'format_version': 1, 'contract_version': result.get('contract_version', 1),
+    snapshot = {'format_version': 2, 'contract_version': result.get('contract_version', 1),
             'player': player, 'demo_hash': result['demo']['demo_hash'],
             'map_name': result['demo'].get('header', {}).get('map_name'),
             'patch_version': result['demo'].get('header', {}).get('patch_version'),
@@ -99,6 +102,9 @@ def player_snapshot(result, player_id):
             'modules': modules, 'source_job_id': result.get('job_id'), 'review_annotations':annotations,'bookmarks':bookmarks,'shared_bookmarks':shared_bookmarks,
             'limitations': ['保存的是所选玩家的指标与证据快照；2D 回放仍需要原任务事实缓存。',
                             '存档时间不是比赛发生时间；不同 SteamID、参数和算法版本不混合统计。']}
+    snapshot['analytics'] = enrich_snapshot(result, player_id, snapshot)
+    snapshot['spatial'] = build_snapshot(result, player_id)
+    return snapshot
 
 
 def compact_summary(snapshot):
@@ -108,7 +114,7 @@ def compact_summary(snapshot):
         metrics = []
         for metric in module['metrics']:
             item = {k:v for k,v in metric.items() if k not in ('evidence_refs','identities','definition','limitations','method')}
-            item['definition'] = {'title':metric.get('definition',{}).get('title')}
+            item['definition'] = {k: metric.get('definition', {}).get(k) for k in ('title','title_en','definition','definition_en') if metric.get('definition', {}).get(k) is not None}
             item['comparison_key'] = metric_key(mid, metric, snapshot)
             metrics.append(item)
         evidence = [{k:e.get(k) for k in ('evidence_id','tags','algorithm_version','parameter_snapshot','tick','round_id','reason')}
@@ -155,6 +161,10 @@ def save_players(profile_id: str, body: SaveInput):
         raise HTTPException(422, 'SteamID 必须为非零十进制字符串')
     result = load_result(body.job_id)
     snapshots = [(pid, player_snapshot(result, pid)) for pid in player_ids]
+    return store_snapshots(profile_id, body.job_id, snapshots)
+
+
+def store_snapshots(profile_id, job_id, snapshots):
     outcome = []
     with connect() as con:
         require_profile(con, profile_id)
@@ -166,7 +176,7 @@ def save_players(profile_id: str, body: SaveInput):
                                    (profile_id, snapshot['demo_hash'], pid)).fetchone()
             now = time.time()
             if previous and previous['signature'] == signature:
-                con.execute('UPDATE entries SET hidden=0,job_id=? WHERE id=?', (body.job_id, previous['id']))
+                con.execute('UPDATE entries SET hidden=0,job_id=? WHERE id=?', (job_id, previous['id']))
                 outcome.append({'player_id': pid, 'id': previous['id'], 'action': 'already_saved', 'revision': previous['revision']})
                 continue
             entry_id = previous['id'] if previous else uuid.uuid4().hex
@@ -175,10 +185,10 @@ def save_players(profile_id: str, body: SaveInput):
             summary = dumps(compact_summary(snapshot))
             if previous:
                 con.execute('UPDATE entries SET job_id=?,saved=?,revision=?,signature=?,snapshot=?,summary=?,hidden=0 WHERE id=?',
-                            (body.job_id, now, revision, signature, encoded, summary, entry_id))
+                            (job_id, now, revision, signature, encoded, summary, entry_id))
             else:
                 con.execute('INSERT INTO entries(id,profile_id,demo_hash,player_id,job_id,saved,revision,signature,snapshot,hidden,summary) VALUES(?,?,?,?,?,?,?,?,?,0,?)',
-                            (entry_id, profile_id, snapshot['demo_hash'], pid, body.job_id, now, revision, signature, encoded, summary))
+                            (entry_id, profile_id, snapshot['demo_hash'], pid, job_id, now, revision, signature, encoded, summary))
             con.execute('INSERT INTO revisions VALUES(?,?,?,?)', (entry_id, revision, now, encoded))
             outcome.append({'player_id': pid, 'id': entry_id, 'action': 'updated' if previous else 'saved', 'revision': revision})
     return {'entries': outcome, 'message': '只收录已选择的玩家；同场同 ID 只计一次，重算版本保留历史快照。'}
@@ -224,11 +234,12 @@ def summarize(rows, map_name=None, player_id=None):
             for metric in module['metrics']:
                 key = metric['comparison_key']
                 group = groups.setdefault(key, {'key': key, 'module_id': mid, 'metric_id': metric['metric_id'],
-                    'title': metric.get('definition', {}).get('title') or metric['metric_id'], 'scope': metric.get('scope', {}),
+                    'title': metric.get('definition', {}).get('title') or metric['metric_id'], 'title_en': metric.get('definition', {}).get('title_en') or metric.get('definition', {}).get('title') or metric['metric_id'], 'definition': metric.get('definition') or {}, 'scope': metric.get('scope', {}),
                     'unit': metric.get('unit'), 'algorithm_version': metric.get('algorithm_version'),
                     'parameter_snapshot': metric.get('parameter_snapshot', {}), 'aggregation': metric.get('aggregation'),
-                    'points': [], 'value': None, 'numerator': 0, 'denominator': 0,
-                    'eligible_count': 0, 'evaluated_count': 0, 'unknown_count': 0, 'unavailable_matches': 0})
+                    'points': [], 'value': None, 'numerator': None, 'denominator': None,
+                    'eligible_count': 0, 'evaluated_count': 0, 'unknown_count': 0, 'unavailable_matches': 0,
+                    'weighted_sum': 0, 'weight_total': 0})
                 point = {**entry, 'value': metric.get('value'), 'coverage': metric.get('coverage'), 'quality': metric.get('quality'),
                          'numerator': metric.get('numerator'), 'denominator': metric.get('denominator')}
                 group['points'].append(point)
@@ -237,14 +248,21 @@ def summarize(rows, map_name=None, player_id=None):
                 if metric.get('value') is None:
                     group['unavailable_matches'] += 1
                 if metric.get('aggregation') == 'ratio_of_sums':
-                    group['numerator'] += metric.get('numerator') or 0
-                    group['denominator'] += metric.get('denominator') or 0
+                    group['numerator'] = (group['numerator'] or 0) + (metric.get('numerator') or 0)
+                    group['denominator'] = (group['denominator'] or 0) + (metric.get('denominator') or 0)
+                elif metric.get('aggregation') == 'weighted_mean' and metric.get('value') is not None:
+                    weight = metric.get('eligible_count') or 0
+                    if weight > 0:
+                        group['weighted_sum'] += metric['value'] * weight
+                        group['weight_total'] += weight
     for group in groups.values():
         group['match_count'] = len(group['points'])
         group['coverage'] = group['evaluated_count']/group['eligible_count'] if group['eligible_count'] else None
         if group['aggregation'] == 'ratio_of_sums':
             invalid = any(p['value'] is None and (p['denominator'] or 0) > 0 for p in group['points'])
             group['value'] = group['numerator']/group['denominator'] if group['denominator'] and not invalid else None
+        elif group['aggregation'] == 'weighted_mean':
+            group['value'] = group['weighted_sum'] / group['weight_total'] if group['weight_total'] else None
         elif group['aggregation'] == 'sum' and not group['unavailable_matches']:
             group['value'] = sum(p['value'] for p in group['points'])
         # Quantiles and medians are deliberately not averaged across matches.
@@ -302,10 +320,146 @@ def export_profile(profile_id: str):
     with connect() as con:
         profile = require_profile(con, profile_id)
         entries = []
-        for row in con.execute('SELECT * FROM entries WHERE profile_id=? ORDER BY saved', (profile_id,)):
+        # Sorting rows that carry multi-megabyte snapshots can spill to a
+        # SQLite temp file; sort the small id list in Python instead.
+        ordered = sorted((dict(r) for r in con.execute('SELECT * FROM entries WHERE profile_id=?', (profile_id,))), key=lambda r: r['saved'])
+        for row in ordered:
             entry = dict(row)
             entry['snapshot'] = json.loads(entry['snapshot'])
             entry['history'] = [{**dict(r), 'snapshot': json.loads(r['snapshot'])} for r in con.execute('SELECT revision,saved,snapshot FROM revisions WHERE entry_id=? ORDER BY revision', (row['id'],))]
             entries.append(entry)
     return Response(dumps({'format': 'cs2-personal-archive', 'format_version': 1, 'profile': profile, 'entries': entries}),
                     media_type='application/json', headers={'Content-Disposition': f'attachment; filename="archive-{profile_id}.json"'})
+
+
+class BatchSaveInput(BaseModel):
+    job_ids: list[str] = Field(min_length=1, max_length=100)
+    player_ids: list[str] = Field(min_length=1, max_length=64)
+
+
+@router.post('/{profile_id}/batch-entries')
+def batch_save_players(profile_id: str, body: BatchSaveInput):
+    with connect() as con:
+        require_profile(con, profile_id)
+    outcomes = []
+    for job_id in dict.fromkeys(body.job_ids):
+        try:
+            result = save_players(profile_id, SaveInput(job_id=job_id, player_ids=body.player_ids))
+            outcomes.append({'job_id': job_id, 'status': 'saved', **result})
+        except HTTPException as exc:
+            outcomes.append({'job_id': job_id, 'status': 'failed', 'status_code': exc.status_code, 'error': exc.detail})
+        except (OSError, ValueError) as exc:
+            outcomes.append({'job_id': job_id, 'status': 'failed', 'status_code': 422, 'error': str(exc)})
+    return {'jobs': outcomes, 'saved_count': sum(x['status'] == 'saved' for x in outcomes),
+            'failed_count': sum(x['status'] == 'failed' for x in outcomes)}
+
+
+@router.get('/{profile_id}/players/{player_id}/ability')
+def get_player_ability(profile_id: str, player_id: str, side: str = Query(default='both', pattern='^(both|T|CT)$'),
+                       map_name: str | None = None, saved_after: float | None = None, saved_before: float | None = None):
+    with connect() as con:
+        require_profile(con, profile_id)
+        rows = sorted(con.execute('SELECT * FROM entries WHERE profile_id=? AND player_id=? AND hidden=0',
+                           (profile_id, player_id)).fetchall(), key=lambda r: r['saved'])
+    filtered = []
+    side_num = {'T': 2, 'CT': 3}.get(side)
+    for row in rows:
+        snap = json.loads(row['snapshot'])
+        if map_name and snap.get('map_name') != map_name:
+            continue
+        if saved_after is not None and row['saved'] < saved_after:
+            continue
+        if saved_before is not None and row['saved'] > saved_before:
+            continue
+        module = snap.get('modules', {}).get('player_ability')
+        if not module:
+            continue
+        metrics = [m for m in module.get('metrics', [])
+                   if str(m.get('scope', {}).get('player_id')) == player_id
+                   and (side_num is None or m.get('scope', {}).get('team') == side_num)]
+        filtered.append((row, metrics, module.get('details', {})))
+    if not filtered:
+        return {'status': 'needs_refresh', 'player_id': player_id, 'side': side, 'groups': [],
+                'reason': '已保存快照没有能力模块；请从原任务重新收录或补全。'}
+    latest, metrics, details = filtered[-1]
+    groups = []
+    for group in details.get('metric_groups', []):
+        selected = [m for m in metrics if m.get('metric_id') in group.get('metric_ids', [])]
+        if selected:
+            groups.append({**group, 'metrics': selected})
+    snap = json.loads(latest['snapshot'])
+    return {'status': 'ready', 'player_id': player_id, 'side': side, 'job_id': latest['job_id'],
+            'saved': latest['saved'], 'revision': latest['revision'], 'map_name': snap.get('map_name'),
+            'groups': groups, 'awards': details.get('awards'), 'awards_scope': 'both',
+            'formulas': details.get('formulas'), 'limitations': details.get('limitations', []),
+            'source_count': len(filtered)}
+
+
+@router.get('/{profile_id}/players/{player_id}/dashboard')
+def get_player_dashboard(profile_id: str, player_id: str, map_name: str | None = None,
+                         side: str | None = Query(default=None, pattern='^(both|T|CT)$'),
+                         saved_after: float | None = Query(default=None, ge=0),
+                         saved_before: float | None = Query(default=None, ge=0),
+                         weapon_category: str = Query(default='firearm', pattern='^(firearm|all|utility|melee|other)$')):
+    if side == 'both':
+        side = None
+    import math
+    if any(x is not None and not math.isfinite(x) for x in (saved_after, saved_before)):
+        raise HTTPException(422, '保存日期必须为有限 Unix 时间戳')
+    if saved_after is not None and saved_before is not None and saved_after > saved_before:
+        raise HTTPException(422, '保存日期起点不能晚于终点')
+    with connect() as con:
+        require_profile(con, profile_id)
+        rows = sorted(con.execute('SELECT * FROM entries WHERE profile_id=? AND player_id=? AND hidden=0',
+                           (profile_id, player_id)).fetchall(), key=lambda r: r['saved'])
+    return dashboard(rows, player_id, summarize, compact_summary, map_name, side, saved_after, saved_before, weapon_category)
+
+
+@router.post('/{profile_id}/entries/{entry_id}/refresh')
+def refresh_entry(profile_id: str, entry_id: str):
+    with connect() as con:
+        require_profile(con, profile_id)
+        entry = con.execute('SELECT * FROM entries WHERE profile_id=? AND id=?', (profile_id, entry_id)).fetchone()
+        if not entry:
+            raise HTTPException(404, '存档条目不存在')
+        saved_snapshot = json.loads(entry['snapshot'])
+    result = load_result(entry['job_id'])
+    if result['demo']['demo_hash'] != entry['demo_hash']:
+        raise HTTPException(409, '保留任务与存档 demo 不匹配')
+    candidate = enrich_snapshot(result, entry['player_id'], saved_snapshot)
+    spatial = build_snapshot(result, entry['player_id'])
+    refreshed = dict(saved_snapshot)
+    improved = []
+    for key, value in (('analytics', candidate), ('spatial', spatial)):
+        if value.get('status') == 'ready':
+            refreshed[key] = value
+            if saved_snapshot.get(key) != value:
+                improved.append(key)
+    # Older snapshots predate player_ability. Backfill only that missing module
+    # from a same-demo job that actually produced it; never rewrite an existing
+    # version. Prefer the newest usable job, not necessarily the saved entry job.
+    current = player_snapshot(result, entry['player_id'])
+    current_ability = current.get('modules', {}).get('player_ability')
+    if not current_ability:
+        for candidate_job in jobs.list_jobs():
+            if candidate_job.get('demo_hash') != entry['demo_hash'] or not candidate_job.get('result'):
+                continue
+            if candidate_job.get('status') not in ('succeeded', 'partial'):
+                continue
+            try:
+                candidate_result = load_result(candidate_job['id'])
+                candidate_player = player_snapshot(candidate_result, entry['player_id'])
+                if candidate_player.get('modules', {}).get('player_ability'):
+                    current_ability = candidate_player['modules']['player_ability']
+                    break
+            except Exception:
+                continue
+    saved_ability = saved_snapshot.get('modules', {}).get('player_ability')
+    if current_ability and (not saved_ability or saved_ability.get('status') == 'failed'):
+        refreshed.setdefault('modules', {})['player_ability'] = current_ability
+        refreshed['ability_backfilled'] = True
+        improved.append('player_ability')
+    if not improved:
+        raise HTTPException(409, candidate.get('reason') or spatial.get('reason') or '没有可补全的新数据；请重新分析')
+    # Recover whichever facts still exist without erasing a previously ready component.
+    return store_snapshots(profile_id, entry['job_id'], [(entry['player_id'], refreshed)])

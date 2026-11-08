@@ -20,7 +20,9 @@
     "source": "本产品公开计算规则 v1",
     "limitations": "NULL 不等于零；代理量不等于技能/精准；无官方综合分或职业基线",
     "algorithm_version": "1.0.0",
-    "evidence_entry": "GET /api/jobs/{job_id}/evidence/basic_stats?metric_id=flash_assists"
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/basic_stats?metric_id=flash_assists",
+    "title_en": "Flash assists",
+    "definition_en": "In-game assist with assistedflash=true"
   },
   "survival_rate": {
     "title": "存活回合占比",
@@ -43,7 +45,9 @@
     "source": "本产品公开计算规则 v1",
     "limitations": "NULL 不等于零；代理量不等于技能/精准；无官方综合分或职业基线",
     "algorithm_version": "1.0.0",
-    "evidence_entry": "GET /api/jobs/{job_id}/evidence/basic_stats?metric_id=survival_rate"
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/basic_stats?metric_id=survival_rate",
+    "title_en": "Survival rate",
+    "definition_en": "Rounds survived at round end with no death event / participated rounds"
   },
   "opening_difference": {
     "title": "开局击杀差",
@@ -66,7 +70,9 @@
     "source": "本产品公开计算规则 v1",
     "limitations": "NULL 不等于零；代理量不等于技能/精准；无官方综合分或职业基线",
     "algorithm_version": "1.0.0",
-    "evidence_entry": "GET /api/jobs/{job_id}/evidence/basic_stats?metric_id=opening_difference"
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/basic_stats?metric_id=opening_difference",
+    "title_en": "Opening kill difference",
+    "definition_en": "Opening kills − opening deaths"
   },
   "dpr": {
     "title": "每回合死亡",
@@ -89,7 +95,9 @@
     "source": "本产品公开计算规则 v1",
     "limitations": "NULL 不等于零；代理量不等于技能/精准；无官方综合分或职业基线",
     "algorithm_version": "1.0.0",
-    "evidence_entry": "GET /api/jobs/{job_id}/evidence/basic_stats?metric_id=dpr"
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/basic_stats?metric_id=dpr",
+    "title_en": "Deaths per round",
+    "definition_en": "Deaths / participated complete official rounds"
   },
   "hs_kills": {
     "title": "爆头击杀",
@@ -112,7 +120,9 @@
     "source": "本产品公开计算规则 v1",
     "limitations": "NULL 不等于零；代理量不等于技能/精准；无官方综合分或职业基线",
     "algorithm_version": "1.0.0",
-    "evidence_entry": "GET /api/jobs/{job_id}/evidence/basic_stats?metric_id=hs_kills"
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/basic_stats?metric_id=hs_kills",
+    "title_en": "Headshot kills",
+    "definition_en": "Enemy player_death.headshot=true count"
   },
   "assists": {
     "title": "游戏内助攻",
@@ -135,7 +145,9 @@
     "source": "本产品公开计算规则 v1",
     "limitations": "NULL 不等于零；代理量不等于技能/精准；无官方综合分或职业基线",
     "algorithm_version": "1.0.0",
-    "evidence_entry": "GET /api/jobs/{job_id}/evidence/basic_stats?metric_id=assists"
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/basic_stats?metric_id=assists",
+    "title_en": "Assists",
+    "definition_en": "player_death.assister_steamid game-event assists"
   },
   "kills": {
     "title": "对敌击杀",
@@ -158,7 +170,9 @@
     "source": "本产品公开计算规则 v1",
     "limitations": "NULL 不等于零；代理量不等于技能/精准；无官方综合分或职业基线",
     "algorithm_version": "1.0.0",
-    "evidence_entry": "GET /api/jobs/{job_id}/evidence/basic_stats?metric_id=kills"
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/basic_stats?metric_id=kills",
+    "title_en": "Kills",
+    "definition_en": "Enemy players killed during official play, excluding self/team"
   },
   "opening_kills": {
     "title": "首杀",
@@ -181,7 +195,9 @@
     "source": "本产品公开计算规则 v1",
     "limitations": "NULL 不等于零；代理量不等于技能/精准；无官方综合分或职业基线",
     "algorithm_version": "1.0.0",
-    "evidence_entry": "GET /api/jobs/{job_id}/evidence/basic_stats?metric_id=opening_kills"
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/basic_stats?metric_id=opening_kills",
+    "title_en": "Opening kills",
+    "definition_en": "First enemy kill of a round; a same-tick tie is not assigned a unique opening kill"
   },
   "adr_effective": {
     "title": "已验证有效 ADR",
@@ -204,7 +220,9 @@
     "source": "本产品公开计算规则 v1",
     "limitations": "NULL 不等于零；代理量不等于技能/精准；无官方综合分或职业基线",
     "algorithm_version": "1.0.0",
-    "evidence_entry": "GET /api/jobs/{job_id}/evidence/basic_stats?metric_id=adr_effective"
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/basic_stats?metric_id=adr_effective",
+    "title_en": "Verified effective ADR",
+    "definition_en": "Verified capped health damage / participated rounds; NULL if any damage event is unknown"
   },
   "opening_deaths": {
     "title": "首死",
@@ -227,7 +245,9 @@
     "source": "本产品公开计算规则 v1",
     "limitations": "NULL 不等于零；代理量不等于技能/精准；无官方综合分或职业基线",
     "algorithm_version": "1.0.0",
-    "evidence_entry": "GET /api/jobs/{job_id}/evidence/basic_stats?metric_id=opening_deaths"
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/basic_stats?metric_id=opening_deaths",
+    "title_en": "Opening deaths",
+    "definition_en": "First enemy death of a round; a same-tick tie is not assigned a unique opening death"
   },
   "head_hurt_event_share": {
     "title": "头部受伤事件占比",
@@ -250,7 +270,9 @@
     "source": "本产品公开计算规则 v1",
     "limitations": "NULL 不等于零；代理量不等于技能/精准；无官方综合分或职业基线",
     "algorithm_version": "1.0.0",
-    "evidence_entry": "GET /api/jobs/{job_id}/evidence/basic_stats?metric_id=head_hurt_event_share"
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/basic_stats?metric_id=head_hurt_event_share",
+    "title_en": "Head hurt event share",
+    "definition_en": "Enemy hitgroup=head hurt events / enemy hurt events; not bullet hit share"
   },
   "kd": {
     "title": "K/D",
@@ -273,7 +295,9 @@
     "source": "本产品公开计算规则 v1",
     "limitations": "NULL 不等于零；代理量不等于技能/精准；无官方综合分或职业基线",
     "algorithm_version": "1.0.0",
-    "evidence_entry": "GET /api/jobs/{job_id}/evidence/basic_stats?metric_id=kd"
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/basic_stats?metric_id=kd",
+    "title_en": "K/D",
+    "definition_en": "Enemy kills / deaths; NULL when deaths = 0"
   },
   "deaths": {
     "title": "死亡",
@@ -296,7 +320,9 @@
     "source": "本产品公开计算规则 v1",
     "limitations": "NULL 不等于零；代理量不等于技能/精准；无官方综合分或职业基线",
     "algorithm_version": "1.0.0",
-    "evidence_entry": "GET /api/jobs/{job_id}/evidence/basic_stats?metric_id=deaths"
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/basic_stats?metric_id=deaths",
+    "title_en": "Deaths",
+    "definition_en": "Player deaths during official play; team kills/suicides count as deaths but not enemy kills"
   },
   "grenade_damage_raw": {
     "title": "投掷物原始对敌伤害",
@@ -319,7 +345,9 @@
     "source": "本产品公开计算规则 v1",
     "limitations": "NULL 不等于零；代理量不等于技能/精准；无官方综合分或职业基线",
     "algorithm_version": "1.0.0",
-    "evidence_entry": "GET /api/jobs/{job_id}/evidence/basic_stats?metric_id=grenade_damage_raw"
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/basic_stats?metric_id=grenade_damage_raw",
+    "title_en": "Utility raw enemy damage",
+    "definition_en": "Raw health damage from hegrenade/inferno/molotov/incgrenade; not a utility evaluation module"
   },
   "kast_local": {
     "title": "KAST_local",
@@ -342,7 +370,9 @@
     "source": "本产品公开计算规则 v1",
     "limitations": "NULL 不等于零；代理量不等于技能/精准；无官方综合分或职业基线",
     "algorithm_version": "1.0.0",
-    "evidence_entry": "GET /api/jobs/{job_id}/evidence/basic_stats?metric_id=kast_local"
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/basic_stats?metric_id=kast_local",
+    "title_en": "KAST_local",
+    "definition_en": "Rounds with a kill OR game assist OR survival OR a teammate trading your death within the configured window / participated rounds"
   },
   "kpr": {
     "title": "每回合击杀",
@@ -365,7 +395,9 @@
     "source": "本产品公开计算规则 v1",
     "limitations": "NULL 不等于零；代理量不等于技能/精准；无官方综合分或职业基线",
     "algorithm_version": "1.0.0",
-    "evidence_entry": "GET /api/jobs/{job_id}/evidence/basic_stats?metric_id=kpr"
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/basic_stats?metric_id=kpr",
+    "title_en": "Kills per round",
+    "definition_en": "Enemy kills / participated complete official rounds"
   },
   "adr_raw": {
     "title": "原始生命伤害 / 回合",
@@ -388,7 +420,9 @@
     "source": "本产品公开计算规则 v1",
     "limitations": "NULL 不等于零；代理量不等于技能/精准；无官方综合分或职业基线",
     "algorithm_version": "1.0.0",
-    "evidence_entry": "GET /api/jobs/{job_id}/evidence/basic_stats?metric_id=adr_raw"
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/basic_stats?metric_id=adr_raw",
+    "title_en": "Raw damage per round",
+    "definition_en": "Enemy dmg_health sum / participated rounds; overdamage is not capped"
   },
   "raw_damage": {
     "title": "原始生命伤害",
@@ -411,7 +445,9 @@
     "source": "本产品公开计算规则 v1",
     "limitations": "NULL 不等于零；代理量不等于技能/精准；无官方综合分或职业基线",
     "algorithm_version": "1.0.0",
-    "evidence_entry": "GET /api/jobs/{job_id}/evidence/basic_stats?metric_id=raw_damage"
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/basic_stats?metric_id=raw_damage",
+    "title_en": "Raw health damage",
+    "definition_en": "Raw enemy dmg_health sum within the weapon group"
   },
   "hs_kill_pct": {
     "title": "HS-kill%",
@@ -434,7 +470,9 @@
     "source": "本产品实验定义 v1；HS-kill% 参考 HLTV 2015-08-15",
     "limitations": "NULL 不等于零；代理量不等于技能/精准；无官方综合分或职业基线",
     "algorithm_version": "1.0.0",
-    "evidence_entry": "GET /api/jobs/{job_id}/evidence/basic_stats?metric_id=hs_kill_pct"
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/basic_stats?metric_id=hs_kill_pct",
+    "title_en": "HS-kill%",
+    "definition_en": "Enemy headshot kills / enemy kills; shown as a percentage"
   },
   "participated_rounds": {
     "title": "参与回合",
@@ -457,7 +495,9 @@
     "source": "本产品公开计算规则 v1",
     "limitations": "NULL 不等于零；代理量不等于技能/精准；无官方综合分或职业基线",
     "algorithm_version": "1.0.0",
-    "evidence_entry": "GET /api/jobs/{job_id}/evidence/basic_stats?metric_id=participated_rounds"
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/basic_stats?metric_id=participated_rounds",
+    "title_en": "Participated rounds",
+    "definition_en": "Complete official rounds where the player was alive at freeze end, T/CT and had a nonzero SteamID"
   },
   "head_hurt_events_per_fire": {
     "title": "头部受伤事件 / 开火",
@@ -480,7 +520,9 @@
     "source": "本产品公开计算规则 v1",
     "limitations": "NULL 不等于零；代理量不等于技能/精准；无官方综合分或职业基线",
     "algorithm_version": "1.0.0",
-    "evidence_entry": "GET /api/jobs/{job_id}/evidence/basic_stats?metric_id=head_hurt_events_per_fire"
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/basic_stats?metric_id=head_hurt_events_per_fire",
+    "title_en": "Head hurt events per fire",
+    "definition_en": "Enemy head hurt events / fire events; pellets and multiple targets mean this is not accuracy"
   },
   "round_swing": {
     "title": "Round Swing",
@@ -501,6 +543,133 @@
     "source": "本地实验模型 preplant-fair-duel-v1",
     "limitations": "下包前击杀与死亡带来的人数优势变化。每次对枪按五五开估算，非实际回合胜率。",
     "algorithm_version": "1.2.0",
-    "evidence_entry": "GET /api/jobs/{job_id}/evidence/basic_stats?metric_id=round_swing"
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/basic_stats?metric_id=round_swing",
+    "title_en": "Round Swing",
+    "definition_en": "Pre-plant man-advantage change from kills and deaths; each duel is estimated 50/50, not actual round win probability"
+  },
+  "multi_kill_rate": {
+    "title": "多杀回合占比",
+    "definition": "2 次及以上对敌击杀回合 / 完整正式参与回合",
+    "formula": "2 次及以上对敌击杀回合 / 完整正式参与回合",
+    "unit": "ratio",
+    "sample_unit": "round/event",
+    "numerator_denominator": "每个结果携带 numerator/denominator；非比率则为 null；ADR 伤害覆盖率以事件为分母，ADR 数值以回合为分母",
+    "inclusion": "完整正式回合 + 模块对应已知能力；见 ALGORITHMS.md",
+    "exclusion": "热身、重开、回合结束后、不完整回合；另见证据 reason",
+    "field_dependencies": [
+      "events",
+      "rounds",
+      "players"
+    ],
+    "time_requirements": "事件 tick 与相邻高频状态分离；无 subtick，原生分辨率在结果中保存",
+    "parameters": {
+      "trade_seconds": 5
+    },
+    "source": "本产品公开计算规则 v1",
+    "limitations": "NULL 不等于零；代理量不等于技能/精准；无官方综合分或职业基线",
+    "algorithm_version": "1.4.0",
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/basic_stats?metric_id=multi_kill_rate",
+    "title_en": "Multi-kill round share",
+    "definition_en": "Rounds with 2+ enemy kills / participated complete rounds"
+  },
+  "multikill_2k": {
+    "title": "双杀回合",
+    "definition": "恰好 2 次对敌击杀的回合数",
+    "formula": "恰好 2 次对敌击杀的回合数",
+    "unit": "count",
+    "sample_unit": "round/event",
+    "numerator_denominator": "每个结果携带 numerator/denominator；非比率则为 null；ADR 伤害覆盖率以事件为分母，ADR 数值以回合为分母",
+    "inclusion": "完整正式回合 + 模块对应已知能力；见 ALGORITHMS.md",
+    "exclusion": "热身、重开、回合结束后、不完整回合；另见证据 reason",
+    "field_dependencies": [
+      "events",
+      "rounds",
+      "players"
+    ],
+    "time_requirements": "事件 tick 与相邻高频状态分离；无 subtick，原生分辨率在结果中保存",
+    "parameters": {
+      "trade_seconds": 5
+    },
+    "source": "本产品公开计算规则 v1",
+    "limitations": "NULL 不等于零；代理量不等于技能/精准；无官方综合分或职业基线",
+    "algorithm_version": "1.4.0",
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/basic_stats?metric_id=multikill_2k",
+    "title_en": "2K rounds",
+    "definition_en": "Rounds with exactly 2 enemy kills"
+  },
+  "multikill_3k": {
+    "title": "三杀回合",
+    "definition": "恰好 3 次对敌击杀的回合数",
+    "formula": "恰好 3 次对敌击杀的回合数",
+    "unit": "count",
+    "sample_unit": "round/event",
+    "numerator_denominator": "每个结果携带 numerator/denominator；非比率则为 null；ADR 伤害覆盖率以事件为分母，ADR 数值以回合为分母",
+    "inclusion": "完整正式回合 + 模块对应已知能力；见 ALGORITHMS.md",
+    "exclusion": "热身、重开、回合结束后、不完整回合；另见证据 reason",
+    "field_dependencies": [
+      "events",
+      "rounds",
+      "players"
+    ],
+    "time_requirements": "事件 tick 与相邻高频状态分离；无 subtick，原生分辨率在结果中保存",
+    "parameters": {
+      "trade_seconds": 5
+    },
+    "source": "本产品公开计算规则 v1",
+    "limitations": "NULL 不等于零；代理量不等于技能/精准；无官方综合分或职业基线",
+    "algorithm_version": "1.4.0",
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/basic_stats?metric_id=multikill_3k",
+    "title_en": "3K rounds",
+    "definition_en": "Rounds with exactly 3 enemy kills"
+  },
+  "multikill_4k": {
+    "title": "四杀回合",
+    "definition": "恰好 4 次对敌击杀的回合数",
+    "formula": "恰好 4 次对敌击杀的回合数",
+    "unit": "count",
+    "sample_unit": "round/event",
+    "numerator_denominator": "每个结果携带 numerator/denominator；非比率则为 null；ADR 伤害覆盖率以事件为分母，ADR 数值以回合为分母",
+    "inclusion": "完整正式回合 + 模块对应已知能力；见 ALGORITHMS.md",
+    "exclusion": "热身、重开、回合结束后、不完整回合；另见证据 reason",
+    "field_dependencies": [
+      "events",
+      "rounds",
+      "players"
+    ],
+    "time_requirements": "事件 tick 与相邻高频状态分离；无 subtick，原生分辨率在结果中保存",
+    "parameters": {
+      "trade_seconds": 5
+    },
+    "source": "本产品公开计算规则 v1",
+    "limitations": "NULL 不等于零；代理量不等于技能/精准；无官方综合分或职业基线",
+    "algorithm_version": "1.4.0",
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/basic_stats?metric_id=multikill_4k",
+    "title_en": "4K rounds",
+    "definition_en": "Rounds with exactly 4 enemy kills"
+  },
+  "multikill_5k_plus": {
+    "title": "五杀及以上回合",
+    "definition": "至少 5 次对敌击杀的回合数",
+    "formula": "至少 5 次对敌击杀的回合数",
+    "unit": "count",
+    "sample_unit": "round/event",
+    "numerator_denominator": "每个结果携带 numerator/denominator；非比率则为 null；ADR 伤害覆盖率以事件为分母，ADR 数值以回合为分母",
+    "inclusion": "完整正式回合 + 模块对应已知能力；见 ALGORITHMS.md",
+    "exclusion": "热身、重开、回合结束后、不完整回合；另见证据 reason",
+    "field_dependencies": [
+      "events",
+      "rounds",
+      "players"
+    ],
+    "time_requirements": "事件 tick 与相邻高频状态分离；无 subtick，原生分辨率在结果中保存",
+    "parameters": {
+      "trade_seconds": 5
+    },
+    "source": "本产品公开计算规则 v1",
+    "limitations": "NULL 不等于零；代理量不等于技能/精准；无官方综合分或职业基线",
+    "algorithm_version": "1.4.0",
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/basic_stats?metric_id=multikill_5k_plus",
+    "title_en": "5K+ rounds",
+    "definition_en": "Rounds with at least 5 enemy kills"
   }
 }

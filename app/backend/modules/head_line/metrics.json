@@ -27,7 +27,9 @@
     "source": "本产品公开计算规则 v1",
     "limitations": "NULL 不等于零；代理量不等于技能/精准；无官方综合分或职业基线",
     "algorithm_version": "2.1.1",
-    "evidence_entry": "GET /api/jobs/{job_id}/evidence/head_line?metric_id=head_high_time"
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/head_line?metric_id=head_high_time",
+    "title_en": "Estimated high-time share",
+    "definition_en": "sum(dt where e_vertical > tolerance) / sum(evaluable dt)"
   },
   "unconditional_preaim": {
     "title": "无目标通用预瞄",
@@ -57,7 +59,9 @@
     "source": "本产品公开计算规则 v1",
     "limitations": "NULL 不等于零；代理量不等于技能/精准；无官方综合分或职业基线",
     "algorithm_version": "2.1.1",
-    "evidence_entry": "GET /api/jobs/{job_id}/evidence/head_line?metric_id=unconditional_preaim"
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/head_line?metric_id=unconditional_preaim",
+    "title_en": "Unconditional pre-aim",
+    "definition_en": "Requires map expected-contact anchors; currently NULL"
   },
   "head_low_time": {
     "title": "估计偏低时间占比",
@@ -87,7 +91,9 @@
     "source": "本产品公开计算规则 v1",
     "limitations": "NULL 不等于零；代理量不等于技能/精准；无官方综合分或职业基线",
     "algorithm_version": "2.1.1",
-    "evidence_entry": "GET /api/jobs/{job_id}/evidence/head_line?metric_id=head_low_time"
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/head_line?metric_id=head_low_time",
+    "title_en": "Estimated low-time share",
+    "definition_en": "sum(dt where e_vertical < −tolerance) / sum(evaluable dt)"
   },
   "head_abs_error_p50": {
     "title": "绝对高度角误差 P50",
@@ -117,7 +123,9 @@
     "source": "本产品公开计算规则 v1",
     "limitations": "NULL 不等于零；代理量不等于技能/精准；无官方综合分或职业基线",
     "algorithm_version": "2.1.1",
-    "evidence_entry": "GET /api/jobs/{job_id}/evidence/head_line?metric_id=head_abs_error_p50"
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/head_line?metric_id=head_abs_error_p50",
+    "title_en": "Absolute elevation error P50",
+    "definition_en": "Duration-weighted median of abs(−pitch − atan2(H.z−E.z, distance))"
   },
   "head_abs_error_p90": {
     "title": "绝对高度角误差 P90",
@@ -147,7 +155,9 @@
     "source": "本产品公开计算规则 v1",
     "limitations": "NULL 不等于零；代理量不等于技能/精准；无官方综合分或职业基线",
     "algorithm_version": "2.1.1",
-    "evidence_entry": "GET /api/jobs/{job_id}/evidence/head_line?metric_id=head_abs_error_p90"
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/head_line?metric_id=head_abs_error_p90",
+    "title_en": "Absolute elevation error P90",
+    "definition_en": "Duration-weighted 90th percentile of absolute elevation error"
   },
   "verified_head_in_band_time": {
     "title": "验证头线时间占比",
@@ -177,7 +187,9 @@
     "source": "本产品公开计算规则 v1",
     "limitations": "NULL 不等于零；代理量不等于技能/精准；无官方综合分或职业基线",
     "algorithm_version": "2.1.1",
-    "evidence_entry": "GET /api/jobs/{job_id}/evidence/head_line?metric_id=verified_head_in_band_time"
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/head_line?metric_id=verified_head_in_band_time",
+    "title_en": "Verified head-band time",
+    "definition_en": "Only computed with verified visibility and head geometry; currently NULL"
   },
   "head_in_band_time": {
     "title": "估计头线范围内时间",
@@ -207,7 +219,9 @@
     "source": "本产品公开计算规则 v1",
     "limitations": "NULL 不等于零；代理量不等于技能/精准；无官方综合分或职业基线",
     "algorithm_version": "2.1.1",
-    "evidence_entry": "GET /api/jobs/{job_id}/evidence/head_line?metric_id=head_in_band_time"
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/head_line?metric_id=head_in_band_time",
+    "title_en": "Estimated head-band time",
+    "definition_en": "sum(dt where abs(e_vertical) ≤ atan2(radius, distance)) / sum(evaluable dt)"
   },
   "kill_pitch_span_p50": {
     "title": "垂直变化幅度（P95−P5）",
@@ -225,7 +239,9 @@
     "algorithm_version": "2.1.1",
     "tooltip": "击杀前 1 秒内，主副武器连续观测片段的视角上下变化，数值单位为度。小不等于预瞄正确；高低差转瞄、跟枪、压枪都会增加变化。AWP、电击枪排除；霰弹枪致死距离无法可靠判定时暂不计入。仅反映成功击杀窗口，不代表全场。",
     "limitations": "不是头线成功率；重叠击杀窗口按击杀分别统计；未知保持 null",
-    "evidence_entry": "GET /api/jobs/{job_id}/evidence/head_line?metric_id=kill_pitch_span_p50"
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/head_line?metric_id=kill_pitch_span_p50",
+    "title_en": "Kill-window pitch span (P95−P5)",
+    "definition_en": "Vertical view change in the 1 s before a valid gun kill; median across kill windows"
   },
   "kill_pitch_range_p50": {
     "title": "最大上下差",
@@ -243,7 +259,9 @@
     "algorithm_version": "2.1.1",
     "tooltip": "击杀前 1 秒内，主副武器连续观测片段的视角上下变化，数值单位为度。小不等于预瞄正确；高低差转瞄、跟枪、压枪都会增加变化。AWP、电击枪排除；霰弹枪致死距离无法可靠判定时暂不计入。仅反映成功击杀窗口，不代表全场。",
     "limitations": "不是头线成功率；重叠击杀窗口按击杀分别统计；未知保持 null",
-    "evidence_entry": "GET /api/jobs/{job_id}/evidence/head_line?metric_id=kill_pitch_range_p50"
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/head_line?metric_id=kill_pitch_range_p50",
+    "title_en": "Kill-window maximum pitch range",
+    "definition_en": "Vertical view change in the 1 s before a valid gun kill; median across kill windows"
   },
   "eligible_kill_windows": {
     "title": "有效击杀窗口",
@@ -261,7 +279,9 @@
     "algorithm_version": "2.1.1",
     "tooltip": "击杀前 1 秒内，主副武器连续观测片段的视角上下变化，数值单位为度。小不等于预瞄正确；高低差转瞄、跟枪、压枪都会增加变化。AWP、电击枪排除；霰弹枪致死距离无法可靠判定时暂不计入。仅反映成功击杀窗口，不代表全场。",
     "limitations": "不是头线成功率；重叠击杀窗口按击杀分别统计；未知保持 null",
-    "evidence_entry": "GET /api/jobs/{job_id}/evidence/head_line?metric_id=eligible_kill_windows"
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/head_line?metric_id=eligible_kill_windows",
+    "title_en": "Eligible kill windows",
+    "definition_en": "Kill windows that pass weapon exclusion and valid-duration checks"
   },
   "death_pitch_span_p50": {
     "title": "死亡前垂直幅度 P50",
@@ -279,7 +299,9 @@
     "algorithm_version": "2.1.1",
     "tooltip": "击杀前 1 秒内，主副武器连续观测片段的视角上下变化，数值单位为度。小不等于预瞄正确；高低差转瞄、跟枪、压枪都会增加变化。AWP、电击枪排除；霰弹枪致死距离无法可靠判定时暂不计入。仅反映成功击杀窗口，不代表全场。",
     "limitations": "不是头线成功率；重叠击杀窗口按击杀分别统计；未知保持 null",
-    "evidence_entry": "GET /api/jobs/{job_id}/evidence/head_line?metric_id=death_pitch_span_p50"
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/head_line?metric_id=death_pitch_span_p50",
+    "title_en": "Death-window pitch span P50",
+    "definition_en": "Valid 1 s window before death; independent denominator, not a pre-aim score"
   },
   "death_pitch_range_p50": {
     "title": "死亡前垂直极差 P50",
@@ -297,7 +319,9 @@
     "algorithm_version": "2.1.1",
     "tooltip": "击杀前 1 秒内，主副武器连续观测片段的视角上下变化，数值单位为度。小不等于预瞄正确；高低差转瞄、跟枪、压枪都会增加变化。AWP、电击枪排除；霰弹枪致死距离无法可靠判定时暂不计入。仅反映成功击杀窗口，不代表全场。",
     "limitations": "不是头线成功率；重叠击杀窗口按击杀分别统计；未知保持 null",
-    "evidence_entry": "GET /api/jobs/{job_id}/evidence/head_line?metric_id=death_pitch_range_p50"
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/head_line?metric_id=death_pitch_range_p50",
+    "title_en": "Death-window pitch range P50",
+    "definition_en": "Valid 1 s window before death; independent denominator, not a pre-aim score"
   },
   "death_windows": {
     "title": "死亡前有效窗口数",
@@ -315,7 +339,9 @@
     "algorithm_version": "2.1.1",
     "tooltip": "击杀前 1 秒内，主副武器连续观测片段的视角上下变化，数值单位为度。小不等于预瞄正确；高低差转瞄、跟枪、压枪都会增加变化。AWP、电击枪排除；霰弹枪致死距离无法可靠判定时暂不计入。仅反映成功击杀窗口，不代表全场。",
     "limitations": "不是头线成功率；重叠击杀窗口按击杀分别统计；未知保持 null",
-    "evidence_entry": "GET /api/jobs/{job_id}/evidence/head_line?metric_id=death_windows"
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/head_line?metric_id=death_windows",
+    "title_en": "Death-window count",
+    "definition_en": "Valid 1 s windows before death; independent denominator, not a pre-aim score"
   },
   "nonkill_pitch_span_p50": {
     "title": "无击杀序列首枪前垂直幅度 P50",
@@ -333,7 +359,9 @@
     "algorithm_version": "2.1.1",
     "tooltip": "击杀前 1 秒内，主副武器连续观测片段的视角上下变化，数值单位为度。小不等于预瞄正确；高低差转瞄、跟枪、压枪都会增加变化。AWP、电击枪排除；霰弹枪致死距离无法可靠判定时暂不计入。仅反映成功击杀窗口，不代表全场。",
     "limitations": "不是头线成功率；重叠击杀窗口按击杀分别统计；未知保持 null",
-    "evidence_entry": "GET /api/jobs/{job_id}/evidence/head_line?metric_id=nonkill_pitch_span_p50"
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/head_line?metric_id=nonkill_pitch_span_p50",
+    "title_en": "No-kill first-shot pitch span P50",
+    "definition_en": "Valid 1 s window before the first shot of a no-kill sequence; independent denominator, not a pre-aim score"
   },
   "nonkill_pitch_range_p50": {
     "title": "无击杀序列首枪前垂直极差 P50",
@@ -351,7 +379,9 @@
     "algorithm_version": "2.1.1",
     "tooltip": "击杀前 1 秒内，主副武器连续观测片段的视角上下变化，数值单位为度。小不等于预瞄正确；高低差转瞄、跟枪、压枪都会增加变化。AWP、电击枪排除；霰弹枪致死距离无法可靠判定时暂不计入。仅反映成功击杀窗口，不代表全场。",
     "limitations": "不是头线成功率；重叠击杀窗口按击杀分别统计；未知保持 null",
-    "evidence_entry": "GET /api/jobs/{job_id}/evidence/head_line?metric_id=nonkill_pitch_range_p50"
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/head_line?metric_id=nonkill_pitch_range_p50",
+    "title_en": "No-kill first-shot pitch range P50",
+    "definition_en": "Valid 1 s window before the first shot of a no-kill sequence; independent denominator, not a pre-aim score"
   },
   "nonkill_windows": {
     "title": "无击杀序列首枪前有效窗口数",
@@ -369,6 +399,8 @@
     "algorithm_version": "2.1.1",
     "tooltip": "击杀前 1 秒内，主副武器连续观测片段的视角上下变化，数值单位为度。小不等于预瞄正确；高低差转瞄、跟枪、压枪都会增加变化。AWP、电击枪排除；霰弹枪致死距离无法可靠判定时暂不计入。仅反映成功击杀窗口，不代表全场。",
     "limitations": "不是头线成功率；重叠击杀窗口按击杀分别统计；未知保持 null",
-    "evidence_entry": "GET /api/jobs/{job_id}/evidence/head_line?metric_id=nonkill_windows"
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/head_line?metric_id=nonkill_windows",
+    "title_en": "No-kill first-shot window count",
+    "definition_en": "Valid 1 s windows before the first shot of a no-kill sequence; independent denominator, not a pre-aim score"
   }
 }
