@@ -1,9 +1,11 @@
 from pathlib import Path
 import duckdb
+import pandas as pd
 from .common import read_json
 from ..providers import Providers
 
 TABLES={'commands','players','rounds','events','player_states','weapon_states','shots','bursts','engagements','movement'}
+ROUND_TICK_FIELDS=('tick','start_tick','live_tick','end_tick','next_tick')
 class AnalysisContext:
     """Read-only, bounded queries. No parser objects escape the adapter."""
     def __init__(self,root):
@@ -14,7 +16,6 @@ class AnalysisContext:
         if table not in TABLES: raise ValueError('未知事实表')
         paths=sorted((self.root/table).glob('*.parquet'))
         if not paths:
-            import pandas as pd
             return pd.DataFrame()
         cond=[]; args=[]
         for field,val,op in [('player_id',player,'='),('tick',start,'>='),('tick',end,'<='),('round_id',round_id,'=')]:
@@ -25,4 +26,10 @@ class AnalysisContext:
         with duckdb.connect(':memory:') as con:
             con.execute("SET memory_limit='256MB'"); con.execute('SET threads=2')
             return con.execute(sql,[[str(p) for p in paths]]+args).df()
-    def rounds(self): return self.query('rounds').to_dict('records')
+    def rounds(self):
+        # A round without freeze end makes the column nullable, so parquet returns float ticks and NaN.
+        rows=self.query('rounds').to_dict('records')
+        for row in rows:
+            for field in ROUND_TICK_FIELDS:
+                if field in row:row[field]=None if pd.isna(row[field]) else int(row[field])
+        return rows

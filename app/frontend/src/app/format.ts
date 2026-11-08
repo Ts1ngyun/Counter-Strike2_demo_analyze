@@ -84,6 +84,7 @@ export const qualityTextMap: Record<string, string> = {
 export const phaseTextMap: Record<string, string> = {
   official: '正式回合',
   warmup: '热身',
+  knife: '拼刀回合',
   restart: '重开',
   incomplete: '不完整',
   unscored: '未计分',
@@ -94,6 +95,7 @@ export const phaseTextMap: Record<string, string> = {
 
 const reasonText: Record<string, string> = {
   warmup: '热身阶段，不进入统计。',
+  knife: '回合内只有近战武器攻击，判定为拼刀回合（如开局拼刀选边），不进入统计。',
   restart: '比赛重开，不进入统计。',
   incomplete: '回合边界或录像数据不完整。',
   unscored: '没有让最终比分增加，未计分。',

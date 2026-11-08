@@ -45,7 +45,7 @@ def make_rounds(events,max_tick):
         rounds.append({'round_id':f'r{i+1:03d}','raw_round':s.get('round'),'raw_total_rounds':s.get('total_rounds_played'),
          'tick':s['tick'],'start_tick':s['tick'],'live_tick':freeze['tick'] if freeze else None,'end_tick':end['tick'] if end else next_t-1,'next_tick':next_t,
          'phase':phase,'complete':phase=='official','exclusion_reason':None if phase=='official' else phase,
-         'classification_version':'3',
+         'classification_version':'4',
          'winner':end.get('winner') if end else None,'reason':end.get('reason') if end else None,
          'source_start':s['event_id'],'source_end':end['event_id'] if end else None})
     return rounds
@@ -78,6 +78,41 @@ def finalize_round_scores(rounds,snapshots):
                         'score_reset' if delta<0 else 'score_ambiguous')
         r['complete']=r['phase']=='official'
         r['exclusion_reason']=None if r['complete'] else r['phase']
+    return rounds
+
+
+MELEE_NAMES={'melee','fists','axe','hammer','spanner','knifegg'}
+# Utility, bomb and environment damage say nothing about whether a round is a knife round.
+NEUTRAL_WEAPONS={'','hegrenade','flashbang','smokegrenade','molotov','incgrenade','decoy','inferno',
+ 'c4','planted_c4','world','worldspawn','trigger_hurt','point_hurt','env_fire','healthshot'}
+ATTACK_EVENTS=('weapon_fire','player_hurt','player_death')
+
+def weapon_kind(name):
+    """melee / neutral / firearm. Unknown names count as firearm, so a normal round is never dropped by mistake."""
+    if name is None or isinstance(name,float) and not np.isfinite(name):return 'neutral'
+    name=str(name).strip().lower()
+    if name.startswith('weapon_'):name=name[7:]
+    if name in NEUTRAL_WEAPONS:return 'neutral'
+    if name in MELEE_NAMES or name.startswith('knife') or name.startswith('bayonet') or name.endswith('_bayonet'):return 'melee'
+    return 'firearm'
+
+
+def mark_knife_rounds(rounds,events):
+    """A live round whose attacks all use melee weapons is a knife round (e.g. pre-match side pick).
+
+    Some servers let the knife round change the score, so the score check alone can admit it.
+    Knife rounds never enter statistics, whatever the score did.
+    """
+    attacks=sorted((e for e in events if e.get('event_name') in ATTACK_EVENTS),key=lambda e:e['tick'])
+    ticks=[e['tick'] for e in attacks]
+    for r in rounds:
+        if r['phase'] in ('warmup','restart','incomplete') or r.get('live_tick') is None:continue
+        kinds={'melee':0,'firearm':0,'neutral':0}
+        lo,hi=np.searchsorted(ticks,r['live_tick'],'left'),np.searchsorted(ticks,r['end_tick'],'right')
+        for e in attacks[lo:hi]:kinds[weapon_kind(e.get('weapon'))]+=1
+        r['melee_attack_events']=kinds['melee'];r['firearm_attack_events']=kinds['firearm']
+        if kinds['melee'] and not kinds['firearm']:
+            r['phase']='knife';r['complete']=False;r['exclusion_reason']='knife'
     return rounds
 
 
@@ -189,6 +224,7 @@ def extract(source,root,demo_hash,requested_fields,progress,cancel):
     players['name_history_json']=players.player_id.map(lambda x:json.dumps(name_history.get(x,{}),ensure_ascii=False));write_table(root,'players',players)
     meta={'demo_hash':demo_hash,'source_name':Path(source).name,'size_bytes':Path(source).stat().st_size,'header':header,'parser':{'name':'demoparser2','version':parser_version},'normalization_version':VERSION,'protocol':header.get('network_protocol'),'container':container,'tick_seconds':tick_s,'state_rows':total,'extracted_fields':supported,'event_inventory':{'requested':EVENTS,'available':available_events,'returned':[n for n,df in parsed],'counts':{n:len(df) for n,df in parsed},'extraction_complete':True},'final_state':final,'time_contract':{'command_tick':'commands.tick','demo_tick':'player_states.tick; alias to command tick not server tick','net_tick':None,'game_time':'parser-derived time with origin offset; not recording relative','demo_time':'tick * FileInfo interval, subject to continuity checks','subtick':None,'state_semantics':'end-of-tick','event_order':'index within each event type, cross-type order unknown','command_offsets':'available only in command table; cannot map an entity/event to a byte offset'}}
     finalize_round_scores(rounds,score_snapshots)
+    mark_knife_rounds(rounds,events)
     for r in rounds:
         event_df.loc[event_df.round_id==r['round_id'],'in_live_round']=bool(r['complete']) & event_df.loc[event_df.round_id==r['round_id'],'tick'].between(r['live_tick'] if r['live_tick'] is not None else -1,r['end_tick'])
     write_table(root,'events',event_df)
