@@ -1,11 +1,26 @@
 import React, {useMemo, useState} from 'react';
 import Icon from '../ui/Icon';
-import {Badge, Callout, Coverage, EmptyState} from '../ui/primitives';
+import {Badge, Callout, EmptyState, Segmented} from '../ui/primitives';
 import Explain from '../explain/MetricExplain';
-import {coverageText, exclusionText, formatDate, formatNumber, metricDisplay, phaseText, statusText} from '../app/format';
+import {exclusionText, formatNumber, metricDisplay, phaseText, statusText} from '../app/format';
 import type {Job, Metric, Obj, Result} from '../app/format';
 import './overview.css';
+import {L, useI18n} from '../i18n';
 
+const MODULE_BLURB_EN: Record<string, string> = {
+  basic_stats: 'Kills, deaths, damage, KAST and per-round basics.',
+  combat_review: 'Death and duel clips grouped into review queues.',
+  head_line: 'Vertical aim change around kills, deaths and non-kill duels.',
+  stop_shooting: 'First-shot and firing-time speed state after movement.',
+  recoil_control: 'View movement and describable sequences during continuous fire.',
+  utility_analysis: 'Flash detonation, blind relationships and post-flash kills.',
+  fun_stats: 'Observable fun counters such as teammate flashes.',
+  player_ability: 'Observable ability groups, Rating and Swing.',
+};
+const MODULE_TITLES_EN: Record<string, string> = {
+  basic_stats: 'Basic match stats', combat_review: 'Combat & death review', head_line: 'Aim change around duels',
+  stop_shooting: 'Counter-strafe & first shot', recoil_control: 'Spray & recoil description', utility_analysis: 'Flash analysis', fun_stats: 'Fun stats', player_ability: 'Ability detail',
+};
 const MODULE_BLURB: Record<string, string> = {
   basic_stats: '击杀、死亡、伤害、KAST 与单回合基础统计。',
   combat_review: '把死亡和交火片段按情形标签排成复盘队列。',
@@ -15,37 +30,56 @@ const MODULE_BLURB: Record<string, string> = {
   utility_analysis: '逐颗闪光的引爆、致盲关系与闪后击杀。',
 };
 
-const EVENT_LABELS: [string, string][] = [
-  ['player_death', '击杀事件'],
-  ['flashbang_detonate', '闪光引爆'],
-  ['bomb_planted', '下包'],
-  ['round_end', '回合结束'],
-];
+function prettyMap(name?: string | null) {
+  return name ? name.replace(/^(de_|cs_)/, '').split('_').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ') : '';
+}
+function mapCode(name?: string | null) {
+  const base = (name || '').replace(/^(de_|cs_)/, '');
+  return base ? base.slice(0, 2).toUpperCase() : '—';
+}
+function dayStamp(timestamp?: number) {
+  if (!timestamp) return '较早';
+  const d = new Date(timestamp * 1000);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return d.getFullYear() + '.' + pad(d.getMonth() + 1) + '.' + pad(d.getDate());
+}
+function clockStamp(timestamp?: number) {
+  if (!timestamp) return '';
+  return new Date(timestamp * 1000).toLocaleTimeString('zh-CN', {hour: '2-digit', minute: '2-digit'});
+}
 
 type OpenAnalysis = (options?: {player?: string; round?: string; scope?: 'match' | 'round'; module?: string}) => void;
 
 export default function Overview({
-  result, jobs, active, modules, uploading, uploadProgress,
-  onUpload, onSelectJob, onOpenAnalysis, onOpenReplay, onOpenJobs,
-  onCancel, onRetry, onOpenConfig, technicalDetails,
+  result, jobs, active, modules,
+  onSelectJob, onOpenAnalysis, onOpenReplay, onOpenJobs, onOpenProfiles, onOpenMaps,
+  onCancel, onRetry, onOpenConfig, technicalDetails, importPanel, mapNames, mapFilter, onMapFilter,
 }: {
   result: Result | null;
   jobs: Job[];
   active: string;
   modules: Obj[];
-  uploading: boolean;
-  uploadProgress: number;
-  onUpload: (files: FileList | File[]) => void;
   onSelectJob: (id: string) => void;
   onOpenAnalysis: OpenAnalysis;
   onOpenReplay: () => void;
   onOpenJobs: () => void;
+  onOpenProfiles: () => void;
+  onOpenMaps: () => void;
   onCancel: () => void;
   onRetry: () => void;
   onOpenConfig: () => void;
   technicalDetails: boolean;
+  importPanel?: React.ReactNode;
+  mapNames?: string[];
+  mapFilter?: string;
+  onMapFilter?: (value: string) => void;
 }) {
-  const [drag, setDrag] = useState(false);
+  const {lang, t} = useI18n();
+  const T = (zh: string, en: string) => L(zh, en, lang);
+  const mapLabel = (name?: string | null) => prettyMap(name) || T('地图待识别','Map unknown');
+  const [layout, setLayout] = useState<'list' | 'cards'>('list');
+  const [search, setSearch] = useState('');
+  const [status, setStatus] = useState('all');
   const [showExcluded, setShowExcluded] = useState(false);
   const job = jobs.find(item => item.id === active);
   const orderedJobs = useMemo(() => [...jobs].sort((a, b) => (b.created || 0) - (a.created || 0)), [jobs]);
@@ -75,332 +109,299 @@ export default function Overview({
   const includedRounds = result?.rounds?.filter(round => round.complete) || [];
   const excludedRounds = result?.rounds?.filter(round => !round.complete) || [];
   const players = result?.players || [];
+  const mapName = result?.demo?.header?.map_name || '';
+  const radars = mapName ? '/maps/' + mapName + '.png' : '';
 
-  const uploadCard = (
-    <div
-      className={'upload-card' + (drag ? ' drag' : '') + (uploading ? ' busy' : '')}
-      onDragOver={event => { event.preventDefault(); setDrag(true); }}
-      onDragLeave={() => setDrag(false)}
-      onDrop={event => {
-        event.preventDefault();
-        setDrag(false);
-        if (!uploading && event.dataTransfer.files?.length) onUpload(event.dataTransfer.files);
-      }}
-    >
-      <span className="upload-icon"><Icon name="upload" size={22} /></span>
-      <div className="upload-copy">
-        <strong>{uploading ? '正在传输 demo…' : '拖入 .dem，开始本地分析'}</strong>
-        <p>多文件排队 · 相同内容按 SHA-256 去重 · 原始文件不离开本机</p>
-        {uploading && <div className="upload-progress" aria-label={'上传进度 ' + Math.round(uploadProgress * 100) + '%'}><i style={{width: Math.max(2, Math.round(uploadProgress * 100)) + '%'}} /></div>}
+  const filtered = orderedJobs.filter(item => (!search || (item.filename + ' ' + (item.map_name || '')).toLowerCase().includes(search.toLowerCase())) && (status === 'all' || (status === 'ready' ? ['succeeded', 'partial'].includes(item.status) : ['queued', 'running'].includes(item.status))));
+  const groups = new Map<string, Job[]>();
+  for (const item of filtered) {
+    const date = dayStamp(item.created);
+    groups.set(date, [...(groups.get(date) || []), item]);
+  }
+  const pending = orderedJobs.filter(item => ['queued', 'running'].includes(item.status));
+  const jobIndex = (id: string) => String(orderedJobs.findIndex(item => item.id === id) + 1).padStart(3, '0');
+  const importInput = () => {
+    const input = document.getElementById('wb-import-input') as HTMLInputElement | null;
+    input?.click();
+  };
+  const readyCount = jobs.filter(item => ['succeeded', 'partial'].includes(item.status)).length;
+
+  const archiveHead = (
+    <header className="archive-mast">
+      <div className="archive-mast-meta"><span className="index-no">01 / MATCH LIBRARY</span><span>{jobs.length} FILES · LOCAL</span></div>
+      <h1>{T('比赛卷宗','Match dossier')}<span>MATCH DOSSIER</span></h1>
+      <p>{T('把真实录像整理成可核对的档案：比分、阵容、回合、证据。相同内容只计一场。','Turn real demos into a checkable dossier: score, rosters, rounds and evidence. Identical content is one match.')}</p>
+      <div className="archive-figures">
+        <div><strong>{jobs.length}</strong><span>{T('比赛文件','Match files')}</span></div>
+        <div><strong>{readyCount}</strong><span>{T('可分析','Analysable')}</span></div>
+        <div><strong>{pending.length}</strong><span>{T('进行中','In progress')}</span></div>
       </div>
-      <label className="button primary upload-button">
-        选择文件
-        <input type="file" multiple accept=".dem" hidden disabled={uploading} onChange={event => { if (event.target.files?.length) onUpload(event.target.files); event.target.value = ''; }} />
-      </label>
-    </div>
+    </header>
   );
 
-  if (!result) {
-    return (
-      <div className="overview">
-        <section className="start-hero">
-          <div className="start-copy">
-            <span className="eyebrow">COUNTER-STRIKE 2 / LOCAL EVIDENCE</span>
-            <h2>导入 Demo，<br />开始复盘。</h2>
-            <p>查看比赛数据、交战片段与 2D 回放。分析在本机完成。</p>
-            <div className="start-points">
-              <span><Icon name="check" size={15} /> 离线分析，无需账号</span>
-              <span><Icon name="check" size={15} /> 未知不补零</span>
-              <span><Icon name="check" size={15} /> 每个指标都有小白解释</span>
-            </div>
-            <div className="start-actions">
-              <button type="button" className="primary" onClick={onOpenConfig}>先看分析配置</button>
-              <button type="button" onClick={onOpenJobs}>打开任务队列</button>
-            </div>
-          </div>
-          <div className="start-visual" aria-hidden="true">
-            <svg className="tactical-plan" viewBox="0 0 440 320" fill="none">
-              <g stroke="currentColor" strokeWidth="1.5"><path d="M40 55H190V95H245V30H385V130H340V195H390V285H230V230H160V275H40Z"/><path d="M60 75H170V115H265V50H365V110H320V215H370V265H250V210H140V255H60Z"/><path d="M95 75V165H170V115M265 50V160H320M140 210V185H220V265M60 205H140M310 215V265"/></g>
-              <path d="M92 235V185H190V145H290V80" stroke="var(--accent-2)" strokeWidth="3" strokeDasharray="7 7"/>
-              <g fill="var(--accent)" stroke="currentColor"><circle cx="92" cy="235" r="7"/><circle cx="290" cy="80" r="7"/></g>
-              <g fill="currentColor" fontSize="12" fontFamily="monospace"><text x="90" y="105">A / SECTOR</text><text x="278" y="247">B / SECTOR</text><text x="40" y="310">TACTICAL STUDY — NOT MATCH DATA</text></g>
-            </svg>
-            <div className="visual-ring ring-a" />
-            <div className="visual-ring ring-b" />
-            <div className="visual-cross" />
-            <span className="visual-label top">战术空间 / 示意</span>
-            <span className="visual-label mid">复盘路径</span>
-            <span className="visual-label bottom">LOCAL ANALYSIS</span>
-          </div>
-        </section>
-        {uploadCard}
-        <section className="start-steps">
-          {[
-            ['01', '导入原始文件', '拖入 .dem。文件哈希用于去重，解析在本机进行。'],
-            ['02', '等待逐模块完成', '基础统计、交战复盘、瞄准、急停、压枪与闪光分别计算；失败会隔离到单个模块。'],
-            ['03', '从结论回到证据', '先看概览与关键指标，再点开证据抽屉或 2D 回放定位到具体时间点。'],
-          ].map(([number, title, text]) => (
-            <article className="step-card" key={number}>
-              <span className="step-number">{number}</span>
-              <h3>{title}</h3>
-              <p>{text}</p>
-            </article>
-          ))}
-        </section>
-        <section className="panel module-overview">
-          <div className="section-head"><div><h2>分析模块</h2><p>选择需要分析的模块。</p></div></div>
-          <div className="module-grid">
-            {modules.filter(module => module.enabled).map(module => (
-              <article className="module-tile" key={module.id}>
-                <div className="module-tile-head"><h3>{module.title}</h3><Badge status={module.status} /></div>
-                <p>{MODULE_BLURB[module.id] || '已启用模块'}</p>
-              </article>
-            ))}
-          </div>
-          {modules.some(module => !module.enabled) && (
-            <details className="planned">
-              <summary>开发计划（未实现，不会产生结果）</summary>
-              <div className="planned-list">
-                {modules.filter(module => !module.enabled).map(module => (
-                  <div key={module.id}><strong>{module.title}</strong><span>规划中</span></div>
-                ))}
-              </div>
-            </details>
-          )}
-        </section>
-        {!!jobs.length && (
-          <section className="panel">
-            <div className="section-head"><div><h2>已有任务</h2><p>上次的分析结果仍在本地，可以直接打开。</p></div><button type="button" onClick={onOpenJobs}>全部任务</button></div>
-            <div className="recent-job-list">
-              {orderedJobs.slice(0, 5).map(item => (
-                <button type="button" className={'recent-job' + (item.id === active ? ' active' : '')} key={item.id} onClick={() => onSelectJob(item.id)}>
-                  <span className="recent-job-file">{item.filename}</span>
-                  <span className="recent-job-meta">{item.map_name || '地图未知'} · {formatDate(item.updated)}</span>
-                  <Badge status={item.status} />
-                </button>
-              ))}
-            </div>
-          </section>
+  const startRow = (
+    <section className="dossier-intake" aria-label={T('导入与快捷入口','Import and shortcuts')}>
+      <div className="intake-head"><span className="rule-code">INTAKE / 02</span><h2>{T('下一份录像','Next demo')}</h2><p>{T('导入 .dem，建立新的比赛卷宗。','Import a .dem and open a new match dossier.')}</p></div>
+      <div className="intake-actions">
+        <button type="button" className="primary" onClick={importInput}><Icon name="upload" size={15}/>{T('导入 .dem','Import .dem')}</button>
+        <button type="button" onClick={onOpenProfiles}>{T('档案','Archive')} <Icon name="arrow-right" size={13}/></button>
+        <button type="button" onClick={onOpenMaps}>{T('地图','Map')} <Icon name="arrow-right" size={13}/></button>
+      </div>
+      <div className="intake-foot"><span className="live-dot"/><span>{T('本地解析 · 不上传录像','Local parsing · no uploads')}</span></div>
+    </section>
+  );
+
+  const library = (
+    <section className="library" aria-label={T('比赛库','Matches')}>
+      <div className="library-head">
+        <div>
+          <span className="rule-code">INDEX / 03</span>
+          <h2>{T('本地比赛','Local matches')} <span className="library-count">{filtered.length}/{jobs.length}</span></h2>
+        </div>
+        <Segmented label={T('比赛库布局','Match layout')} value={layout} onChange={value => setLayout(value as 'list' | 'cards')} options={[{value: 'list', label: T('列表','List')}, {value: 'cards', label: T('卡片','Cards')}]} />
+      </div>
+      <div className="library-tools">
+        <label className="search-box">
+          <Icon name="search" size={13} />
+          <input aria-label={T('搜索比赛','Search matches')} placeholder={T('搜索文件名或地图','Search filename or map')} value={search} onChange={event => setSearch(event.target.value)} />
+        </label>
+        <label className="status-filter">
+          <span className="sr-only">{T('筛选比赛状态','Filter match status')}</span>
+          <select aria-label={T('筛选比赛状态','Filter match status')} value={status} onChange={event => setStatus(event.target.value)}>
+            <option value="all">{T('全部','All')}</option>
+            <option value="ready">{T('完成','Ready')}</option>
+            <option value="pending">{T('进行中','In progress')}</option>
+          </select>
+        </label>
+        {mapNames && mapNames.length > 1 && onMapFilter && (
+          <label className="status-filter library-map-filter">
+            <span className="sr-only">{T('按地图筛选比赛','Filter by map')}</span>
+            <select aria-label={T('按地图筛选比赛','Filter by map')} value={mapFilter || ''} onChange={event => onMapFilter(event.target.value)}>
+              <option value="">{T('全部地图','All maps')}</option>
+              {mapNames.map(name => <option key={name} value={name}>{name}</option>)}
+            </select>
+          </label>
         )}
       </div>
-    );
-  }
+
+      {!filtered.length && (
+        <EmptyState icon="archive" title={jobs.length ? T('没有匹配的比赛','No matching matches') : T('还没有导入比赛','No matches imported yet')}>
+          <p>{jobs.length ? T('换一个关键词或状态筛选。','Try another keyword or status.') : T('拖入一个或多个 .dem 文件，分析完成后会出现在这里。','Drop one or more .dem files; finished analyses appear here.')}</p>
+          {!jobs.length && <div className="empty-actions"><button type="button" className="primary" onClick={importInput}>{T('选择 .dem 文件','Choose .dem files')}</button></div>}
+        </EmptyState>
+      )}
+
+      {Array.from(groups, ([date, matches]) => (
+        <section className="library-group" key={date}>
+          <div className="library-group-head"><span>{date}</span><i/><span>{matches.length} {T('份','matches')}</span></div>
+          <div className={'library-matches ' + layout}>
+            {matches.map(item => (
+              <button type="button" className={'library-match' + (item.id === active ? ' active' : '')} key={item.id} aria-pressed={item.id === active} onClick={() => onSelectJob(item.id)}>
+                <span className="match-no">{jobIndex(item.id)}</span>
+                <span className="match-code">{mapCode(item.map_name)}</span>
+                <span className="match-copy">
+                  <strong>{mapLabel(item.map_name)}<span className="match-time">{clockStamp(item.created)}</span></strong>
+                  <small title={item.filename + ' · ' + item.id}>{item.filename}</small>
+                </span>
+                <span className="match-meta">{item.analysis_count || 1} {T('版','versions')}{item.identity_status === 'unverified' ? T(' · 身份待核',' · identity unverified') : ''}</span>
+                <Badge status={item.status} />
+                <Icon name="arrow-right" size={13} />
+              </button>
+            ))}
+          </div>
+        </section>
+      ))}
+
+      {!!pending.length && (
+        <button className="task-dock" type="button" onClick={onOpenJobs}>
+          <span className="task-dock-index">{String(pending.length).padStart(2, '0')}</span>
+          <span className="task-dock-copy"><strong>{T('后台分析中','Analysis running')}</strong><small>{pending.find(item => item.status === 'running')?.filename || T('等待工作进程','Waiting for a worker')}</small></span>
+          <span className="task-dock-go">{T('队列','Queue')} <Icon name="arrow-right" size={12}/></span>
+        </button>
+      )}
+
+      {job && (
+        <div className="library-selection">
+          <span className="selection-copy"><strong>{job.filename}</strong><small>{job.error || t('status.' + job.status)}</small></span>
+          {result && <><button type="button" className="primary" onClick={() => onOpenAnalysis({scope: 'match'})}>{T('分析','Analyse')}</button><button type="button" onClick={onOpenReplay}>{T('回放','Replay')}</button></>}
+          {['queued', 'running'].includes(job.status) ? <button type="button" onClick={onCancel}>{T('取消','Cancel')}</button> : ['failed', 'cancelled'].includes(job.status) ? <button type="button" onClick={onRetry}>{T('重试','Retry')}</button> : null}
+        </div>
+      )}
+    </section>
+  );
+
+  const rail = (
+    <aside className="dossier-index">
+      {archiveHead}
+      {startRow}
+      {importPanel}
+      {library}
+    </aside>
+  );
+
+  if (!result) return (
+    <div className="overview dossier-layout">
+      {rail}
+      <section className="dossier-empty">
+        <div className="empty-map-plate"><span>NO MATCH / 000</span><i/><i/><i/></div>
+        <span className="index-no">MATCH DOSSIER / STANDBY</span>
+        <h2>{T('选择一场比赛','Choose a match')}<br/>{T('展开完整卷宗','Open the dossier')}</h2>
+        <p>{T('比分、阵容、回合账本、指标与证据会在这里展开。所有内容来自真实录像。','Score, lineups, round ledger, metrics and evidence open here. Everything comes from a real demo.')}</p>
+        <div className="empty-actions">
+          <button type="button" className="primary" onClick={importInput}>{T('导入第一份录像','Import first demo')}</button>
+          <button type="button" onClick={onOpenJobs}>{T('查看任务队列','View jobs')}</button>
+        </div>
+      </section>
+    </div>
+  );
 
   const running = job && ['queued', 'running'].includes(job.status);
 
   return (
-    <div className="overview">
-      <section className="match-hero">
-        <div className="match-hero-main">
-          <div className="report-label"><span>比赛档案</span><span>MATCH REPORT / CS2</span></div>
-          <span className="eyebrow">{result.demo.header?.map_name || '未知地图'} · PATCH {result.demo.header?.patch_version || '未知'}</span>
-          <div className="scoreboard">
-            {teams.length ? teams.map(team => (
-              <div className={'score-team team-' + team.team} key={team.team}>
-                <span className="score-name">{team.name}</span>
-                <strong className="score-value">{formatNumber(team.score, 0)}</strong>
-              </div>
-            )) : <div className="score-team"><span className="score-name">比分不可用</span><strong className="score-value">—</strong></div>}
-          </div>
-          <p className="score-note">
-            录像记录的最终队伍比分 <Explain term="raw_score" /> · 纳入分析 {includedRounds.length} 个完整正式回合
-            {excludedRounds.length > 0 && <> · 另有 {excludedRounds.length} 个回合未计入</>}
-          </p>
-          <div className="match-actions">
-            <button type="button" className="primary" onClick={() => onOpenAnalysis({scope: 'match'})}><Icon name="pulse" size={16} />查看比赛分析</button>
-            <button type="button" onClick={onOpenReplay}><Icon name="play" size={15} />打开 2D 回放</button>
-            <button type="button" className="ghost" onClick={onOpenJobs}><Icon name="stack" size={15} />任务与数据</button>
-          </div>
-        </div>
-        <div className="match-facts">
-          <div><span>完整正式回合</span><strong>{includedRounds.length}</strong><small>进入统计分母</small></div>
-          <div><span>玩家</span><strong>{players.length}</strong><small>按 SteamID 识别</small></div>
-          <div><span>击杀事件</span><strong>{formatNumber(counts.player_death, 0)}</strong><small>录像原始计数</small></div>
-          <div><span>录像时长</span><strong>{result.demo.container?.playback_seconds ? formatNumber(result.demo.container.playback_seconds / 60, 0) : '—'}<em>分</em></strong><small>按实际录像时间</small></div>
-          {technicalDetails && <div><span>分析耗时</span><strong>{formatNumber(result.performance?.wall_seconds, 1)}<em>s</em></strong><small>{result.performance?.facts_cache_hit ? '复用事实缓存' : '本次运行'}</small></div>}
-          {technicalDetails && <div><span>峰值内存</span><strong>{formatNumber((result.performance?.peak_sampled_worker_rss_bytes || 0) / 1024 ** 2, 0)}<em>MB</em></strong><small>采样峰值，不是上限</small></div>}
-        </div>
-      </section>
-
-      {running && (
-        <Callout tone="info" title={job?.status === 'queued' ? '任务在排队' : '正在分析'}
-          action={<><button type="button" onClick={onCancel}>取消任务</button></>}>
-          {job?.stage || '等待工作进程'}。{job?.detail ? <span className="muted"> {String(job.detail).split(String.fromCharCode(10))[0]}</span> : null}
-        </Callout>
-      )}
-
-      <section className="event-strip" aria-label="录像事件摘要">
-        {EVENT_LABELS.map(([key, label]) => (
-          typeof counts[key] === 'number' ? (
-            <div className="event-stat" key={key}>
-              <strong>{formatNumber(counts[key], 0)}</strong>
-              <span>{label}</span>
+    <div className="overview dossier-layout">
+      {rail}
+      <div className="dossier-main">
+        <section className="match-report" key={active}>
+          <div className="match-hero">
+            <div className="match-map-plate">
+              {radars && <img src={radars} alt="" onError={event => { event.currentTarget.style.display = 'none'; }} />}
+              <span className="map-plate-grid" aria-hidden="true" />
+              <span className="map-plate-code">MAP PLATE / {mapCode(mapName)}</span>
+              <span className="map-plate-name">{mapLabel(mapName)}</span>
+              <span className="map-plate-foot">{dayStamp(job?.created)} · {result.demo.header?.patch_version || 'PATCH —'}</span>
             </div>
-          ) : null
-        ))}
-        <div className="event-stat wide">
-          <strong>{result.demo.header?.server_name || '本地录像'}</strong>
-          <span>录像服务器</span>
-        </div>
-      </section>
-
-      <section className="panel rounds-panel">
-        <div className="section-head">
-          <div><h2>回合脉络</h2><p>每个方块是一个计入统计的回合。数字是录像记录的双方累计总比分，不是某一队的比分。</p></div>
-          <button type="button" className="ghost" onClick={() => setShowExcluded(value => !value)} aria-expanded={showExcluded}>
-            未计入回合 · {excludedRounds.length}
-          </button>
-        </div>
-        <div className="round-strip" role="list" aria-label="回合列表">
-          {result.rounds.map(round => {
-            const display = String(round.score_after_total ?? '—');
-            return (
-              <button
-                type="button"
-                role="listitem"
-                key={round.round_id}
-                className={'round-chip' + (round.complete ? '' : ' excluded')}
-                aria-label={round.round_id + '，胜方 ' + (round.winner || '未知') + '，累计比分 ' + display + (round.complete ? '' : '，未计入')}
-                onClick={() => onOpenAnalysis({round: round.round_id, scope: 'round'})}
-              >
-                <span className="round-id">{round.round_id}</span>
-                <span className="round-winner">{round.winner ? round.winner + ' 胜' : phaseText(round.phase)}</span>
-                <strong>{display}</strong>
-              </button>
-            );
-          })}
-        </div>
-        {showExcluded && (
-          <div className="excluded-list">
-            {excludedRounds.length ? excludedRounds.map(round => (
-              <div className="excluded-item" key={round.round_id}>
-                <strong>{round.round_id}</strong>
-                <span>{phaseText(round.phase)}</span>
-                <p>{exclusionText(round.exclusion_reason || round.reason)}</p>
+            <div className="match-hero-main">
+              <div className="report-label"><span className="tag-no">REP</span><span>{T('比赛档案 / MATCH REPORT','MATCH DOSSIER')}</span>{job && <Badge status={job.status} />}<span>{job ? 'JOB ' + job.id.slice(0, 8) : ''}</span></div>
+              <div className="match-title-row">
+                <div>
+                  <span className="eyebrow">FINAL SCORE / RECORDED</span>
+                  <h2>{teams.length === 2 ? teams[0].name + ' vs ' + teams[1].name : mapLabel(mapName)}</h2>
+                  <p className="match-sub">{players.length} {T('名玩家','players')} · {includedRounds.length} {T('个完整正式回合','complete official rounds')} · {T('只统计通过边界检查的回合','only rounds passing boundary checks')}</p>
+                </div>
+                <div className="scoreboard">
+                  {teams.length ? teams.map(team => (
+                    <div className={'score-team team-' + team.team} key={team.team}>
+                      <span className="score-name">{team.name}</span>
+                      <strong className="score-value">{formatNumber(team.score, 0)}</strong>
+                    </div>
+                  )) : <div className="score-team"><span className="score-name">{T('比分不可用','score unavailable')}</span><strong className="score-value">—</strong></div>}
+                </div>
               </div>
-            )) : <p className="muted">这场 demo 没有未计入的回合。所有回合都通过了比分与边界检查。</p>}
-            <p className="muted">未计分回合不是“零表现”；它们只是不进入统计分母。</p>
+              <p className="score-note">{T('录像记录的最终队伍比分','Recorded final team score')} <Explain term="raw_score"/> {T('不按回合推算；未计入回合不进入统计分母。','Not derived from rounds; excluded rounds never enter a denominator.')}</p>
+              <div className="match-actions">
+                <button type="button" className="primary" onClick={() => onOpenAnalysis({scope: 'match'})}><Icon name="pulse" size={14}/>{T('打开比赛分析','Open match analysis')}</button>
+                <button type="button" onClick={onOpenReplay}><Icon name="play" size={14}/>{T('2D 回放','2D replay')}</button>
+                <button type="button" onClick={onOpenJobs}>{T('任务与数据','Jobs & data')}</button>
+                <select className="export-select overview-export" aria-label={T('导出这场比赛的报告','Export this match')} defaultValue="" onChange={event => {
+                  if (event.target.value) window.open('/api/jobs/' + active + '/export/' + event.target.value, '_blank');
+                  event.target.value = '';
+                }}>
+                  <option value="">{T('导出报告','Export report')}</option>
+                  <option value="json">{T('完整 JSON + 证据','Full JSON + evidence')}</option>
+                  <option value="csv">{T('指标 CSV','Metrics CSV')}</option>
+                  <option value="html">{T('离线 HTML 报告','Offline HTML report')}</option>
+                </select>
+              </div>
+            </div>
+            <aside className="match-facts">
+              <div><span>{T('完整正式回合','Complete rounds')}</span><strong>{includedRounds.length}</strong><small>{T('进入统计分母','In denominators')}</small></div>
+              <div><span>{T('未计入回合','Excluded rounds')}</span><strong>{excludedRounds.length}</strong><small>{T('热身 / 重开 / 边界','warmup / restart / boundary')}</small></div>
+              <div><span>{T('击杀事件','Kill events')}</span><strong>{formatNumber(counts.player_death, 0)}</strong><small>{T('录像原始计数','raw demo count')}</small></div>
+              <div><span>{T('录像时长','Demo duration')}</span><strong>{result.demo.container?.playback_seconds ? formatNumber(result.demo.container.playback_seconds / 60, 0) : '—'}<em>{T('分','min')}</em></strong><small>{T('按实际录像时间','by recorded playback time')}</small></div>
+              {technicalDetails && <div><span>{T('分析耗时','Run time')}</span><strong>{formatNumber(result.performance?.wall_seconds, 1)}<em>s</em></strong><small>{result.performance?.facts_cache_hit ? T('复用事实缓存','facts cache reused') : T('本次运行','this run')}</small></div>}
+            </aside>
           </div>
-        )}
-      </section>
 
-      <div className="team-grid">
-        {teams.map(team => {
-          const roster = players.filter(player => player.team_number === team.team);
-          return (
-            <section className="panel team-card" key={team.team}>
-              <header className="team-head">
-                <div><span className={'team-dot team-' + team.team} aria-hidden="true" /><h2>{team.name}</h2></div>
-                <span className="team-score-small">{formatNumber(team.score, 0)}</span>
-              </header>
-              <div className="team-table-scroll" tabIndex={0} role="region" aria-label="队伍球员表，可横向滚动">
-                <table className="team-table">
-                  <thead>
-                    <tr><th>玩家</th><th>击杀</th><th>死亡</th><th>K/D <Explain metricId="kd" /></th><th>每回合伤害 <Explain metricId="adr_raw" /></th><th>KAST <Explain metricId="kast_local" /></th></tr>
-                  </thead>
-                  <tbody>
-                    {roster.map(player => {
-                      const kills = metricFor(player.player_id, 'kills');
-                      const deaths = metricFor(player.player_id, 'deaths');
-                      const kd = metricFor(player.player_id, 'kd');
-                      const adr = metricFor(player.player_id, 'adr_raw');
-                      const kast = metricFor(player.player_id, 'kast_local');
-                      return (
-                        <tr key={player.player_id} onClick={() => onOpenAnalysis({player: player.player_id, scope: 'match'})} className="clickable">
-                          <td><button type="button" className="player-name" onClick={event => { event.stopPropagation(); onOpenAnalysis({player: player.player_id, scope: 'match'}); }}>{player.name}</button>{technicalDetails && <small>{player.player_id}</small>}</td>
-                          <td className="num">{kills ? metricDisplay(kills).text + metricDisplay(kills).suffix : '—'}</td>
-                          <td className="num">{deaths ? metricDisplay(deaths).text + metricDisplay(deaths).suffix : '—'}</td>
-                          <td className="num">{kd ? metricDisplay(kd).text + metricDisplay(kd).suffix : '—'}</td>
-                          <td className="num">{adr ? metricDisplay(adr).text + metricDisplay(adr).suffix : '—'}{adr && adr.value === null && <small>暂不可用</small>}</td>
-                          <td className="num">{kast ? metricDisplay(kast).text + metricDisplay(kast).suffix : '—'}</td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+          {running && (
+            <Callout tone="info" title={job?.status === 'queued' ? T('任务在排队','Job queued') : T('正在分析','Analysing')} action={<button type="button" onClick={onCancel}>{T('取消任务','Cancel job')}</button>}>
+              {job?.stage || '等待工作进程'}。{job?.detail ? <span className="muted"> {String(job.detail).split(String.fromCharCode(10))[0]}</span> : null}
+            </Callout>
+          )}
+
+          <section className="round-band" aria-label={T('回合脉络','Round ledger')}>
+            <div className="round-band-head">
+              <div><span className="rule-code">ROUND LEDGER / 04</span><h2>{T('回合账本','Round ledger')}</h2><p>{T('每个单元是一个计入统计的回合；数字为录像记录的双方累计总比分。','Each cell is a counted round; the number is the recorded cumulative score.')}</p></div>
+              <button type="button" className="ghost" onClick={() => setShowExcluded(value => !value)} aria-expanded={showExcluded}>{T('未计入','Excluded')} · {excludedRounds.length}</button>
+            </div>
+            <div className="round-strip" role="list">
+              {result.rounds.map(round => {
+                const display = String(round.score_after_total ?? '—');
+                return (
+                  <button type="button" role="listitem" key={round.round_id} className={'round-chip' + (round.complete ? '' : ' excluded')}
+                    aria-label={`${T('第','Round')} ${round.round_number || round.round_id} ${T('回合，胜方','— winner')} ${round.winner_clan || T('未知','unknown')}${round.winner_side ? ' · ' + round.winner_side : ''} · ${display}${round.complete ? '' : ' · ' + T('未计入','excluded')}`}
+                    onClick={() => onOpenAnalysis({round: round.round_id, scope: 'round'})}>
+                    <span className="round-id">R{round.round_number || String(round.round_id).replace(/^r0*/, '')}</span>
+                    <span className="round-winner">{round.winner_clan ? round.winner_clan + (round.winner_side ? ' · ' + round.winner_side : '') : (round.complete ? T('胜队未知','winner unknown') : phaseText(round.phase))}</span>
+                    <strong>{display}</strong>
+                  </button>
+                );
+              })}
+            </div>
+            {showExcluded && (
+              <div className="excluded-list">
+                {excludedRounds.length ? excludedRounds.map(round => (
+                  <div className="excluded-item" key={round.round_id}><strong>R{round.round_number || String(round.round_id).replace(/^r0*/, '')}</strong><span>{phaseText(round.phase)}</span><p>{exclusionText(round.exclusion_reason || round.reason)}</p></div>
+                )) : <p className="muted">{T('这场 demo 没有未计入的回合。','This demo has no excluded rounds.')}</p>}
+                <p className="muted">{T('未计入不是零表现，它们只是不进入统计分母。','Excluded is not zero performance; these rounds simply never enter a denominator.')}</p>
               </div>
-              <button type="button" className="team-open" onClick={() => onOpenAnalysis({player: roster[0]?.player_id, scope: 'match'})}>查看个人指标 <Icon name="arrow-right" size={15} /></button>
-            </section>
-          );
-        })}
+            )}
+          </section>
+
+          <section className="lineups">
+            <div className="lineups-head"><span className="rule-code">LINEUPS / 05</span><h2>{T('双方阵容','Lineups')}</h2><p>{T('按录像最终队伍分组；点击玩家进入对局分析。','Grouped by the recorded teams; open a player to analyse the match.')}</p></div>
+            <div className="team-grid">
+              {teams.map(team => {
+                const roster = players.filter(player => player.team_number === team.team);
+                return (
+                  <section className="team-card" key={team.team}>
+                    <header className="team-head">
+                      <div><span className={'team-dot team-' + team.team} aria-hidden="true"/><h3>{team.name}</h3><small>{roster.length} {T('名玩家','players')}</small></div>
+                      <span className="team-score-small">{formatNumber(team.score, 0)}</span>
+                    </header>
+                    <div className="team-table-scroll" tabIndex={0} role="region" aria-label={T('队伍球员表，可横向滚动','Team roster table, horizontally scrollable')}>
+                      <table className="team-table">
+                        <thead><tr><th>{T('玩家','Player')}</th><th className="num">{T('击杀','Kills')}</th><th className="num">{T('死亡','Deaths')}</th><th className="num">K/D <Explain metricId="kd"/></th><th className="num">ADR <Explain metricId="adr_raw"/></th><th className="num">KAST <Explain metricId="kast_local"/></th></tr></thead>
+                        <tbody>
+                          {roster.map(player => {
+                            const cell = (id: string) => { const metric = metricFor(player.player_id, id); return metric ? metricDisplay(metric).text + metricDisplay(metric).suffix : '—'; };
+                            return (
+                              <tr key={player.player_id} onClick={() => onOpenAnalysis({player: player.player_id, scope: 'match'})} className="clickable">
+                                <td><button type="button" className="player-name" onClick={event => { event.stopPropagation(); onOpenAnalysis({player: player.player_id, scope: 'match'}); }}>{player.name}</button>{technicalDetails && <small>{player.player_id}</small>}</td>
+                                <td className="num">{cell('kills')}</td><td className="num">{cell('deaths')}</td><td className="num">{cell('kd')}</td><td className="num">{cell('adr_raw')}</td><td className="num">{cell('kast_local')}</td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                    <button type="button" className="team-open" onClick={() => onOpenAnalysis({player: roster[0]?.player_id, scope: 'match'})}>{T('打开对局分析','Open match analysis')} <Icon name="arrow-right" size={12}/></button>
+                  </section>
+                );
+              })}
+            </div>
+          </section>
+
+          <section className="modules">
+            <div className="section-head"><div><span className="rule-code">MODULES / 06</span><h2>{T('分析模块','Analysis modules')}</h2><p>{T('已实现模块与当前结果状态。','Implemented modules and their result state.')}</p></div><button type="button" onClick={onOpenConfig}>{T('调整参数','Edit parameters')}</button></div>
+            <div className="module-grid">
+              {modules.filter(module => module.enabled).map(module => {
+                const moduleResult = result.modules[module.id];
+                return (
+                  <article className="module-tile" key={module.id}>
+                    <div className="module-tile-head"><h3>{lang === 'en' ? (MODULE_TITLES_EN[module.id] || module.title_en || module.title) : module.title}</h3><Badge status={moduleResult?.status || 'unsupported'} /></div>
+                    <p>{lang === 'en' ? (MODULE_BLURB_EN[module.id] || MODULE_BLURB[module.id]) : MODULE_BLURB[module.id] || T('已启用模块','Enabled module')}</p>
+                    <div className="module-tile-foot"><small>{moduleResult ? (moduleResult.metrics?.length || 0) + T(' 项指标',' metrics') : T('本次未运行','not run')}</small><button type="button" onClick={() => onOpenAnalysis({module: module.id})}>{T('打开','Open')} <Icon name="arrow-right" size={12}/></button></div>
+                    {moduleResult?.status === 'partial' && <span className="module-partial">{T('部分可用','Partially available')} <Explain term="partial"/></span>}
+                  </article>
+                );
+              })}
+            </div>
+            {modules.some(module => !module.enabled) && (
+              <details className="planned"><summary>{T('开发计划（未实现，不会产生结果）','Planned (not implemented; produces no results)')}</summary><div className="planned-list">{modules.filter(module => !module.enabled).map(module => <div key={module.id}><strong>{module.title}</strong><span>{T('规划中','Planned')}</span></div>)}</div></details>
+            )}
+          </section>
+        </section>
       </div>
-
-      <section className="panel">
-        <div className="section-head">
-          <div><h2>分析模块</h2><p>已实现模块与当前结果状态。点击进入模块工作区。</p></div>
-          <button type="button" onClick={onOpenConfig}>调整参数</button>
-        </div>
-        <div className="module-grid">
-          {modules.filter(module => module.enabled).map(module => {
-            const moduleResult = result.modules[module.id];
-            return (
-              <article className="module-tile" key={module.id}>
-                <div className="module-tile-head">
-                  <h3>{module.title}</h3>
-                  <Badge status={moduleResult?.status || 'unsupported'} />
-                </div>
-                <p>{MODULE_BLURB[module.id] || '已启用模块'}</p>
-                <div className="module-tile-foot">
-                  <small>{moduleResult ? (moduleResult.metrics?.length || 0) + ' 项指标' : '本次未运行'}</small>
-                  <button type="button" onClick={() => onOpenAnalysis({module: module.id})}>打开 <Icon name="arrow-right" size={14} /></button>
-                </div>
-                {moduleResult?.status === 'partial' && (
-                  <span className="module-partial">部分可用 <Explain term="partial" /></span>
-                )}
-              </article>
-            );
-          })}
-        </div>
-        {modules.some(module => !module.enabled) && (
-          <details className="planned">
-            <summary>开发计划（未实现，不会产生结果）</summary>
-            <div className="planned-list">
-              {modules.filter(module => !module.enabled).map(module => (
-                <div key={module.id}><strong>{module.title}</strong><span>规划中</span></div>
-              ))}
-            </div>
-          </details>
-        )}
-      </section>
-
-      <section className="boundary-grid">
-        <article className="boundary-card good">
-          <h3><Icon name="check" size={17} />这份报告可以回答</h3>
-          <ul>
-            <li>这场比赛的回合是否计入了统计，以及为什么。</li>
-            <li>每个玩家的击杀、伤害、KAST 和单回合表现。</li>
-            <li>某个片段发生在哪一回合、哪个时间点，并回到 2D 回放。</li>
-          </ul>
-        </article>
-        <article className="boundary-card bad">
-          <h3><Icon name="warning" size={17} />这份报告不能回答</h3>
-          <ul>
-            <li>官方 Rating 与职业选手排名。</li>
-            <li>玩家屏幕里真实看到了什么，或子弹是否一定命中。</li>
-            <li>规划中的定位、选位能力；它们还没有实现。</li>
-          </ul>
-        </article>
-      </section>
-
-      {uploadCard}
-
-      <section className="panel">
-        <div className="section-head"><div><h2>最近任务</h2><p>同内容 demo 会复用本机解析结果。</p></div><button type="button" onClick={onOpenJobs}>全部任务</button></div>
-        <div className="recent-job-list">
-          {orderedJobs.slice(0, 4).map(item => (
-            <button type="button" className={'recent-job' + (item.id === active ? ' active' : '')} key={item.id} onClick={() => onSelectJob(item.id)}>
-              <span className="recent-job-file">{item.filename}</span>
-              <span className="recent-job-meta">{item.map_name || '地图未知'} · {formatDate(item.updated)}</span>
-              <Badge status={item.status} />
-            </button>
-          ))}
-        </div>
-        {job && ['failed', 'cancelled'].includes(job.status) && (
-          <Callout tone="danger" title="当前任务没有完成" action={<button type="button" onClick={onRetry}>重试</button>}>
-            {job.error || '任务被取消或失败。可以重试；已缓存的事实会尽量复用。'}
-          </Callout>
-        )}
-      </section>
     </div>
   );
 }

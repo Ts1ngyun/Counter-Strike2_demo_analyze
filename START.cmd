@@ -9,7 +9,8 @@ if not exist "%~dp0app\.venv\Scripts\python.exe" goto setup
 if not exist "%~dp0app\frontend\dist\index.html" goto setup
 goto launch
 :setup
-echo First run: installing locked dependencies. Python 3.12 and Node.js 24 are required.
+echo First run: installing locked dependencies. Python 3.12 x64 is required.
+echo Release ZIP includes the UI. Node.js 24 is only needed to rebuild from source.
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0app\setup.ps1"
 if errorlevel 1 goto failed
 :launch

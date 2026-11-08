@@ -26,6 +26,8 @@ export type Metric = {
 };
 
 export type Job = {
+  identity_status?: string;
+  analysis_count?: number;
   id: string;
   demo_hash: string;
   filename: string;
@@ -173,7 +175,7 @@ export function coverageChipText(value: unknown): string {
 export type MetricDisplay = {text: string; suffix: string; unavailable: string | null};
 
 export function metricDisplay(metric: Metric | null | undefined): MetricDisplay {
-  if (!metric) return {text: '—', suffix: '', unavailable: '没有这项数据。'};
+  if (!metric) return {text: '暂无数据', suffix: '', unavailable: '没有这项数据。'};
   const value = metric.value;
   if (value === null || value === undefined || typeof value !== 'number' || !Number.isFinite(value)) {
     let reason = '当前数据不足，暂时算不出。';
@@ -181,7 +183,7 @@ export function metricDisplay(metric: Metric | null | undefined): MetricDisplay 
     else if (metric.evaluated_count === 0) reason = '没有可可靠计算的样本。';
     else if (metric.unknown_count > 0) reason = '有 ' + metric.unknown_count + ' 项数据无法确认，这一项暂不计算。';
     else if (metric.quality === 'unknown') reason = '这项数据无法可靠计算。';
-    return {text: '—', suffix: '', unavailable: reason};
+    return {text: '暂无数据', suffix: '', unavailable: reason};
   }
   if (metric.unit === 'ratio' && metric.metric_id !== 'kd') {
     return {text: formatNumber(value * 100, 1), suffix: '%', unavailable: null};

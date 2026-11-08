@@ -1,0 +1,89 @@
+import React, {useMemo} from 'react';
+import type {Metric, Obj} from '../app/format';
+import type {Lang} from '../i18n';
+import {L, useI18n} from '../i18n';
+import {MetricStat, metricTitle, metricValue} from './metrics';
+
+export type Side = 'both' | 'T' | 'CT';
+export const sideNum = (side: Side) => side === 'T' ? 2 : side === 'CT' ? 3 : null;
+
+export function SideSwitch({side, onChange, lang}: {side: Side; onChange: (side: Side) => void; lang: Lang}) {
+  const {t} = useI18n();
+  return <div className="side-switch" role="group" aria-label={t('analysis.sideBasis')}>
+    {(['both','T','CT'] as Side[]).map(value => <button key={value} type="button" aria-pressed={side === value} className={side === value ? 'active' : ''} onClick={() => onChange(value)}>{value === 'both' ? t('common.both') : value === 'T' ? t('common.t') : t('common.ct')}</button>)}
+  </div>;
+}
+
+export function RoundLabel({round, lang, compact = false}: {round?: Obj | null; lang: Lang; compact?: boolean}) {
+  if (!round) return <span>{L('全部回合', 'All rounds', lang)}</span>;
+  const num = round.round_number || Number(String(round.round_id || '').replace(/^r/, '')) || null;
+  const base = compact ? `R${num || String(round.round_id || '').replace(/^r0*/, '')}` : (lang === 'zh' ? `第${num || '?'}回合` : `Round ${num || '?'}`);
+  if (!round.winner_clan) {
+    return <span className="round-label"><b>{base}</b><small className="unknown">{L('胜队未知', 'winner unknown', lang)}</small></span>;
+  }
+  const marker = round.winner_side ? ` · ${round.winner_side}` : '';
+  return <span className="round-label"><b>{base}</b><small>{round.winner_clan}{marker}</small></span>;
+}
+
+export function RatingBadge({rating, swing, lang, label = true}: {rating?: number | null; swing?: number | null; lang: Lang; label?: boolean}) {
+  return <div className="rating-badge">
+    <div><span>{label ? (lang === 'zh' ? 'Rating 2.0 估算' : 'Rating 2.0 estimate') : 'Rating'}</span><strong>{typeof rating === 'number' ? rating.toFixed(2) : '—'}</strong>{label && <small>{L('社区估算', 'community estimate', lang)}</small>}</div>
+    <div><span>{label ? (lang === 'zh' ? 'Round Swing 实验' : 'Round Swing experimental') : 'Swing'}</span><strong>{typeof swing === 'number' ? (swing > 0 ? '+' : '') + swing.toFixed(2) : '—'}</strong>{label && <small>{L('百分点 / 回合', 'pp / round', lang)}</small>}</div>
+  </div>;
+}
+
+export function AbilityPanels({module, side, lang, playerId, onEvidence}: {
+  module?: Obj; side: Side; lang: Lang; playerId?: string; onEvidence?: (metric: Metric) => void;
+}) {
+  const {t} = useI18n();
+  const team = sideNum(side);
+  const groups = useMemo(() => {
+    if (!module?.details?.metric_groups) return [];
+    const owner = (m: Metric) => !playerId || String(m.scope?.player_id) === String(playerId);
+    return module.details.metric_groups.filter((g: Obj) => g.id !== 'rating').map((g: Obj) => {
+      const metrics = (module.metrics || []).filter((m: Metric) => owner(m) && g.metric_ids?.includes(m.metric_id) && (team === null ? !m.scope.team : m.scope.team === team));
+      return {...g, metrics};
+    }).filter((g: Obj) => g.metrics.length);
+  }, [module, side, playerId]);
+  if (!module) return <div className="empty-inline">{L('这场结果没有能力模块。', 'This result has no ability module.', lang)}</div>;
+  if (!groups.length) return <div className="empty-inline">{module.details?.side_support?.reason || t('analysis.unknownSide')}</div>;
+  return <div className="ability-stack">
+    {groups.map((group: Obj) => <details className="ability-group" key={group.id}>
+      <summary>
+        <span className="ability-group-title"><b>{lang === 'zh' ? group.title_zh : group.title_en}</b><small>{group.metrics.length} {L('项', 'metrics', lang)}</small></span>
+        <span className="ability-group-preview">{group.metrics.slice(0, 2).map((m: Metric) => {
+          const v = metricValue(m, lang);
+          return <span key={m.metric_id}><i>{metricTitle(m, lang)}</i><strong>{v.text}{v.suffix}</strong></span>;
+        })}</span>
+        <span className="ability-chevron" aria-hidden="true">⌄</span>
+      </summary>
+      <div className="ability-body">
+        <div className="ability-grid">{group.metrics.map((m: Metric) => {
+          const peers = (module.metrics || []).filter((p: Metric) => p.metric_id === m.metric_id && (team === null ? !p.scope.team : p.scope.team === team) && p.scope.player_id !== m.scope.player_id).map((p: Metric) => p.value).filter((v: any) => typeof v === 'number');
+          return <MetricStat key={m.metric_id + JSON.stringify(m.scope)} metric={m} lang={lang} peers={peers} onEvidence={onEvidence ? () => onEvidence(m) : undefined} />;
+        })}</div>
+      </div>
+    </details>)}
+  </div>;
+}
+
+export function Awards({module, players, lang, side, onSelect}: {module?: Obj; players: Obj[]; lang: Lang; side: Side; onSelect?: (id: string) => void}) {
+  const {t} = useI18n();
+  const awards = module?.details?.awards;
+  const name = (id: string) => players.find(p => p.player_id === id)?.name || id;
+  if (!awards) return <div className="empty-inline">{L('没有足够完整输入，暂不评选。', 'Not enough complete inputs to rank.', lang)}</div>;
+  const item = (entry: Obj, kind: 'mvp'|'liability') => <button type="button" className="award-person" onClick={() => onSelect?.(entry.player_id)}>
+    <span className={'award-mark ' + kind}>{kind === 'mvp' ? 'MVP' : (lang === 'zh' ? '背锅' : 'LIABILITY')}</span>
+    <strong>{name(entry.player_id)}</strong>
+    <small>Rating {entry.rating?.toFixed(2)} · Swing {entry.swing > 0 ? '+' : ''}{entry.swing?.toFixed(2)}</small>
+  </button>;
+  return <div className="awards-panel">
+    <p className="awards-rule">{t('analysis.awardRule')}</p>
+    <div className="awards-grid">
+      <div><h4>{t('analysis.mvp')}</h4>{awards.mvp?.length ? awards.mvp.map((e: Obj) => <React.Fragment key={e.player_id}>{item(e, 'mvp')}</React.Fragment>) : <p>{t('analysis.notEnough')}</p>}</div>
+      <div><h4>{t('analysis.liability')}</h4>{awards.liability?.length ? awards.liability.map((e: Obj) => <React.Fragment key={e.player_id}>{item(e, 'liability')}</React.Fragment>) : <p>{t('analysis.notEnough')}</p>}</div>
+    </div>
+    {awards.excluded?.length ? <details className="awards-excluded"><summary>{t('analysis.excluded')} ({awards.excluded.length})</summary>{awards.excluded.map((e: Obj) => <p key={e.player_id}>{name(e.player_id)} · {e.missing?.join(', ')} · {lang === 'en' ? 'Missing complete Rating or Swing inputs; excluded from ranking.' : e.reason}</p>)}</details> : null}
+    <p className="awards-note">{side === 'both' ? t('analysis.bothSidesNote') : L('奖项按双方合计评选，分侧值只用于展示。', 'Awards are ranked on both sides; side values are display-only.', lang)}</p>
+  </div>;
+}

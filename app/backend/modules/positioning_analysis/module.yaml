@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "contract_version": 1,
   "title": "选位分析",
+  "title_en": "Positioning analysis",
   "status": "planned",
   "enabled": false,
   "description": "",

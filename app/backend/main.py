@@ -11,6 +11,7 @@ from .core.registry import discover
 from .core.pipeline import validated_config
 from .core.context import AnalysisContext,TABLES
 from .services.results import load_result
+from .services.formulas import FORMULAS
 from .version import APP_VERSION
 
 @asynccontextmanager
@@ -35,6 +36,16 @@ def require_job(jid):
     return j
 def result_of(jid):
     return load_result(jid)
+
+def side_team(side: str|None):
+    if side in (None, '', 'both'):
+        return None
+    return {'T': 2, 'CT': 3}.get(side)
+
+def round_number(round_id):
+    raw = str(round_id or '')
+    return int(raw[1:]) if raw.startswith('r') and raw[1:].isdigit() else None
+
 def public_job(j):
     out={k:v for k,v in j.items() if k not in ('source','result','config')}
     if j['result']:
@@ -51,10 +62,15 @@ def shutdown():
     return {'stopped':True}
 @app.get('/api/modules')
 def modules():return list(discover().values())
+@app.get('/api/meta/formulas')
+def formulas():return FORMULAS
 @app.get('/api/jobs')
 def get_jobs():return [public_job(j) for j in jobs.list_jobs()]
+@app.get('/api/matches')
+def get_matches():return [public_job(j) for j in jobs.list_matches()]
 @app.post('/api/upload')
-async def upload(file:UploadFile=File(...),config:str=Form('{}')):
+async def upload(file:UploadFile=File(...),config:str=Form('{}'),duplicate_policy:str=Form('reuse')):
+    if duplicate_policy not in ('reuse','reanalyze'):raise HTTPException(422,'重复文件处理方式无效')
     try:cfg=validated_config(json.loads(config))
     except Exception as e:raise HTTPException(422,str(e))
     name=Path((file.filename or 'demo.dem').replace('\\','/')).name
@@ -71,7 +87,12 @@ async def upload(file:UploadFile=File(...),config:str=Form('{}')):
         digest=hasher.hexdigest();target=uploads/(digest+'.dem');duplicate=target.exists()
         if duplicate:temp.unlink()
         else:temp.replace(target)
-        j=jobs.create(digest,name,target,cfg);return {**public_job(j),'duplicate':duplicate,'uploaded_bytes':total}
+        if duplicate_policy == 'reuse':
+            manifests=discover()
+            j,reused=jobs.create_or_reuse(digest,name,target,cfg,{mid:manifests[mid]['version'] for mid in cfg['modules']})
+        else:
+            j=jobs.create(digest,name,target,cfg);reused=False
+        return {**public_job(j),'duplicate':duplicate,'reused_job':reused,'uploaded_bytes':total}
     finally:
         if temp.exists():temp.unlink()
         await file.close()
@@ -94,27 +115,76 @@ def result(jid:str):
             'metrics':[{**metric,'evidence_count':len(metric['evidence_refs']),'evidence_refs':metric['evidence_refs'][:5]} for metric in m.get('metrics',[])]}
     return {**r,'modules':modules}
 @app.get('/api/jobs/{jid}/round-stats')
-def round_stats(jid:str,round_id:str|None=None,player:str|None=None):
+def round_stats(jid:str,round_id:str|None=None,player:str|None=None,team:int|None=None,side:str|None=None):
     details=result_of(jid)['modules'].get('basic_stats',{}).get('details',{})
     if 'round_stats_schema_version' not in details:
         raise HTTPException(409,'该结果未包含单回合统计，请启用基础统计后重新分析')
+    if side not in (None,'','both','T','CT'):
+        raise HTTPException(422,'非法阵营；仅支持 both/T/CT')
+    wanted = team if team in (2,3) else side_team(side)
     rows=details['round_stats']
-    rows=[r for r in rows if (round_id is None or r['round_id']==round_id) and (player is None or r['player_id']==player)]
-    return {'schema_version':1,'total':len(rows),'rows':rows}
+    rows=[r for r in rows if (round_id is None or r['round_id']==round_id) and (player is None or r['player_id']==player) and (wanted is None or r.get('team')==wanted)]
+    return {'schema_version':1,'total':len(rows),'rows':rows,'team':wanted,'side_basis':'observed_round_roster'}
 
-@app.get('/api/jobs/{jid}/evidence/{module}')
-def evidence(jid:str,module:str,player:str|None=None,round_id:str|None=None,weapon:str|None=None,judgement:str|None=None,pose:str|None=None,team:str|None=None,distance:str|None=None,metric_id:str|None=None,weapon_set:str|None=None,analysis_mode:str|None=None,attack_input_status:str|None=None,offset:int=0,limit:int=50):
+@app.get('/api/jobs/{jid}/evidence-item/{module}/{evidence_id:path}')
+def evidence_item(jid:str,module:str,evidence_id:str):
     r=result_of(jid);m=r['modules'].get(module)
     if m is None:raise HTTPException(404,'无该模块结果')
+    row=next((e for e in m.get('evidence',[]) if str(e.get('evidence_id'))==evidence_id),None)
+    if row is None:raise HTTPException(404,'证据不存在或已被移除')
+    round_row=next((x for x in r.get('rounds',[]) if x.get('round_id')==row.get('round_id')),{})
+    player=next((p for p in r.get('players',[]) if str(p.get('player_id'))==str(row.get('player_id'))),{})
+    return {'job_id':jid,'module_id':module,'evidence':row,'context':{
+        'map_name':r.get('demo',{}).get('header',{}).get('map_name'),
+        'round_id':row.get('round_id'),'round_number':round_number(row.get('round_id')),
+        'player_id':row.get('player_id'),'player_name':player.get('name'),
+        'tick':row.get('tick'),'team':row.get('team'),
+        'winner_side':round_row.get('winner_side',round_row.get('winner')),
+        'winner_clan':round_row.get('winner_clan'),
+        'team_names':round_row.get('team_names')}}
+
+@app.get('/api/jobs/{jid}/evidence/{module}')
+def evidence(jid:str,module:str,player:str|None=None,round_id:str|None=None,weapon:str|None=None,judgement:str|None=None,pose:str|None=None,team:str|None=None,side:str|None=None,distance:str|None=None,metric_id:str|None=None,weapon_set:str|None=None,analysis_mode:str|None=None,attack_input_status:str|None=None,offset:int=0,limit:int=50):
+    r=result_of(jid);m=r['modules'].get(module)
+    if m is None:raise HTTPException(404,'无该模块结果')
+    if side not in (None,'','both','T','CT'):
+        raise HTTPException(422,'非法阵营；仅支持 both/T/CT')
+    wanted=side_team(side)
+    if wanted is None and team in ('2','3'):
+        wanted=int(team)
     rows=m['evidence']
     if metric_id:
         refs=set(x for metric in m['metrics'] if metric['metric_id']==metric_id and (not player or metric['scope'].get('player_id')==player) and (not weapon_set or metric['scope'].get('weapon_set',weapon_set)==weapon_set) and (not analysis_mode or metric['scope'].get('analysis_mode',analysis_mode)==analysis_mode) for x in metric['evidence_refs']);rows=[e for e in rows if e['evidence_id'] in refs]
     if weapon_set:rows=[e for e in rows if weapon_set in e.get('weapon_sets',['all'])]
     if analysis_mode:rows=[e for e in rows if e.get('analysis_mode','experimental_geometry')==analysis_mode]
     if attack_input_status:rows=[e for e in rows if e.get('attack_input_status')==attack_input_status]
-    for field,value in [('player_id',player),('round_id',round_id),('weapon',weapon),('judgement',judgement),('self_pose',pose),('team',team),('distance_bucket',distance)]:
+    for field,value in [('player_id',player),('round_id',round_id),('weapon',weapon),('judgement',judgement),('self_pose',pose),('distance_bucket',distance)]:
         if value:rows=[e for e in rows if str(e.get(field))==value]
-    return {'total':len(rows),'rows':rows[max(0,offset):max(0,offset)+min(max(1,limit),200)]}
+    if wanted is not None:
+        rows=[e for e in rows if e.get('team')==wanted]
+    return {'total':len(rows),'rows':rows[max(0,offset):max(0,offset)+min(max(1,limit),200)],'side':side or ('T' if wanted==2 else 'CT' if wanted==3 else 'both'),
+            'side_basis':'observed_round_roster' if module not in ('fun_stats',) else 'native_blind_event_or_unknown'}
+@app.get('/api/jobs/{jid}/player-ability/{player_id}')
+def player_ability(jid:str,player_id:str,side:str|None=None):
+    if side not in (None,'','both','T','CT'):
+        raise HTTPException(422,'非法阵营；仅支持 both/T/CT')
+    r=result_of(jid);m=r['modules'].get('player_ability')
+    if m is None:raise HTTPException(409,'该结果未包含能力指标，请重新分析')
+    wanted=side_team(side)
+    player=next((p for p in r.get('players',[]) if str(p.get('player_id'))==str(player_id)),None)
+    if player is None:raise HTTPException(404,'玩家不在这场比赛中')
+    metrics=[x for x in m.get('metrics',[]) if str(x.get('scope',{}).get('player_id'))==str(player_id)
+             and x.get('scope',{}).get('team')==wanted]
+    if not metrics:raise HTTPException(409,'该结果未包含此玩家的分侧指标，请重新分析')
+    details=m.get('details',{}) or {}
+    groups=[]
+    for group in details.get('metric_groups',[]):
+        selected=[x for x in metrics if x.get('metric_id') in group.get('metric_ids',[])]
+        if selected:groups.append({**group,'metrics':selected})
+    return {'job_id':jid,'player_id':str(player_id),'player':player,'side':'both' if wanted is None else ('T' if wanted==2 else 'CT'),
+            'groups':groups,'awards':details.get('awards'),'awards_scope':'both','side_support':details.get('side_support'),
+            'formulas':details.get('formulas'),'status':m.get('status'),'limitations':details.get('limitations',[])}
+
 @app.get('/api/jobs/{jid}/inspect/{table}')
 def inspect(jid:str,table:str,player:str|None=None,start:int|None=None,end:int|None=None,round_id:str|None=None,limit:int=50,offset:int=0):
     r=result_of(jid)
@@ -151,8 +221,8 @@ def aggregate(body:dict):
         seen.add(r['demo']['demo_hash'])
         for mid,module in r['modules'].items():
             for m in module['metrics']:
-                if m['aggregation'] not in ('ratio_of_sums','sum'):continue
-                key=dumps([mid,m['metric_id'],m['scope'],m['parameter_snapshot'],m['algorithm_version']]);g=groups.setdefault(key,{**m,'value':0,'numerator':0,'denominator':0,'eligible_count':0,'evaluated_count':0,'unknown_count':0,'excluded_count':0,'coverage':None,'demo_count':0,'unavailable_demos':0,'evidence_refs':[]})
+                if m['aggregation'] not in ('ratio_of_sums','sum','weighted_mean'):continue
+                key=dumps([mid,m['metric_id'],m['scope'],m['parameter_snapshot'],m['algorithm_version']]);g=groups.setdefault(key,{**m,'value':0,'numerator':0,'denominator':0,'weighted_sum':0,'weight_total':0,'eligible_count':0,'evaluated_count':0,'unknown_count':0,'excluded_count':0,'coverage':None,'demo_count':0,'unavailable_demos':0,'evidence_refs':[]})
                 g['demo_count']+=1;g['evidence_refs'].append({'job_id':jid,'refs':m['evidence_refs']})
                 for k in ['eligible_count','evaluated_count','unknown_count','excluded_count']:g[k]+=m[k]
                 g['coverage']=g['evaluated_count']/g['eligible_count'] if g['eligible_count'] else None
@@ -162,6 +232,12 @@ def aggregate(body:dict):
                     g['value']=g['numerator']/g['denominator'] if g['denominator'] else None
                     if m['numerator'] is None and m['denominator']:g['quality']='unknown'
                     if g['quality']=='unknown':g['value']=None
+                elif m['aggregation']=='weighted_mean':
+                    weight=m.get('eligible_count') or 0
+                    if m.get('value') is not None and weight>0:
+                        g['weighted_sum']+=m['value']*weight;g['weight_total']+=weight
+                        g['value']=g['weighted_sum']/g['weight_total']
+                    elif m.get('value') is None:g['unavailable_demos']+=1
                 else:
                     if g['unavailable_demos']:g['value']=None
                     elif m['value'] is not None:g['value']+=m['value']
@@ -181,6 +257,8 @@ from .routers.replay import router as replay_router
 from .routers.combat import router as combat_router
 app.include_router(replay_router)
 app.include_router(combat_router)
+from .routers.spatial import router as spatial_router
+app.include_router(spatial_router)
 
 DIST=APP/'frontend/dist'
 if DIST.exists():app.mount('/',StaticFiles(directory=DIST,html=True),name='frontend')

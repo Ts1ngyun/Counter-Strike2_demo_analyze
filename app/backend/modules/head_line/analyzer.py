@@ -110,6 +110,7 @@ def analyze(ctx, p, cancel, progress):
         if not kills: continue
         states = ctx.query('player_states', round_id=r['round_id'])
         players = {pid: f for pid,f in states.groupby('player_id')} if not states.empty else {}
+        live_teams={str(x.get('player_id')):int(x['team_num']) for x in clean(states[states.tick==r['live_tick']].to_dict('records')) if x.get('team_num') in (2,3)} if r.get('live_tick') is not None else {}
         for e in kills:
             check_cancel(cancel)
             pid=e['attacker_steamid']; t=int(e['tick'])
@@ -124,7 +125,7 @@ def analyze(ctx, p, cancel, progress):
             reason=REASONS.get(code) or ('记录上下视角变化；高低差转瞄、跟枪、压枪均会影响，不代表头线好坏' if valid else '击杀前主副武器连续有效片段不足')
             row={'evidence_id':'kill-aim:'+e['event_id'], 'event_id':e['event_id'], 'round_id':r['round_id'],
                  'player_id':pid,'target_id':e['user_steamid'],'tick':start,'end_tick':end,'kill_tick':t,
-                 'start_time':start*dt,'end_time':end*dt,'weapon':info['weapon'],'kind':'kill_aim',
+                 'team':live_teams.get(pid), 'start_time':start*dt,'end_time':end*dt,'weapon':info['weapon'],'kind':'kill_aim',
                  'analysis_mode':'kill_window','judgement':judgement,'exclusion_code':code,
                  'headshot':e.get('headshot'),'quality':'derived','raw_field_paths':['player_death','pitch','yaw','active_weapon_name','weapon_handle','pawn_handle'],
                  'reason':reason,'sample_semantics':'end-of-tick pitch; event tick excluded; continuous same-weapon intervals only',
@@ -138,17 +139,20 @@ def analyze(ctx, p, cancel, progress):
     for pid,rows in byplayer.items():
         for i,row in enumerate(rows):
             row['overlapping_window_ids']=[x['evidence_id'] for j,x in enumerate(rows) if i!=j and row['round_id']==x['round_id'] and max(row['tick'],x['tick'])<=min(row['end_tick'],x['end_tick'])]
-        for weapon in [None]+sorted({x['weapon'] for x in rows}):
-            chosen=[x for x in rows if weapon is None or x['weapon']==weapon]
-            eligible=[x for x in chosen if x['judgement']!='excluded']; known=[x for x in eligible if x['judgement']=='descriptive']
-            scope={'player_id':pid,'analysis_mode':'kill_window'}
-            if weapon:scope['weapon']=weapon
-            common=dict(scope=scope,eligible=len(eligible),evaluated_count=len(known),unknown=len(eligible)-len(known),excluded=len(chosen)-len(eligible),sample_unit='kill_window',evidence=[x['evidence_id'] for x in chosen],quality='derived',limitations=['只代表成功击杀窗口，不能代表全场预瞄','视角不等于渲染准星或压枪残差','重叠击杀窗口按击杀分别计数'])
-            for mid,field in [('kill_pitch_span_p50','pitch_p95_p5'),('kill_pitch_range_p50','pitch_range')]:
-                m=metric(MID,mid,float(np.median([x[field] for x in known])) if known else None,unit='degrees',method='每次有效击杀前 1 秒的角度幅度，再取击杀窗口中位数',**common)
-                m['aggregation']='kill_window_quantile';metrics.append(m)
-            metrics.append(metric(MID,'eligible_kill_windows',len(known),unit='count',method='通过武器排除与有效时长检查的击杀窗口数',**common))
-    # The old geometric method is retained as an explicitly experimental view.
+        for team in (None,2,3):
+            team_rows=rows if team is None else [x for x in rows if x.get('team')==team]
+            if team is not None and not team_rows:continue
+            for weapon in [None]+sorted({x['weapon'] for x in team_rows}):
+                chosen=[x for x in team_rows if weapon is None or x['weapon']==weapon]
+                eligible=[x for x in chosen if x['judgement']!='excluded']; known=[x for x in eligible if x['judgement']=='descriptive']
+                scope={'player_id':pid,'analysis_mode':'kill_window'}
+                if team is not None:scope['team']=team
+                if weapon:scope['weapon']=weapon
+                common=dict(scope=scope,eligible=len(eligible),evaluated_count=len(known),unknown=len(eligible)-len(known),excluded=len(chosen)-len(eligible),sample_unit='kill_window',evidence=[x['evidence_id'] for x in chosen],quality='derived',side_basis='both' if team is None else 'observed_round_roster',limitations=['只代表成功击杀窗口，不能代表全场预瞄','视角不等于渲染准星或压枪残差','重叠击杀窗口按击杀分别计数'])
+                for mid,field in [('kill_pitch_span_p50','pitch_p95_p5'),('kill_pitch_range_p50','pitch_range')]:
+                    m=metric(MID,mid,float(np.median([x[field] for x in known])) if known else None,unit='degrees',method='每次有效击杀前 1 秒的角度幅度，再取击杀窗口中位数',**common)
+                    m['aggregation']='kill_window_quantile';metrics.append(m)
+                metrics.append(metric(MID,'eligible_kill_windows',len(known),unit='count',method='通过武器排除与有效时长检查的击杀窗口数',**common))    # The old geometric method is retained as an explicitly experimental view.
     legacy=legacy_analyze(ctx,p,cancel,progress)
     for m in legacy['metrics']:m['scope']['analysis_mode']='experimental_geometry'
     for e in legacy['evidence']:e['analysis_mode']='experimental_geometry'
@@ -156,5 +160,5 @@ def analyze(ctx, p, cancel, progress):
     context_metrics,context_evidence=analyze_context_windows(ctx,p,cancel,progress,window_measure)
     metrics.extend(context_metrics);evidence.extend(context_evidence)
     return {'status':'partial' if any(x['judgement']=='unknown' for x in evidence) or legacy['status']!='succeeded' else 'succeeded',
-            'metrics':metrics,'evidence':evidence,'details':{'notes':['默认：击杀前垂直瞄准变化，非头线成功率。','AWP、电击枪排除；霰弹枪未验证致死距离的样本暂不进入主指标。','上下变化小不等于预瞄正确；射击和受伤时间标记帮助解释曲线。','实验几何视图保留旧方法，不应用击杀窗口筛选。'],
+            'metrics':metrics,'evidence':evidence,'details':{'side_support':{'supported':True,'teams':[2,3],'basis':'observed_round_roster','reason':None},'notes':['默认：击杀前垂直瞄准变化，非头线成功率。','AWP、电击枪排除；霰弹枪未验证致死距离的样本暂不进入主指标。','上下变化小不等于预瞄正确；射击和受伤时间标记帮助解释曲线。','实验几何视图保留旧方法，不应用击杀窗口筛选。'],
             'kill_window_reason_counts':dict(reasons),'shotgun_distance_calibrated':False,'context_window_count':len(context_evidence),'experimental_geometry':legacy['details']}}

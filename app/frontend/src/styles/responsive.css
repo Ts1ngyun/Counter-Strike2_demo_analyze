@@ -1,0 +1,79 @@
+/* Viewport layout shared by the cover and every workspace. Loaded last. */
+.entrance {
+  display: grid;
+  grid-template-rows: auto minmax(min-content, 1fr) auto;
+  height: 100dvh;
+  min-height: 100dvh;
+  padding: clamp(12px, 2vh, 28px) clamp(12px, 2.5vw, 64px);
+}
+.entrance .entrance-sheet { min-height: 0; }
+.entrance-sheet {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(100px, .22fr);
+  align-items: center;
+  gap: clamp(20px, 4vw, 100px);
+  min-height: max(420px, calc(100dvh - 132px));
+  max-height: none;
+  padding: clamp(88px, 12vh, 160px) clamp(24px, 5vw, 140px) clamp(76px, 10vh, 120px);
+}
+.entrance-copy { position: relative; left: auto; bottom: auto; width: auto; min-width: 0; }
+.entrance-copy h1 { font-size: clamp(40px, 5.2vw, 128px); line-height: 1.14; letter-spacing: -.045em; }
+.entrance-copy p { font-size: clamp(16px, 1.15vw, 24px); max-width: 42em; }
+.entrance-mark { position: relative; right: auto; bottom: auto; align-self: end; opacity: 1; }
+.entrance-mark strong { font-size: clamp(64px, 8vw, 200px); }
+.entrance-top, .entrance-footer { flex: none; }
+.entrance-actions > span { font-size: clamp(11px, .8vw, 16px); }
+.entrance-enter { min-height: 56px; }
+
+.app-shell, .app-body { min-height: 100dvh; min-width: 0; }
+.app-body { flex: 1; }
+.page { max-width: none; padding-inline: clamp(18px, 2.2vw, 64px); }
+.sidebar { min-height: 0; overflow-y: auto; }
+.sidebar-foot { padding-top: 24px; }
+.topbar { padding-inline: clamp(18px, 2.2vw, 64px); }
+.ledger-main, .profiles-page, .overview, .topbar-actions { min-width: 0; }
+.section-rail { max-height: calc(100dvh - 160px); overflow-y: auto; }
+
+@media (min-width: 1440px) {
+  .ledger-layout { grid-template-columns: clamp(150px, 10vw, 220px) minmax(0, 1fr); gap: clamp(24px, 2.5vw, 64px); }
+  .section-rail button { min-height: 44px; font-size: 15px; padding: 10px 12px; }
+  .ledger-hero-grid { grid-template-columns: minmax(0, 1.3fr) minmax(180px, .6fr) minmax(280px, .8fr); gap: 28px; }
+  .ledger-hero { padding-block: 20px 28px; }
+  .hero-identity h1 { font-size: clamp(40px, 3vw, 72px); }
+  .metric-stat { padding: clamp(16px, 1.2vw, 28px); }
+  .metric-stat h4 { font-size: clamp(14px, 1vw, 20px); line-height: 1.5; }
+  .section-title p { font-size: 16px; }
+  .team-picker button { min-height: 38px; font-size: 14px; max-width: 180px; padding: 6px 12px; }
+  .ledger-section { padding-block: 28px 36px; }
+}
+/* One breakpoint for horizontal section navigation, including 1001–1050px. */
+@media (max-width: 1050px) {
+  .ledger-layout { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .section-rail { flex-direction: row; max-height: none; overflow-x: auto; overflow-y: hidden; }
+  .section-rail button { flex: none; }
+  .ledger-hero-grid { grid-template-columns: minmax(0, 1fr) minmax(180px, .6fr); }
+  .rating-badge { grid-column: 1 / -1; }
+}
+@media (max-width: 780px) {
+  .page { padding-inline: 14px; }
+  .topbar { padding-inline: 12px; }
+  .entrance-sheet { grid-template-columns: minmax(0, 1fr); padding: 88px 24px 72px; min-height: max(420px, calc(100dvh - 126px)); }
+  .entrance-copy h1 { font-size: clamp(32px, 7vw, 54px); }
+  .entrance-mark { display: none; }
+  .entrance-bottom { flex-wrap: wrap; line-height: 1.4; }
+  .entrance-actions { gap: 12px; }
+  .ledger-hero-grid { grid-template-columns: minmax(0, 1fr); }
+  .match-menu { max-width: 100%; }
+  .topbar-actions { flex-wrap: wrap; }
+  .mobile-tabs { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
+@media (max-height: 700px) and (min-width: 781px) {
+  .entrance-sheet { padding-block: 70px 64px; min-height: max(360px, calc(100dvh - 126px)); }
+  .entrance-copy h1 { font-size: clamp(36px, 7vh, 64px); margin-top: 14px; }
+  .entrance-copy p { margin-top: 16px; }
+  .entrance-actions { margin-top: 18px; }
+  .entrance-index b { font-size: 48px; }
+  .sidebar .nav-item { min-height: 44px; }
+  .sidebar .brand { padding-bottom: 12px; }
+}

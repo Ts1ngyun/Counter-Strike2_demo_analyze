@@ -22,7 +22,9 @@
     "source": "demo 原生 player_blind 事件；不使用伤害、击杀或 flash_duration 推断",
     "limitations": "阵营或闪光身份未知的记录计入 unknown，不当作 0；数值是已知下限。同一队友在不同闪光中重复计数。",
     "algorithm_version": "1.0.2",
-    "evidence_entry": "GET /api/jobs/{job_id}/evidence/fun_stats?metric_id=teammate_flash_effects"
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/fun_stats?metric_id=teammate_flash_effects",
+    "title_en": "Teammate flash effects",
+    "definition_en": "Native blind events whose thrower is a teammate, not self, with duration > 0; deduplicated by (flash identity, teammate). Flash identity is a paired detonation, or native entityid+tick"
   },
   "teammates_flashed": {
     "title": "被闪过的队友数",
@@ -42,7 +44,9 @@
     "source": "demo 原生 player_blind 事件",
     "limitations": "只反映记录到的队友，不是队伍实际受影响人数的完整清单；阵营未知不计入。",
     "algorithm_version": "1.0.2",
-    "evidence_entry": "GET /api/jobs/{job_id}/evidence/fun_stats?metric_id=teammates_flashed"
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/fun_stats?metric_id=teammates_flashed",
+    "title_en": "Teammates flashed",
+    "definition_en": "Distinct teammates blinded by this player; repeated flashes on one teammate count once"
   },
   "teammate_blind_seconds": {
     "title": "队友记录致盲时长",
@@ -61,7 +65,9 @@
     "source": "demo 原生 player_blind 事件",
     "limitations": "记录时长不是屏幕白化时长或剩余致盲时间；有缺失时数值是已知下限，必须结合 unknown 与覆盖率阅读；不能据此判断击杀瞬间的可见状态。",
     "algorithm_version": "1.0.2",
-    "evidence_entry": "GET /api/jobs/{job_id}/evidence/fun_stats?metric_id=teammate_blind_seconds"
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/fun_stats?metric_id=teammate_blind_seconds",
+    "title_en": "Teammate recorded blind seconds",
+    "definition_en": "One blind_duration per (flash identity, teammate), then summed; missing durations stay unknown and the value is a known lower bound"
   },
   "teammate_flash_incidents": {
     "title": "闪到队友的闪光颗数",
@@ -82,6 +88,8 @@
     "source": "demo 原生事件；与 utility_analysis 的配对规则一致，阵营判定以原生致盲事件优先",
     "limitations": "缺少 player_blind 的 demo 上该指标为 unavailable，而不是 0；引爆阵营与致盲事件阵营冲突时按原生事件判定并记录在 team_conflicts。",
     "algorithm_version": "1.0.2",
-    "evidence_entry": "GET /api/jobs/{job_id}/evidence/fun_stats?metric_id=teammate_flash_incidents"
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/fun_stats?metric_id=teammate_flash_incidents",
+    "title_en": "Flash incidents hitting teammates",
+    "definition_en": "Flashes detonated by this player that blinded at least one teammate; pairing requires same tick, entityid, thrower and a valid entityid"
   }
 }

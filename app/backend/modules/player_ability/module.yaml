@@ -1,0 +1,31 @@
+{
+  "id": "player_ability",
+  "version": "1.0.0",
+  "contract_version": 1,
+  "title": "能力明细与评分",
+  "title_en": "Player ability",
+  "description": "按实际回合阵营重算的能力组、Rating 估算与实验 Swing。",
+  "status": "active",
+  "enabled": true,
+  "requires": {
+    "tables": ["events", "rounds", "players", "player_states"],
+    "capabilities": {"all_of": ["events", "is_alive", "team_num", "active_weapon_name"]}
+  },
+  "optional_capabilities": ["effective_recoil", "visibility_geometry"],
+  "feature_dependencies": [],
+  "raw_fields": ["active_weapon_name", "X", "Y", "Z", "team_num"],
+  "parameters_schema": "parameters.schema.json",
+  "result_schema": "result.schema.json",
+  "metric_ids": [
+    "kills_per_round", "kills_per_win_round", "damage_diff_per_round", "rounds_with_kill_share", "multi_kill_round_share",
+    "tradeable_deaths_per_round", "deaths_traded_share", "opening_deaths_traded_share",
+    "trade_opportunities_per_round", "trade_kills_per_round", "assisted_kills_per_round",
+    "opening_attempt_share", "opening_kill_share", "first_contact_time_median", "first_contact_order_p50",
+    "time_alive_per_round", "alive_post_plant_share", "last_alive_share", "clutch_attempts_per_round", "clutch_win_share",
+    "sniper_round_share", "sniper_kills_per_round", "awp_round_share", "awp_kills_per_round",
+    "smokes_per_round", "flashbangs_per_round", "molotovs_per_round", "he_per_round", "utility_damage_per_round",
+    "rating_estimate", "round_swing"
+  ],
+  "views": ["summary_cards", "ability_groups", "evidence_table"],
+  "order": 5
+}

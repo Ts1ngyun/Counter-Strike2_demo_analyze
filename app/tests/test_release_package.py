@@ -21,10 +21,22 @@ def test_private_or_generated_files_excluded(relative):
 
 
 def test_release_identity_and_required_files():
-    assert APP_VERSION=='1.0.1'
+    assert APP_VERSION=='1.1.0'
     assert health()['version']==app.version==APP_VERSION
     assert 'VERSION' in packager.ROOT_FILES
-    assert packager.OUTER_FILES=={'START.cmd','STOP.cmd','使用说明.txt'}
+    assert {'START.cmd','STOP.cmd','使用说明.txt','DEV-MAC.command'} <= packager.OUTER_FILES
     assert all((packager.APP.parent/name).is_file() for name in packager.OUTER_FILES)
     assert packager.included(packager.APP/'backend/version.py')
-    assert packager.included(packager.APP/'docs/STATIC_MATCH_HIGHLIGHTS.md')
+    assert not packager.included(packager.APP/'docs/REPLAY_3D_CONTRACT.md')
+    assert packager.included(packager.APP/'docs/MAC_DEVELOPMENT.md')
+    assert packager.included(packager.APP/'dev-mac.sh')
+
+
+def test_entrance_assets_and_frontend_checks_are_portable():
+    for name in ['frontend/src/entrance/Entrance.tsx',
+                 'frontend/public/entrance/characters.png',
+                 'frontend/public/entrance/street.png',
+                 'frontend/public/fonts/caveat/Caveat.ttf',
+                 'frontend/public/fonts/caveat/OFL.txt',
+                 'frontend/scripts/batch-smoke.mjs']:
+        assert packager.included(packager.APP/name)

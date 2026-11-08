@@ -10,6 +10,40 @@ from . import jobs
 from ..adapters.demo.parser import extract
 from ..features.build import build,VERSION as FEATURE_VERSION
 
+def round_team_map(context):
+    result={}
+    for r in context.rounds():
+        try: roster=json.loads(r.get('participants_json') or '[]')
+        except (TypeError,ValueError): roster=[]
+        for row in roster:
+            pid=str(row.get('player_id'))
+            if row.get('team_num') in (2,3):result[(r['round_id'],pid)]=int(row['team_num'])
+    return result
+
+def annotate_sides(result,context):
+    """Attach actual roster side to evidence and publish honest side support.
+
+    Modules that only compute all-player metrics keep side_support.supported
+    false; consumers must not relabel their Both value as T/CT.
+    """
+    teams=round_team_map(context)
+    for mid,module in result.get('modules',{}).items():
+        side_metric=any(m.get('scope',{}).get('team') in (2,3) for m in module.get('metrics',[]))
+        for evidence in module.get('evidence',[]):
+            if evidence.get('team') in (2,3):
+                continue
+            evidence['team']=teams.get((evidence.get('round_id'),str(evidence.get('player_id'))))
+        for metric in module.get('metrics',[]):
+            if metric.get('scope',{}).get('team') in (2,3):
+                metric.setdefault('side_basis','observed_round_roster')
+            elif side_metric:
+                metric.setdefault('side_basis','both')
+        details=module.setdefault('details',{})
+        details.setdefault('side_support',{'supported':side_metric,'teams':[2,3] if side_metric else [],
+            'basis':'observed_round_roster' if side_metric else 'unavailable',
+            'reason':None if side_metric else '该模块当前只生成全场聚合，不能按实际阵营重算；不将全场值冒充分侧值'})
+    return result
+
 def validated_config(config):
     manifests=discover();selected=config.get('modules') or [k for k,v in manifests.items() if v['enabled']]
     if len(selected)!=len(set(selected)):raise ValueError('重复模块')
@@ -101,18 +135,20 @@ def worker(jid):
                 else:
                     analyzer=Analyzer(m);report=analyzer.validate(context,params);analyzer.plan(context,params)
                     result=analyzer.analyze(context,params,cancel,progress) if report['requirements_met'] else {'status':'unsupported','metrics':[],'evidence':[],'details':{'reason':'依赖能力缺失'}}
-                    validate(result,m['result_schema_body'])
-                    for metric in result['metrics']:
-                        metric.update(parameter_snapshot=params,algorithm_version=m['version'],identities=identity,config_hash=key,definition=m.get('metric_definitions',{}).get(metric['metric_id'],{}))
-                        if metric['value'] is None:metric.setdefault('limitations',[]).append('无有效分母或所需能力不可用；不是 0 分')
-                        metric_validator.validate(metric)
-                    for evidence in result['evidence']:
-                        evidence.update(demo_hash=j['demo_hash'],algorithm_version=m['version'],parameter_snapshot=params,native_resolution_seconds=context.meta['tick_seconds'],subtick=None,source_sequence=None,command_offset=None)
-                        evidence.setdefault('start_time',evidence.get('tick',0)*context.meta['tick_seconds']);evidence.setdefault('end_time',evidence.get('end_tick',evidence.get('tick',0))*context.meta['tick_seconds'])
-                        evidence.setdefault('sample_semantics','events within live round, freeze-end roster and end-of-tick survival; source event attachment is not pre-event state')
-                        evidence.setdefault('rule',evidence['reason'])
-                        evidence_validator.validate(evidence)
-                    save(cached,result);cache_hit=False
+                    cache_hit=False
+                annotate_sides(result,context)
+                validate(result,m['result_schema_body'])
+                for metric in result['metrics']:
+                    metric.update(parameter_snapshot=params,algorithm_version=m['version'],identities=identity,config_hash=key,definition=m.get('metric_definitions',{}).get(metric['metric_id'],{}))
+                    if metric['value'] is None:metric.setdefault('limitations',[]).append('无有效分母或所需能力不可用；不是 0 分')
+                    metric_validator.validate(metric)
+                for evidence in result['evidence']:
+                    evidence.update(demo_hash=j['demo_hash'],algorithm_version=m['version'],parameter_snapshot=params,native_resolution_seconds=context.meta['tick_seconds'],subtick=None,source_sequence=None,command_offset=None)
+                    evidence.setdefault('start_time',evidence.get('tick',0)*context.meta['tick_seconds']);evidence.setdefault('end_time',evidence.get('end_tick',evidence.get('tick',0))*context.meta['tick_seconds'])
+                    evidence.setdefault('sample_semantics','events within live round, freeze-end roster and end-of-tick survival; source event attachment is not pre-event state')
+                    evidence.setdefault('rule',evidence['reason'])
+                    evidence_validator.validate(evidence)
+                if not cache_hit:save(cached,result)
                 results[mid]={**result,'cache_hit':cache_hit};jobs.module_run(jid,mid,result['status'],key)
             except InterruptedError:raise
             except Exception as ex:

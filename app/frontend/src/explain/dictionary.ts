@@ -12,6 +12,15 @@ export type MetricCopy = {
 };
 
 export const METRICS: Record<string, MetricCopy> = {
+  multi_kill_rate: {
+    name: 'MULTIKILL', oneLine: '至少两次击杀的回合占比。',
+    example: '20 个参与统计的回合里有 4 个回合至少击杀两名敌人，显示 20%。',
+    cannot: '只统计计入分析的对敌击杀，不代表每个多杀回合都获胜。',
+  },
+  multikill_2k: {name: '2K 回合', oneLine: '恰好击杀两名敌人的回合数。', cannot: '这是回合次数，不是击杀次数；三杀回合不会重复计入。'},
+  multikill_3k: {name: '3K 回合', oneLine: '恰好击杀三名敌人的回合数。', cannot: '四杀和五杀回合不会重复计入。'},
+  multikill_4k: {name: '4K 回合', oneLine: '恰好击杀四名敌人的回合数。', cannot: '五杀回合不会重复计入；多杀不等于赢下回合。'},
+  multikill_5k_plus: {name: '5K+ 回合', oneLine: '击杀至少五名敌人的回合数。', cannot: '按录像中的对敌击杀计数，不单独判断残局难度。'},
   kills: {
     name: '对敌击杀',
     oneLine: '击杀敌人的次数。',
@@ -409,6 +418,22 @@ export const GLOSSARY: Record<string, MetricCopy> = {
 
 METRICS.round_swing = {name:'Round Swing', oneLine:'下包前击杀加分、死亡减分，按人数优势估算。', cannot:'仅人数模型：每次对枪按五五开，不含装备、地图和下包后的交战。不是 HLTV 或真实回合胜率。', example:'单位 pp 为百分点；全场值是可计算回合的平均变化。'};
 
+
+export const GLOSSARY_EN: Record<string, MetricCopy> = {
+  coverage: {name:'Coverage', oneLine:'How many eligible samples in this analysis produced a reliable result.', example:'15 of 20 rounds compute reliably: 75% coverage.', cannot:'Coverage is not a success rate or a performance judgment; it only says whether the data is sufficient.'},
+  partial: {name:'Partially available', oneLine:'Some values are available; others cannot be determined from the current data.', example:'Kills and deaths are available, but effective damage is hidden because some damage cannot be verified.', cannot:'Partial is not failure, and hidden values are not zero.'},
+  excluded_round: {name:'Excluded round', oneLine:'This round did not change the recorded final score, so it is excluded from performance totals.', example:'Practice rounds after match point, restarts or rounds without a recorded score change are excluded.', cannot:'Excluded does not mean no combat happened; it only stays out of denominators.'},
+  score_unknown: {name:'Unknown-score round', oneLine:'The score record is missing or contradictory, so the round cannot be classified.', example:'If no reliable score change follows the round end, it remains unknown.', cannot:'Unknown is not the same as excluded; never fill it with a guess.'},
+  raw_score: {name:'Recorded score', oneLine:'The final team score recorded by the demo, as raw fact.', example:'Team Falcons 13 : 7 TYLOO.', cannot:'It may include rounds excluded from analysis and cannot be converted from the included-round count.'},
+  evidence: {name:'Evidence', oneLine:'A traceable record behind each claim: round, player, tick and reason.', example:'An evidence row may say "R4 · tick 8123 · speed below threshold".', cannot:'Evidence supports review; one row does not prove a whole-match conclusion.'},
+  kast: {name:'KAST', oneLine:'Share of rounds with a kill, assist, survival or a timely trade.', example:'At least one condition in 15 of 20 rounds is 75%.', cannot:'This app uses its own trade rule and does not guarantee HLTV equivalence.'},
+  adr: {name:'ADR', oneLine:'Average damage per round.', example:'1600 damage over 20 rounds is ADR 80.', cannot:'Raw ADR may include overdamage; this app also exposes a verified effective ADR.'},
+  unit: {name:'Game unit', oneLine:'CS2 world-coordinate distance; about 1 unit is 1.9 cm.', example:'500 units is about 9.5 metres.', cannot:'Horizontal distance ignores height and does not equal line-of-sight distance.'},
+  tick: {name:'Tick', oneLine:'A small simulation step, converted with the demo’s actual tick length.', example:'64 ticks is usually about one second, but this app uses the recorded tick length.', cannot:'A tick is not the exact frame the player saw and contains no sub-frame mouse input.'},
+  planned: {name:'Planned', oneLine:'This capability is not implemented and produces no result.', example:'Role and positioning analysis are planned only.', cannot:'Do not treat planned modules as completed evidence.'},
+  aim_change: {name:'Aim change around a duel', oneLine:'How much the view moved vertically around a duel; describes movement, not correctness.', example:'A 5° vertical move before a kill is one aim-change window.', cannot:'Height differences and moving targets affect it; a small value is not proof of good aim.'},
+};
+
 export function metricName(metricId: string, definition?: any): string {
   return METRICS[metricId]?.name || definition?.title || metricId;
 }
@@ -425,6 +450,6 @@ export function metricCopy(metricId: string, definition?: any): MetricCopy {
   };
 }
 
-export function glossaryCopy(key: string): MetricCopy {
-  return GLOSSARY[key] || {name: key, oneLine: '暂无说明。'};
+export function glossaryCopy(key: string, lang: 'zh' | 'en' = 'zh'): MetricCopy {
+  return (lang === 'en' ? GLOSSARY_EN[key] : GLOSSARY[key]) || {name: key, oneLine: lang === 'en' ? 'No description yet.' : '暂无说明。'};
 }

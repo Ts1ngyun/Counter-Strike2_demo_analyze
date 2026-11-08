@@ -22,7 +22,9 @@
     "source": "本产品公开计算规则 v1",
     "limitations": "NULL 不等于零；代理量不等于技能/精准；无官方综合分或职业基线",
     "algorithm_version": "1.2.0",
-    "evidence_entry": "GET /api/jobs/{job_id}/evidence/recoil_control?metric_id=view_pitch_delta_p50"
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/recoil_control?metric_id=view_pitch_delta_p50",
+    "title_en": "View pitch change P50",
+    "definition_en": "Median wrap(pitch_last − pitch_first) across sequences; not a recoil-control score"
   },
   "descriptive_sequences": {
     "title": "可描述射击序列",
@@ -47,7 +49,9 @@
     "source": "本产品公开计算规则 v1",
     "limitations": "NULL 不等于零；代理量不等于技能/精准；无官方综合分或职业基线",
     "algorithm_version": "1.2.0",
-    "evidence_entry": "GET /api/jobs/{job_id}/evidence/recoil_control?metric_id=descriptive_sequences"
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/recoil_control?metric_id=descriptive_sequences",
+    "title_en": "Described firing sequences",
+    "definition_en": "Bursts meeting minimum shots without damage, major pose change or missing state"
   },
   "actual_impact_dispersion": {
     "title": "真实落点散布",
@@ -72,7 +76,9 @@
     "source": "本产品公开计算规则 v1",
     "limitations": "NULL 不等于零；代理量不等于技能/精准；无官方综合分或职业基线",
     "algorithm_version": "1.2.0",
-    "evidence_entry": "GET /api/jobs/{job_id}/evidence/recoil_control?metric_id=actual_impact_dispersion"
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/recoil_control?metric_id=actual_impact_dispersion",
+    "title_en": "Actual impact dispersion",
+    "definition_en": "Requires verified rays/impact events; currently NULL"
   },
   "compensation_residual_rms": {
     "title": "后坐力补偿残差 RMS",
@@ -97,6 +103,8 @@
     "source": "本产品公开计算规则 v1",
     "limitations": "NULL 不等于零；代理量不等于技能/精准；无官方综合分或职业基线",
     "algorithm_version": "1.2.0",
-    "evidence_entry": "GET /api/jobs/{job_id}/evidence/recoil_control?metric_id=compensation_residual_rms"
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/recoil_control?metric_id=compensation_residual_rms",
+    "title_en": "Recoil compensation residual RMS",
+    "definition_en": "Requires effective P, verified V and target-follow T semantics: wrap(ΔV+ΔP−ΔT); currently NULL"
   }
 }

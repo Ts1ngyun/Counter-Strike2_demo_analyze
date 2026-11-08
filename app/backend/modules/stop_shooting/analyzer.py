@@ -65,18 +65,27 @@ def analyze(ctx,p,cancel,progress):
             row['team']=a.get('team_num') if a else None
             evidence.append(row)
             for weapon_set in row['weapon_sets']:
-                groups[(pid,None,None,weapon_set)].append(row);groups[(pid,shot['weapon'],None,weapon_set)].append(row)
-                if row['grounded'] is not None:groups[(pid,shot['weapon'],row['grounded'],weapon_set)].append(row)
+                groups[(pid,None,None,None,weapon_set)].append(row)
+                for target in [(None,None,None),(shot['weapon'],None,None),(shot['weapon'],row['grounded'],None)]:
+                    w,g,_=target
+                    if w:groups[(pid,w,g,None,weapon_set)].append(row)
+                    if row['team'] in (2,3):
+                        groups[(pid,w,g,row['team'],weapon_set)].append(row)
     # Keep a visible null result for a player whose selected weapon set has no samples.
     for row in evidence:
-        for weapon_set in ('all','exclude_run_and_gun'):groups.setdefault((row['player_id'],None,None,weapon_set),[])
+        for weapon_set in ('all','exclude_run_and_gun'):
+            groups.setdefault((row['player_id'],None,None,None,weapon_set),[])
+            if row.get('team') in (2,3):
+                groups.setdefault((row['player_id'],None,None,row['team'],weapon_set),[])
     metrics=[]
-    for (pid,weapon,ground,weapon_set),rows in groups.items():
+    for (pid,weapon,ground,team,weapon_set),rows in groups.items():
         scope={'player_id':pid,'weapon_set':weapon_set}
         if weapon:scope.update(weapon=weapon)
         if ground is not None:scope['grounded']=ground
+        if team in (2,3):scope['team']=team
+        side_basis='both' if team is None else 'observed_round_roster'
         for mid,chosen in [('shot_stationary_ready_rate',rows),('movement_to_first_shot_ready_rate',[x for x in rows if x['movement_first_status']!='none'])]:
             eligible=[x for x in chosen if x['judgement']!='excluded'];known=[x for x in eligible if x['judgement'] in ('ready','moving') and (mid=='shot_stationary_ready_rate' or x['is_movement_first'])];n=sum(x['judgement']=='ready' for x in known)
-            metrics.append(metric(MID,mid,ratio(n,len(known)),scope,'ratio',n=n,d=len(known),eligible=len(eligible),unknown=len(eligible)-len(known),excluded=len(rows)-len(eligible),sample_unit='shot',quality='estimated',evidence=[x['evidence_id'] for x in chosen],method='最大移动速度 × 34% × 参数倍率；边界模糊带；移动后首枪需连续运动历史',limitations=['参考规则不保证子弹准确，未按 demo 补丁标定','无 subtick 开枪前状态','两区间均低速仍不能保证区间内无短暂速度峰值','未验证反向输入、移动精度恢复']))
-        if weapon is None:metrics.append(metric(MID,'reverse_input_evidence',None,scope,eligible=len(rows),unknown=len(rows),quality='unknown',method='unavailable',limitations=['无可解释输入证据']))
-    return {'status':'partial','metrics':metrics,'evidence':evidence,'details':{'profile_version':ctx.providers.weapons.version,'thresholds_calibrated':False,'instantaneous_speed_verified':False,'notes':['默认显示移动后首枪达标率；可切换所有射击。','全武器含全部已登记枪械；除跑打武器排除冲锋枪、霰弹枪及除沙鹰外的手枪。','速度为采样区间估计；34% 是参考判定规则，不代表必定准确。'],'weapon_data_source':ctx.providers.weapons.data['source']}}
+            metrics.append(metric(MID,mid,ratio(n,len(known)),scope,'ratio',n=n,d=len(known),eligible=len(eligible),unknown=len(eligible)-len(known),excluded=len(rows)-len(eligible),sample_unit='shot',quality='estimated',evidence=[x['evidence_id'] for x in chosen],side_basis=side_basis,method='最大移动速度 × 34% × 参数倍率；边界模糊带；移动后首枪需连续运动历史',limitations=['参考规则不保证子弹准确，未按 demo 补丁标定','无 subtick 开枪前状态','两区间均低速仍不能保证区间内无短暂速度峰值','未验证反向输入、移动精度恢复']))
+        if weapon is None:metrics.append(metric(MID,'reverse_input_evidence',None,scope,eligible=len(rows),unknown=len(rows),quality='unknown',side_basis=side_basis,method='unavailable',limitations=['无可解释输入证据']))
+    return {'status':'partial','metrics':metrics,'evidence':evidence,'details':{'side_support':{'supported':True,'teams':[2,3],'basis':'observed_round_roster','reason':None},'profile_version':ctx.providers.weapons.version,'thresholds_calibrated':False,'instantaneous_speed_verified':False,'notes':['默认显示移动后首枪达标率；可切换所有射击。','全武器含全部已登记枪械；除跑打武器排除冲锋枪、霰弹枪及除沙鹰外的手枪。','速度为采样区间估计；34% 是参考判定规则，不代表必定准确。'],'weapon_data_source':ctx.providers.weapons.data['source']}}

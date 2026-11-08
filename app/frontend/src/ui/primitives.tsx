@@ -3,10 +3,13 @@ import {createPortal} from 'react-dom';
 import Icon, {type IconName} from './Icon';
 import Explain from '../explain/MetricExplain';
 import {coverageChipText, statusText, statusTone} from '../app/format';
+import {useI18n} from '../i18n';
 import './primitives.css';
 
 export function Badge({status, label}: {status: string; label?: string}) {
-  return <span className={'pill ' + statusTone(status)}><span className="dot" aria-hidden="true"/>{label || statusText(status)}</span>;
+  const {t} = useI18n();
+  const translated = t('status.' + status);
+  return <span className={'pill ' + statusTone(status)}><span className="dot" aria-hidden="true"/>{label || (translated !== 'status.' + status ? translated : statusText(status))}</span>;
 }
 
 export function Tone({tone, children}: {tone: 'ok' | 'warn' | 'danger' | 'info' | 'accent' | 'neutral'; children: React.ReactNode}) {
@@ -17,7 +20,7 @@ export function Callout({tone = 'info', title, children, action}: {tone?: 'info'
   const icon: IconName = tone === 'ok' ? 'check' : tone === 'warn' || tone === 'danger' ? 'warning' : 'info';
   return (
     <div className={'callout ' + tone} role={tone === 'danger' ? 'alert' : undefined}>
-      <Icon name={icon} size={18} />
+      <Icon name={icon} size={16} />
       <div className="callout-body">
         {title && <strong className="callout-title">{title}</strong>}
         {children}
@@ -42,7 +45,7 @@ export function Coverage({value, showFull, bar = false}: {value: unknown; showFu
 export function EmptyState({icon = 'target', title, children, actions}: {icon?: IconName; title: React.ReactNode; children?: React.ReactNode; actions?: React.ReactNode}) {
   return (
     <section className="empty">
-      <div className="reticle"><Icon name={icon} size={28} /></div>
+      <div className="reticle"><Icon name={icon} size={15} /></div>
       <h2>{title}</h2>
       {children && <div className="empty-copy">{children}</div>}
       {actions && <div className="empty-actions">{actions}</div>}
@@ -73,7 +76,7 @@ export function Segmented({value, options, onChange, label, className}: {value: 
             next?.click();
           }}
         >
-          {option.icon && <Icon name={option.icon} size={15} />}
+          {option.icon && <Icon name={option.icon} size={13} />}
           {option.label}
         </button>
       ))}
@@ -104,6 +107,8 @@ export function Modal({open, onClose, title, eyebrow, children, footer, side = f
 }) {
   const panel = useRef<HTMLDivElement | null>(null);
   const lastFocus = useRef<Element | null>(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
 
   useEffect(() => {
     if (!open) return;
@@ -112,7 +117,7 @@ export function Modal({open, onClose, title, eyebrow, children, footer, side = f
     document.body.style.overflow = 'hidden';
     const timer = window.setTimeout(() => { panel.current?.focus(); }, 30);
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
+      if (event.key === 'Escape') closeRef.current();
       if (event.key !== 'Tab' || !panel.current) return;
       const nodes = Array.from(panel.current.querySelectorAll<HTMLElement>('button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])')).filter(node => node.offsetParent !== null);
       if (!nodes.length) return;
@@ -128,7 +133,7 @@ export function Modal({open, onClose, title, eyebrow, children, footer, side = f
       document.removeEventListener('keydown', onKey);
       if (lastFocus.current instanceof HTMLElement) lastFocus.current.focus();
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
   return createPortal(
@@ -139,7 +144,7 @@ export function Modal({open, onClose, title, eyebrow, children, footer, side = f
             {eyebrow && <span className="eyebrow">{eyebrow}</span>}
             <h2>{title}</h2>
           </div>
-          <button type="button" className="icon-button ghost" onClick={onClose} aria-label="关闭"><Icon name="x" size={17} /></button>
+          <button type="button" className="icon-button ghost" onClick={onClose} aria-label="关闭"><Icon name="x" size={15} /></button>
         </header>
         <div className="modal-body">{children}</div>
         {footer && <footer className="modal-foot">{footer}</footer>}

@@ -1,8 +1,9 @@
 {
   "id": "stop_shooting",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "contract_version": 1,
   "title": "急停与停步开枪",
+  "title_en": "Counter-strafe & first shot",
   "status": "active",
   "enabled": true,
   "description": "急停与停步开枪",

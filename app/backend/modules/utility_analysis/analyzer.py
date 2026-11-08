@@ -174,7 +174,7 @@ def analyze(ctx, p, cancel, progress):
             pid = valid_id(d.get('assister_steamid'))
             if d.get('assistedflash') is True and pid and pid not in (d.get('attacker_steamid'), d.get('user_steamid')):
                 if d.get('assister_team_num') in (2, 3) and d.get('assister_team_num') == d.get('attacker_team_num') and d.get('user_team_num') in (2, 3) and d.get('user_team_num') != d.get('attacker_team_num'):
-                    assistants.append({'player_id': pid, 'round_id': rid, 'tick': d['tick'], 'event_id': d['event_id'],
+                    assistants.append({'player_id': pid, 'team': d.get('assister_team_num'), 'round_id': rid, 'tick': d['tick'], 'event_id': d['event_id'],
                                        'target_id': d.get('user_steamid'), 'killer_id': d.get('attacker_steamid'),
                                        'target_name': d.get('user_name'), 'killer_name': d.get('attacker_name')})
                     participants.add(pid)
@@ -220,38 +220,50 @@ def analyze(ctx, p, cancel, progress):
                          (not valid_id(d.get('assister_steamid')) or d.get('assister_team_num') not in (2, 3)))
                          for d in all_deaths)
     for pid in sorted(participants):
-        own = [f for f in flashes if f['player_id'] == pid]
-        scope = {'player_id': pid}
-        refs = [f['evidence_id'] for f in own]
-        metrics.append(metric(MID, 'flash_detonations', len(own) if detonation_available else None, scope,
-                              eligible=len(own), quality='observed' if detonation_available else 'unknown',
-                              method='完整正式回合内归属于该玩家的 flashbang_detonate 数量', sample_unit='detonation', evidence=refs))
-        metrics.append(metric(MID, 'flash_assists_recorded', len(assist_refs.get(pid, [])) if not assist_unknown or assist_refs.get(pid) else None, scope,
-                              eligible=len(all_deaths), unknown=assist_unknown, quality='observed' if not assist_unknown else 'unknown',
-                              method='游戏 player_death.assistedflash=true 且有效同队 assister 的对敌击杀',
-                              sample_unit='death_event', evidence=assist_refs.get(pid, [])))
-        for rel, mid in [('enemy', 'enemy_blind_records'), ('teammate', 'teammate_blind_records'), ('self', 'self_blind_records')]:
-            # A positive state-change record proves at least one associated
-            # target, but cannot prove the COMPLETE target count for this flash.
-            known_flashes = [f for f in own if f['assessment'] == 'observed']
-            unknown = len(own) - len(known_flashes)
-            value = sum(f[rel + '_count'] for f in own)
-            quality = 'observed' if native_available and not unknown else 'estimated' if value else 'unknown'
-            metrics.append(metric(MID, mid, value if known_flashes or value else None, scope,
-                                  eligible=len(own), evaluated_count=len(known_flashes), unknown=unknown,
-                                  quality=quality, method='已记录的每颗闪受影响人数之和；未判定闪不视作零；同一人可在不同闪重复计数',
-                                  sample_unit='detonation', evidence=refs,
-                                  limitations=['状态推导仅确认新正值变化的关联；统计可能低于实际受影响次数',
-                                               'flash_duration 是记录值而非剩余致盲时间，不能由此推断屏幕白度']))
-        known_enemy = [f for f in own if f['assessment'] == 'observed' or f['enemy_count'] > 0]
-        metrics.append(metric(MID, 'enemy_affected_flashes', sum(f['enemy_count'] > 0 for f in own) if known_enemy else None,
-                              scope, eligible=len(own), evaluated_count=len(known_enemy), unknown=len(own) - len(known_enemy),
-                              quality='observed' if native_available else 'estimated' if known_enemy else 'unknown',
-                              sample_unit='detonation', evidence=refs, method='至少记录到一名敌方受影响的闪光颗数；不是完整命中率'))
+        all_own = [f for f in flashes if f['player_id'] == pid]
+        for team in (None, 2, 3):
+            own = [f for f in all_own if team is None or f.get('team') == team]
+            if team is not None and not own:
+                continue
+            scope = {'player_id': pid}
+            if team is not None: scope['team'] = team
+            side_basis = 'both' if team is None else 'observed_round_roster'
+            refs = [f['evidence_id'] for f in own]
+            metrics.append(metric(MID, 'flash_detonations', len(own) if detonation_available else None, scope,
+                                  eligible=len(own), quality='observed' if detonation_available else 'unknown',
+                                  side_basis=side_basis,
+                                  method='完整正式回合内归属于该玩家的 flashbang_detonate 数量', sample_unit='detonation', evidence=refs))
+            own_assists = [a for a in assistants if a['player_id'] == pid and (team is None or a.get('team') == team)]
+            metrics.append(metric(MID, 'flash_assists_recorded', len(own_assists) if not assist_unknown or own_assists else None, scope,
+                                  eligible=len(all_deaths), unknown=assist_unknown, quality='observed' if not assist_unknown else 'unknown',
+                                  side_basis=side_basis,
+                                  method='游戏 player_death.assistedflash=true 且有效同队 assister 的对敌击杀',
+                                  sample_unit='death_event', evidence=[a['evidence_id'] for a in own_assists]))
+            for rel, mid in [('enemy', 'enemy_blind_records'), ('teammate', 'teammate_blind_records'), ('self', 'self_blind_records')]:
+                # A positive state-change record proves at least one associated
+                # target, but cannot prove the COMPLETE target count for this flash.
+                known_flashes = [f for f in own if f['assessment'] == 'observed']
+                unknown = len(own) - len(known_flashes)
+                value = sum(f[rel + '_count'] for f in own)
+                quality = 'observed' if native_available and not unknown else 'estimated' if value else 'unknown'
+                metrics.append(metric(MID, mid, value if known_flashes or value else None, scope,
+                                      eligible=len(own), evaluated_count=len(known_flashes), unknown=unknown,
+                                      quality=quality, side_basis=side_basis,
+                                      method='已记录的每颗闪受影响人数之和；未判定闪不视作零；同一人可在不同闪重复计数',
+                                      sample_unit='detonation', evidence=refs,
+                                      limitations=['状态推导仅确认新正值变化的关联；统计可能低于实际受影响次数',
+                                                   'flash_duration 是记录值而非剩余致盲时间，不能由此推断屏幕白度']))
+            known_enemy = [f for f in own if f['assessment'] == 'observed' or f['enemy_count'] > 0]
+            metrics.append(metric(MID, 'enemy_affected_flashes', sum(f['enemy_count'] > 0 for f in own) if known_enemy else None,
+                                  scope, eligible=len(own), evaluated_count=len(known_enemy), unknown=len(own) - len(known_enemy),
+                                  quality='observed' if native_available else 'estimated' if known_enemy else 'unknown',
+                                  side_basis=side_basis,
+                                  sample_unit='detonation', evidence=refs, method='至少记录到一名敌方受影响的闪光颗数；不是完整命中率'))
     unknown_count = sum(f['assessment'] != 'observed' for f in flashes)
     return {'status': 'partial' if not detonation_available or not native_available or unknown_count or unmatched or assist_unknown else 'succeeded',
             'metrics': metrics, 'evidence': evidence,
-            'details': {'flash_review': flashes, 'flash_assists': assistants, 'unmatched_blind_events': unmatched,
+            'details': {'side_support': {'supported': True, 'teams': [2, 3], 'basis': 'observed_round_roster', 'reason': None},
+                        'flash_review': flashes, 'flash_assists': assistants, 'unmatched_blind_events': unmatched,
                         'event_support': {'detonation_extracted': detonation_available, 'native_blind_available': native_available},
                         'excluded': dict(excluded), 'notes': [
                             '只统计完整正式回合内引爆。引爆次数与投出次数可能不同。',

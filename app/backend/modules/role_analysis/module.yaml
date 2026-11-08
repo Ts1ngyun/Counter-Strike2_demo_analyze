@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "contract_version": 1,
   "title": "人物定位分析",
+  "title_en": "Role analysis",
   "status": "planned",
   "enabled": false,
   "description": "",

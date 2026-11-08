@@ -25,7 +25,9 @@
     "limitations": "数据快照未按 demo 补丁标定；网络 tick 速度估计。除跑打武器排除 SMG、霰弹枪以及除沙鹰外所有手枪。",
     "algorithm_version": "1.1.0",
     "evidence_entry": "GET /api/jobs/{job_id}/evidence/stop_shooting?metric_id=shot_stationary_ready_rate",
-    "tooltip": "参考阈值为该武器最大移动速度的 34%（AK-47：215 × 34% = 73.1 units/s，默认倍率 1）。默认边界模糊带 ±5 units/s：两个相邻区间均低于阈值−5 才判达标，跨边界则未知。地速是水平速度估计，不保证子弹准确，也不证明反向按键；开镜、散布及连续射击仍影响精度。"
+    "tooltip": "参考阈值为该武器最大移动速度的 34%（AK-47：215 × 34% = 73.1 units/s，默认倍率 1）。默认边界模糊带 ±5 units/s：两个相邻区间均低于阈值−5 才判达标，跨边界则未知。地速是水平速度估计，不保证子弹准确，也不证明反向按键；开镜、散布及连续射击仍影响精度。",
+    "title_en": "Stationary-ready rate",
+    "definition_en": "Weapon max speed × 34% × parameter scale; ready when both adjacent ground-speed intervals are below threshold minus margin"
   },
   "movement_to_first_shot_ready_rate": {
     "title": "移动后首枪达标率",
@@ -53,7 +55,9 @@
     "limitations": "数据快照未按 demo 补丁标定；网络 tick 速度估计。除跑打武器排除 SMG、霰弹枪以及除沙鹰外所有手枪。",
     "algorithm_version": "1.1.0",
     "evidence_entry": "GET /api/jobs/{job_id}/evidence/stop_shooting?metric_id=movement_to_first_shot_ready_rate",
-    "tooltip": "参考阈值为该武器最大移动速度的 34%（AK-47：215 × 34% = 73.1 units/s，默认倍率 1）。默认边界模糊带 ±5 units/s：两个相邻区间均低于阈值−5 才判达标，跨边界则未知。地速是水平速度估计，不保证子弹准确，也不证明反向按键；开镜、散布及连续射击仍影响精度。"
+    "tooltip": "参考阈值为该武器最大移动速度的 34%（AK-47：215 × 34% = 73.1 units/s，默认倍率 1）。默认边界模糊带 ±5 units/s：两个相邻区间均低于阈值−5 才判达标，跨边界则未知。地速是水平速度估计，不保证子弹准确，也不证明反向按键；开镜、散布及连续射击仍影响精度。",
+    "title_en": "Ready on first shot after movement",
+    "definition_en": "Weapon max speed × 34% × parameter scale; ready when both adjacent ground-speed intervals are below threshold minus margin"
   },
   "reverse_input_evidence": {
     "title": "反向输入证据",
@@ -80,6 +84,8 @@
     "source": "本产品公开计算规则 v1",
     "limitations": "NULL 不等于零；代理量不等于技能/精准；无官方综合分或职业基线",
     "algorithm_version": "1.0.0",
-    "evidence_entry": "GET /api/jobs/{job_id}/evidence/stop_shooting?metric_id=reverse_input_evidence"
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/stop_shooting?metric_id=reverse_input_evidence",
+    "title_en": "Reverse-input evidence",
+    "definition_en": "No verified network input semantics; currently NULL, never inferred from speed direction"
   }
 }

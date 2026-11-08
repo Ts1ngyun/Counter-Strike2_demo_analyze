@@ -1,6 +1,6 @@
 # CS2 Demo Evidence Lab
 
-**1.0.1** · Source distribution. Requires Python 3.12 (64-bit) and Node.js 24 on first setup. Use the outer START.cmd / STOP.cmd launchers.
+**1.1.0** · Windows x64 release with prebuilt Web UI; requires Python 3.12 x64. Apple Silicon Mac is a development host only. See [Mac development](app/docs/MAC_DEVELOPMENT.md).
 **An offline workspace for Counter-Strike 2 demo analysis and match review.**
 
 English · [简体中文](README.zh-CN.md)
@@ -22,16 +22,16 @@ Built with **Python / FastAPI** and **React / TypeScript / Vite**. Analysis runs
 | 2D tactical replay | Offline radar maps, player positions and facing directions, event navigation, bookmarks, notes, and drawings. |
 | Personal archives | Multiple SteamIDs in one archive, separate player trends, duplicate-match handling, and historical snapshots. |
 
-Light, dark, and system themes are available, with compact and comfortable layouts. Full-coverage labels and technical details are hidden by default to keep the interface readable.
+Four appearance themes and Chinese/English UI are available, with responsive fullscreen and narrow-window layouts. Full-coverage labels and technical details are hidden by default to keep the interface readable.
 
 ## Quick start
 
 The included launch scripts target **Windows**.
 
-**Requirements:** Python 3.12 (64-bit) and Node.js 24, available on your PATH.
+**Requirements:** Python 3.12 x64 on PATH. Node.js 24 is only required for development or rebuilding the UI. The Windows release ZIP includes the built UI.
 
 1. Download or clone the repository.
-2. Run `app/setup.cmd` to install dependencies and build the frontend. This initial step requires an internet connection.
+2. Extract the Windows release ZIP and run `START.cmd`. First setup installs Python dependencies and requires Internet access. A source checkout also needs Node.js 24 to build the UI.
 3. Run `START.cmd` and open [http://127.0.0.1:8765](http://127.0.0.1:8765).
 4. Import a `.dem` file and choose a completed analysis to explore.
 5. Run `STOP.cmd` when you want to stop the local service.
@@ -86,3 +86,9 @@ The detailed technical documentation is currently in Chinese.
 
 Bundled radar maps originate from Awpy-data / Valve. See the [map asset notice](app/frontend/public/maps/NOTICE.txt) for sources and copyright information. Third-party dependencies retain their respective licenses.
 
+## 1.1.0 development handoff
+
+- [三人分工与未完成功能](app/docs/TEAM_PLAN_1.1.0.md)
+- [接口与合并约定](app/docs/INTEGRATION_API_1.1.0.md)
+- [3D 回放接入合同（待开发）](app/docs/REPLAY_3D_CONTRACT.md)
+- [静态外观、对位、多杀与残局](app/docs/STATIC_MATCH_HIGHLIGHTS.md)

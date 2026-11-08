@@ -14,7 +14,10 @@ RAW={
  'move_type':'CCSPlayerPawn.m_MoveType','is_reloading':'Weapon.m_bInReload',
  'pawn_handle':'CCSPlayerController.m_hPawn','burst_mode':'Weapon.m_bBurstMode'}
 BASE=['X','Y','Z','health','is_alive','team_num','team_clan_name','team_rounds_total','game_time','is_warmup_period','is_freeze_period','total_rounds_played','round_win_status']
-EVENTS=['round_start','round_end','round_freeze_end','round_announce_match_start','cs_pre_restart','player_death','player_hurt','weapon_fire','player_spawn','player_team','player_disconnect','player_connect_full','bomb_planted','bomb_defused','bomb_exploded','grenade_thrown','player_blind','flashbang_detonate']
+# Native endpoint records only. Inferno ignition is a burn-start position, not an
+# inferred projectile impact. The adapter source hash scopes extraction caches.
+SPATIAL_EVENTS=['hegrenade_detonate','smokegrenade_detonate','inferno_startburn','decoy_detonate']
+EVENTS=['round_start','round_end','round_freeze_end','round_announce_match_start','cs_pre_restart','player_death','player_hurt','weapon_fire','player_spawn','player_team','player_disconnect','player_connect_full','bomb_planted','bomb_defused','bomb_exploded','grenade_thrown','player_blind','flashbang_detonate',*SPATIAL_EVENTS]
 
 def write_table(root,name,df,part='0000'):
     d=Path(root)/name;d.mkdir(exist_ok=True,parents=True)
@@ -114,6 +117,36 @@ def mark_knife_rounds(rounds,events):
         if kinds['melee'] and not kinds['firearm']:
             r['phase']='knife';r['complete']=False;r['exclusion_reason']='knife'
     return rounds
+
+
+def round_team_identity(r, roster):
+    """Map this round's actual T/CT rosters to clan names.
+
+    A name is only reported when one non-empty clan occupies the side in the
+    live roster. Halftime/overtime swaps are therefore re-read per round. A
+    missing or conflicting roster stays unknown instead of borrowing the
+    final scoreboard name.
+    """
+    names = {}
+    for team in (2, 3):
+        values = {str(x.get('team_clan_name')).strip() for x in roster
+                  if x.get('team_num') == team and str(x.get('team_clan_name') or '').strip()}
+        names[team] = next(iter(values)) if len(values) == 1 else None
+    winner_side = r.get('winner')
+    winner_team = {'T': 2, 'CT': 3}.get(winner_side) if isinstance(winner_side, str) else winner_side
+    if winner_team not in (2, 3):
+        winner_team = None
+    winner_clan = names.get(winner_team) if winner_team else None
+    known_sides = sum(bool(v) for v in names.values())
+    status = 'known' if winner_clan and known_sides == 2 else 'partial' if winner_clan else 'unknown'
+    r.update(round_number=int(str(r.get('round_id', 'r0')).lstrip('r') or 0) if str(r.get('round_id', '')).startswith('r') else None,
+             team_names={str(k): v for k, v in names.items()},
+             winner_side=winner_side if winner_side in ('T', 'CT') else None,
+             winner_team_num=winner_team,
+             winner_clan=winner_clan,
+             team_identity_status=status,
+             team_identity_basis='round_live_roster_team_num_and_team_clan_name')
+    return r
 
 
 def extract(source,root,demo_hash,requested_fields,progress,cancel):
@@ -222,13 +255,24 @@ def extract(source,root,demo_hash,requested_fields,progress,cancel):
       'input_buttons':{'usable':False,'reason':'未验证网络输入语义；没有原始键盘日志'},
       'movement_accuracy':{'usable':False,'reason':'accuracy_penalty 含连续射击等混合因素，不等于纯移动误差'}})
     players['name_history_json']=players.player_id.map(lambda x:json.dumps(name_history.get(x,{}),ensure_ascii=False));write_table(root,'players',players)
-    meta={'demo_hash':demo_hash,'source_name':Path(source).name,'size_bytes':Path(source).stat().st_size,'header':header,'parser':{'name':'demoparser2','version':parser_version},'normalization_version':VERSION,'protocol':header.get('network_protocol'),'container':container,'tick_seconds':tick_s,'state_rows':total,'extracted_fields':supported,'event_inventory':{'requested':EVENTS,'available':available_events,'returned':[n for n,df in parsed],'counts':{n:len(df) for n,df in parsed},'extraction_complete':True},'final_state':final,'time_contract':{'command_tick':'commands.tick','demo_tick':'player_states.tick; alias to command tick not server tick','net_tick':None,'game_time':'parser-derived time with origin offset; not recording relative','demo_time':'tick * FileInfo interval, subject to continuity checks','subtick':None,'state_semantics':'end-of-tick','event_order':'index within each event type, cross-type order unknown','command_offsets':'available only in command table; cannot map an entity/event to a byte offset'}}
+    returned=[n for n,df in parsed]
+    # list_game_events() is not exhaustive for every demoparser2 build (for
+    # example round_end can parse while being absent from that listing). Keep
+    # both facts: what the library advertises and what the parser actually
+    # returned. Missing player_blind remains missing, never imputed.
+    available_events=sorted(set(available_events)|set(returned))
+    inventory={'requested':EVENTS,'available':available_events,'returned':returned,
+               'counts':{n:len(df) for n,df in parsed},'extraction_complete':True,
+               'unsupported_requested':sorted(set(EVENTS)-set(returned)),
+               'requested_but_not_returned':sorted(set(EVENTS)-set(returned))}
+    meta={'demo_hash':demo_hash,'source_name':Path(source).name,'size_bytes':Path(source).stat().st_size,'header':header,'parser':{'name':'demoparser2','version':parser_version},'normalization_version':VERSION,'protocol':header.get('network_protocol'),'container':container,'tick_seconds':tick_s,'state_rows':total,'extracted_fields':supported,'event_inventory':inventory,'final_state':final,'time_contract':{'command_tick':'commands.tick','demo_tick':'player_states.tick; alias to command tick not server tick','net_tick':None,'game_time':'parser-derived time with origin offset; not recording relative','demo_time':'tick * FileInfo interval, subject to continuity checks','subtick':None,'state_semantics':'end-of-tick','event_order':'index within each event type, cross-type order unknown','command_offsets':'available only in command table; cannot map an entity/event to a byte offset'}}
     finalize_round_scores(rounds,score_snapshots)
     mark_knife_rounds(rounds,events)
     for r in rounds:
         event_df.loc[event_df.round_id==r['round_id'],'in_live_round']=bool(r['complete']) & event_df.loc[event_df.round_id==r['round_id'],'tick'].between(r['live_tick'] if r['live_tick'] is not None else -1,r['end_tick'])
     write_table(root,'events',event_df)
     for r in rounds:r['participants_json']=json.dumps(clean(rosters.get(r['round_id'],[])),ensure_ascii=False)
+    for r in rounds:round_team_identity(r,rosters.get(r['round_id'],[]))
     write_table(root,'rounds',pd.DataFrame(rounds))
     save(root/'fields.json',enrich_catalog(fields,VERSION,tick_s));save(root/'capabilities.json',caps);save(root/'demos.json',meta)
     return meta

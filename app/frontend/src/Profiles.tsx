@@ -1,53 +1,163 @@
-import React,{useEffect,useState} from 'react';
+import React, {useEffect, useMemo, useState} from 'react';
 import './Profiles.css';
-type Obj=Record<string,any>;
-async function api(path:string,body?:any,method='GET'){
-  const response=await fetch('/api/profiles'+path,{method,headers:body?{'Content-Type':'application/json'}:undefined,body:body?JSON.stringify(body):undefined});
-  const data=await response.json();if(!response.ok)throw Error(typeof data.detail==='string'?data.detail:JSON.stringify(data.detail));return data;
-}
-function value(v:any,unit?:string,metric?:string){return typeof v!=='number'?'不可用':unit==='ratio'&&metric!=='kd'?`${(v*100).toFixed(1)}%`:v.toLocaleString('zh-CN',{maximumFractionDigits:2})}
-function stamp(t:number){return new Date(t*1000).toLocaleString('zh-CN')}
+import PlayerDashboard from './PlayerDashboard';
+import ArchiveBatch from './ArchiveBatch';
+import {EmptyState} from './ui/primitives';
+import Icon from './ui/Icon';
+import type {Obj} from './app/format';
+import {L, useI18n} from './i18n';
+import {SideSwitch, type Side} from './components/analysis';
 
-export default function Profiles({jobId,result,currentPlayer,onOpenJob,onReplay,showFullCoverage=false,technicalDetails=false}:{jobId:string,result:Obj|null,currentPlayer?:string,showFullCoverage?:boolean,technicalDetails?:boolean,onOpenJob:(id:string,player:string)=>void,onReplay?:(jobId:string,focus:{tick:number,round_id?:string,player_id?:string})=>void}){
- const [profiles,setProfiles]=useState<Obj[]>([]),[selected,setSelected]=useState(''),[archive,setArchive]=useState<Obj|null>(null);
- const [name,setName]=useState(''),[note,setNote]=useState(''),[chosen,setChosen]=useState<string[]>([]),[busy,setBusy]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState('');
- const [playerFilter,setPlayerFilter]=useState(''),[mapFilter,setMapFilter]=useState(''),[seriesKey,setSeriesKey]=useState(''),[snapshot,setSnapshot]=useState<Obj|null>(null),[showHidden,setShowHidden]=useState(false),[editName,setEditName]=useState('');
- const refresh=async()=>{const list=await api('');setProfiles(list);return list};
- const reloadArchive=async(id=selected)=>{if(id)setArchive(await api('/'+id+'?include_hidden=true'))};
- useEffect(()=>{refresh().catch(e=>setError(e.message))},[]);
- useEffect(()=>{setChosen(result?.job_id===jobId&&currentPlayer&&result.players.some((p:Obj)=>p.player_id===currentPlayer)?[currentPlayer]:[]);setMessage('')},[jobId,currentPlayer,result]);
- useEffect(()=>{let cancelled=false;setArchive(null);setSnapshot(null);setPlayerFilter('');setMapFilter('');setSeriesKey('');if(selected)api('/'+selected+'?include_hidden=true').then(a=>{if(!cancelled){setArchive(a);setEditName(a.name)}}).catch(e=>{if(!cancelled)setError(e.message)});return()=>{cancelled=true}},[selected]);
- async function run(work:()=>Promise<void>){setBusy(true);setError('');setMessage('');try{await work()}catch(e:any){setError(e.message)}finally{setBusy(false)}}
- async function create(){await run(async()=>{const p=await api('',{name,note},'POST');await refresh();setSelected(p.id);setName('');setNote('');setMessage('已创建存档，可收录多个 SteamID。')})}
- async function save(){await run(async()=>{if(result?.job_id!==jobId)throw Error('请等待当前比赛加载完成');const valid=chosen.filter(id=>result.players.some((p:Obj)=>p.player_id===id));if(!valid.length)throw Error('请选择当前比赛中的玩家');const outcome=await api('/'+selected+'/entries',{job_id:jobId,player_ids:valid},'POST');await reloadArchive();await refresh();setMessage(outcome.entries.map((e:Obj)=>`${e.player_id}：${({saved:'已保存',updated:'已保存新版本',already_saved:'已收录，无重复计数'} as Obj)[e.action]}`).join('；'))})}
- const entries=(archive?.entries||[]).filter((e:Obj)=>(!playerFilter||e.player_id===playerFilter)&&(!mapFilter||e.map_name===mapFilter));
- const series=(archive?.series||[]).filter((s:Obj)=>(!playerFilter||s.scope.player_id===playerFilter)&&s.points.some((p:Obj)=>!mapFilter||p.map_name===mapFilter));
- const current=series.find((s:Obj)=>s.key===seriesKey)||series.find((s:Obj)=>s.metric_id==='movement_to_first_shot_ready_rate'&&s.scope.weapon_set==='all')||series[0];
- const points:Obj[]=(current?.points||[]).filter((p:Obj)=>!mapFilter||p.map_name===mapFilter);
- const finite=points.filter(p=>typeof p.value==='number');const low=Math.min(...finite.map(p=>p.value)),high=Math.max(...finite.map(p=>p.value));
- const x=(i:number)=>45+(i/Math.max(1,points.length-1))*650,y=(v:number)=>165-((v-low)/Math.max(high-low,1))*130;
- const selectedPlayerName=(pid:string)=>archive?.players.find((p:Obj)=>p.player_id===pid)?.name||pid;
- const scopeLabel=(key:string,value:any)=>{
-   const names:Obj={weapon_set:'武器范围',analysis_mode:'分析视图',weapon:'武器',team:'阵营',self_pose:'姿态',distance_bucket:'距离'};
-   const values:Obj={all:'全武器',exclude_run_and_gun:'除跑打武器',kill_window:'击杀前窗口',death_window:'死亡前窗口',engagement_window:'序列内无击杀',experimental_geometry:'实验几何'};
-   return (names[key]||key)+'='+(values[value]||value);
- };
- return <div className="profiles-workspace">
-  <p className="muted">一个存档可以收录多个 SteamID（玩家唯一编号）。每次手动选择玩家与目标存档；不同 ID 独立保留，重复比赛不会重复计数。</p>
-  {error&&<div className="alert error" role="alert">{error}</div>}{message&&<div className="notice" role="status">{message}</div>}
-  <section className="panel"><div className="row"><h2>存档库</h2><select aria-label="目标存档" disabled={busy} value={selected} onChange={e=>setSelected(e.target.value)}><option value="">选择存档</option>{profiles.map(p=><option key={p.id} value={p.id}>{p.name} · {p.match_count||0} 场 / {p.player_count||0} 个 ID</option>)}</select></div>
-   <details open={!profiles.length}><summary>创建新存档</summary><div className="archive-form"><label>存档名称<input maxLength={80} value={name} onChange={e=>setName(e.target.value)} placeholder="例如：排位复盘、战队训练"/></label><label>存档备注<input maxLength={2000} value={note} onChange={e=>setNote(e.target.value)} placeholder="可选"/></label><button disabled={busy||!name.trim()} onClick={create}>创建存档</button></div></details>
-   {archive?.id===selected&&<details><summary>修改名称与备注</summary><div className="archive-form"><label>新名称<input value={editName} maxLength={80} onChange={e=>setEditName(e.target.value)}/></label><label>备注<textarea maxLength={2000} value={archive?.note||''} onChange={e=>setArchive(a=>a?{...a,note:e.target.value}:a)}/></label><button disabled={busy||!editName.trim()} onClick={()=>run(async()=>{await api('/'+selected,{name:editName,note:archive?.note||''},'PATCH');await refresh();await reloadArchive();setMessage('名称与备注已保存。')})}>保存名称与备注</button></div></details>}
-  </section>
-  {result?.job_id===jobId&&<section className="panel"><div className="row"><h2>收录当前比赛</h2><small>{result.demo.header.map_name} · {result.demo.demo_hash.slice(0,12)}</small></div><div className="archive-player-picker">{result.players.map((p:Obj)=><label key={p.player_id}><input type="checkbox" checked={chosen.includes(p.player_id)} onChange={e=>setChosen(e.target.checked?[...chosen,p.player_id]:chosen.filter(id=>id!==p.player_id))}/><span>{p.name}<small>{p.player_id}</small></span></label>)}</div><button className="primary" disabled={busy||!selected||!chosen.length} onClick={save}>{busy?'正在保存…':`将所选 ${chosen.length} 个 ID 保存到「${profiles.find(p=>p.id===selected)?.name||'先选择存档'}」`}</button><p className="muted">保存指标与逐项证据快照；原任务变化不会静默修改存档。再次保存重算结果会保留历史版本。</p></section>}
-  {archive&&<>
-   <section className="panel"><div className="row"><h2>{archive.name} · {archive.distinct_demos} 场</h2><a className="button" href={`/api/profiles/${selected}/export/json`} download>导出存档 JSON</a></div><p>{archive.note}</p><div className="archive-form"><label>存档中的玩家<select value={playerFilter} onChange={e=>{setPlayerFilter(e.target.value);setSeriesKey('')}}><option value="">全部 ID（指标仍分开）</option>{archive.players.map((p:Obj)=><option key={p.player_id} value={p.player_id}>{p.name} · {p.player_id}</option>)}</select></label><label>存档地图<select value={mapFilter} onChange={e=>setMapFilter(e.target.value)}><option value="">全部地图</option>{[...new Set<string>(archive.entries.map((e:Obj)=>e.map_name).filter(Boolean))].map(m=><option key={m}>{m}</option>)}</select></label></div>
-   {!entries.length&&<p className="muted">尚未收录匹配的比赛。请选择当前比赛的玩家后保存。</p>}
-   {!!series.length&&<><label>趋势指标<select value={current?.key||''} onChange={e=>setSeriesKey(e.target.value)}>{series.map((s:Obj)=><option key={s.key} value={s.key}>{selectedPlayerName(s.scope.player_id)} · {s.title} · {Object.entries(s.scope).filter(([k])=>k!=='player_id').map(([k,v])=>scopeLabel(k,v)).join(' / ')} {technicalDetails&&`· v${s.algorithm_version} · ${s.key.slice(0,6)}`}</option>)}</select></label><div className="chart archive-chart"><strong>{current.title} · {selectedPlayerName(current.scope.player_id)}</strong>{points.length<2&&<p className="muted">当前只有一场数据。再保存同口径比赛后即可比较变化。</p>}{finite.length>0?<svg viewBox="0 0 740 205" role="img" aria-label="按存档时间排列的逐场趋势"><path d="M45 20V165H710" stroke="var(--border)" fill="none"/>{points.map((p,i)=>typeof p.value==='number'?<g key={p.id}>{i>0&&typeof points[i-1].value==='number'&&<line x1={x(i-1)} y1={y(points[i-1].value)} x2={x(i)} y2={y(p.value)} stroke="var(--accent)" strokeWidth="2"/>}<circle cx={x(i)} cy={y(p.value)} r="5" fill="var(--accent)"><title>{stamp(p.saved)} · {p.map_name} · {value(p.value,current.unit,current.metric_id)}</title></circle><text x={x(i)} y={y(p.value)-12} textAnchor="middle">{value(p.value,current.unit,current.metric_id)}</text><text x={x(i)} y="190" textAnchor="middle">{i+1}</text></g>:null)}</svg>:<p className="muted">此口径尚无有效数值；未知数据不补零。</p>}<p className="muted">按保存时间排序；缺失点不连线。不同 ID、算法版本、参数或武器范围不混成一条曲线。</p></div><div className="table-scroll"><table><thead><tr><th>顺序 / 保存时间</th><th>地图</th><th>数值</th><th>分子 / 分母</th>{(showFullCoverage||points.some(p=>p.coverage!==1))&&<th>覆盖</th>}</tr></thead><tbody>{points.map((p,i)=><tr key={p.id}><td>{i+1}<small>{stamp(p.saved)}</small></td><td>{p.map_name}</td><td>{value(p.value,current.unit,current.metric_id)}</td><td>{p.numerator??'—'} / {p.denominator??'—'}</td>{(showFullCoverage||points.some(p=>p.coverage!==1))&&<td>{p.coverage===1&&!showFullCoverage?'—':value(p.coverage,'ratio')}</td>}</tr>)}</tbody></table></div></>}
-   </section>
-   {!!archive.patterns?.length&&<section className="panel"><h2>反复出现的复盘情形</h2><p className="muted">按玩家和算法口径分别统计。情形标签不是失误判决；一个交战可能出现在重叠片段中。</p>{archive.patterns.filter((p:Obj)=>!playerFilter||p.player_id===playerFilter).map((pattern:Obj)=>{const occurrences=pattern.occurrences.filter((e:Obj)=>!mapFilter||e.map_name===mapFilter);if(!occurrences.length)return null;return <details key={pattern.key}><summary>{pattern.player_name} · {pattern.label} · {occurrences.length} 个片段 / {new Set(occurrences.map((e:Obj)=>e.demo_hash)).size} 场</summary>{occurrences.slice(0,30).map((e:Obj,i:number)=><p key={e.id+e.evidence_id+i}>{e.map_name} · {e.round_id} · tick {e.tick} {onReplay&&<button onClick={()=>onReplay(e.job_id,{tick:e.tick,round_id:e.round_id,player_id:e.player_id})}>回放片段</button>}</p>)}{occurrences.length>30&&<small>这里显示前 30 个，完整证据可在各场快照或导出中查看。</small>}</details>})}</section>}
-   <section className="panel"><h2>已收录比赛与玩家</h2><div className="table-scroll"><table><thead><tr><th>玩家</th><th>地图 / 保存时间</th><th>版本</th><th>操作</th></tr></thead><tbody>{entries.map((e:Obj)=><tr key={e.id}><td>{e.player_name}<small>{e.player_id}</small></td><td>{e.map_name}<small>{stamp(e.saved)}</small></td><td>第 {e.revision} 版</td><td><button disabled={busy} onClick={()=>run(async()=>setSnapshot(await api(`/${selected}/entries/${e.id}`)))}>查看快照</button><button onClick={()=>onOpenJob(e.job_id,e.player_id)}>打开原任务</button><button disabled={busy} onClick={()=>run(async()=>{await api(`/${selected}/entries/${e.id}`,{hidden:true},'PATCH');await reloadArchive();await refresh();setMessage('已移出趋势，可从已隐藏记录恢复。')})}>移出趋势</button></td></tr>)}</tbody></table></div><button onClick={()=>setShowHidden(!showHidden)}>已隐藏记录（{archive.hidden_entries.length}）</button>{showHidden&&archive.hidden_entries.map((e:Obj)=><p key={e.id}>{e.player_id} · {e.demo_hash.slice(0,12)} <button disabled={busy} onClick={()=>run(async()=>{await api(`/${selected}/entries/${e.id}`,{hidden:false},'PATCH');await reloadArchive();await refresh()})}>恢复到趋势</button></p>)}</section>
-  </>}
-  {snapshot&&<section className="panel"><div className="row"><h2>已保存快照 · {snapshot.snapshot.player.name}</h2><button onClick={()=>setSnapshot(null)}>关闭快照</button></div><label>历史版本<select disabled={busy} value={snapshot.revision} onChange={e=>run(async()=>setSnapshot(await api(`/${selected}/entries/${snapshot.id}?revision=${e.target.value}`)))}>{snapshot.revisions.map((r:Obj)=><option key={r.revision} value={r.revision}>第 {r.revision} 版 · {stamp(r.saved)}</option>)}</select></label><details><summary>随存档保存的复盘标注与书签</summary><p className="muted">这是保存当时的快照；shared_bookmarks 是全场共享书签。新增备注后再次保存即可收录到新版本。</p><pre>{JSON.stringify({annotations:snapshot.snapshot.review_annotations||[],bookmarks:snapshot.snapshot.bookmarks||[],shared_bookmarks:snapshot.snapshot.shared_bookmarks||[]},null,2)}</pre></details>{Object.entries(snapshot.snapshot.modules).map(([mid,m]:[string,any])=><details key={mid}><summary>{mid} · {m.metrics.length} 项指标 / {m.evidence.length} 条证据</summary><div className="table-scroll"><table><thead><tr><th>指标</th><th>范围</th><th>值</th></tr></thead><tbody>{m.metrics.map((v:Obj,i:number)=><tr key={i}><td>{v.definition?.title||v.metric_id}</td><td>{Object.entries(v.scope).filter(([k])=>k!=='player_id').map(([k,v])=>`${k}: ${v}`).join(' · ')||'全部'}</td><td>{value(v.value,v.unit,v.metric_id)}</td></tr>)}</tbody></table></div><details><summary>逐项证据（{m.evidence.length} 条）</summary>{m.evidence.slice(0,100).map((e:Obj)=><details key={e.evidence_id}><summary>{e.round_id} · tick {e.tick} · {e.reason}</summary>{onReplay&&<button onClick={()=>onReplay(snapshot.current_job_id||snapshot.snapshot.source_job_id,{tick:e.tick,round_id:e.round_id,player_id:e.player_id})}>在原任务回放中定位</button>}<pre>{JSON.stringify(e,null,2)}</pre></details>)}{m.evidence.length>100&&<p className="muted">页面展示前 100 条，完整证据保存在存档 JSON 中。</p>}</details></details>)}</section>}
- </div>
+async function request(path: string, body?: any, method = 'GET') {
+  const response = await fetch('/api/profiles' + path, {method, headers: body ? {'Content-Type': 'application/json'} : undefined, body: body ? JSON.stringify(body) : undefined});
+  const data = await response.json();
+  if (!response.ok) throw Error(typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail));
+  return data;
+}
+const stamp = (t: number, lang: 'zh' | 'en') => t ? new Date(t * 1000).toLocaleString(lang === 'zh' ? 'zh-CN' : 'en-US', {year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit'}) : L('时间未知', 'time unknown', lang);
+
+export default function Profiles({jobId, result, currentPlayer, onOpenJob, onReplay, showFullCoverage = false, technicalDetails = false}: {
+  jobId: string;
+  result: Obj | null;
+  currentPlayer?: string;
+  onOpenJob: (id: string, player: string) => void;
+  onReplay?: (jobId: string, focus: {tick: number; round_id?: string; player_id?: string}) => void;
+  showFullCoverage?: boolean;
+  technicalDetails?: boolean;
+}) {
+  const {t, lang} = useI18n();
+  const [profiles, setProfiles] = useState<Obj[]>([]);
+  const [selected, setSelected] = useState('');
+  const [archive, setArchive] = useState<Obj | null>(null);
+  const [playerId, setPlayerId] = useState('');
+  const [side, setSide] = useState<Side>('both');
+  const [name, setName] = useState('');
+  const [note, setNote] = useState('');
+  const [editName, setEditName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+  const [chosen, setChosen] = useState<string[]>([]);
+  const [revision, setRevision] = useState(0);
+  const [showHidden, setShowHidden] = useState(false);
+  const [snapshot, setSnapshot] = useState<Obj | null>(null);
+  const [showCreate, setShowCreate] = useState(false);
+  const [saveFeedback, setSaveFeedback] = useState('');
+  const [fetchedResult, setFetchedResult] = useState<Obj | null>(null);
+
+  async function refresh() {
+    const list = await request('');
+    setProfiles(list);
+    if (!selected && list[0]) setSelected((list.find((p: Obj) => (p.entry_count || 0) > 0) || list[0]).id);
+    return list;
+  }
+  async function reloadArchive(id = selected) {
+    if (!id) return;
+    const data = await request('/' + id + '?include_hidden=true');
+    setArchive(data); setEditName(data.name); setRevision(v => v + 1);
+    setPlayerId(current => data.players?.some((p: Obj) => p.player_id === current) ? current : (data.players?.[0]?.player_id || ''));
+  }
+  useEffect(() => { refresh().catch(e => setError(e.message)); }, []);
+  useEffect(() => { if (selected) reloadArchive(selected).catch(e => setError(e.message)); }, [selected]);
+  const jobResult = result?.job_id === jobId ? result : fetchedResult;
+  useEffect(() => {
+    if (!jobResult || jobResult.job_id !== jobId) { setChosen([]); return; }
+    setChosen(currentPlayer && jobResult.players.some((p: Obj) => p.player_id === currentPlayer) ? [currentPlayer] : []);
+  }, [jobId, currentPlayer, jobResult]);
+  useEffect(() => {
+    if (!jobId || result?.job_id === jobId) { setFetchedResult(null); return; }
+    let live = true;
+    fetch('/api/jobs/' + encodeURIComponent(jobId) + '/result').then(r => r.ok ? r.json() : null).then(data => { if (live) setFetchedResult(data); }).catch(() => { if (live) setFetchedResult(null); });
+    return () => { live = false; };
+  }, [jobId, result?.job_id]);
+
+  async function run(work: () => Promise<void>) {
+    setBusy(true); setError(''); setMessage('');
+    try { await work(); } catch (e: any) { setError(e.message); } finally { setBusy(false); }
+  }
+  async function create() {
+    await run(async () => {
+      const p = await request('', {name, note}, 'POST');
+      await refresh(); setSelected(p.id); setName(''); setNote(''); setShowCreate(false); setMessage(L('档案已创建。', 'Archive created.', lang));
+    });
+  }
+  async function saveChosen() {
+    await run(async () => {
+      if (!selected) throw Error(L('先选择档案集', 'Choose an archive first', lang));
+      if (jobResult?.job_id !== jobId) throw Error(L('当前比赛还没有加载完成', 'The current match is not loaded yet', lang));
+      const valid = chosen.filter(id => jobResult.players.some((p: Obj) => p.player_id === id));
+      if (!valid.length) throw Error(L('请选择当前比赛中的玩家', 'Choose a player from the current match', lang));
+      const outcome = await request('/' + selected + '/entries', {job_id: jobId, player_ids: valid}, 'POST');
+      await reloadArchive(); await refresh();
+      const summary = outcome.entries.map((e: Obj) => e.player_id + '：' + (({saved: t('profiles.saved'), updated: t('profiles.updated'), already_saved: t('profiles.already')} as Obj)[e.action] || e.action)).join('；');
+      setMessage(summary); setSaveFeedback(summary);
+    });
+  }
+  const entries = (archive?.entries || []).filter((e: Obj) => !playerId || e.player_id === playerId);
+  const hidden = archive?.hidden_entries || [];
+
+  return <div className="profiles-page">
+    <header className="page-head">
+      <div className="page-head-row">
+        <div className="page-title-block"><span className="eyebrow"><span className="head-index">03</span>{t('profiles.eyebrow')}</span><h1 className="page-title">{t('profiles.title')}<span className="page-title-en">LOCAL PLAYER ARCHIVE</span></h1><p className="page-lede">{L('一个档案集容纳多个 SteamID；先选档案，再选玩家，表现、比赛和能力详情会围绕这个人展开。', 'One archive holds multiple SteamIDs. Choose an archive, then a player; performance, matches and abilities follow that person.', lang)}</p></div>
+        <div className="head-facts"><div className="head-fact"><b>{profiles.length}</b><span>{L('档案集', 'Archives', lang)}</span></div><div className="head-fact"><b>{archive?.distinct_demos || 0}</b><span>{L('比赛', 'Matches', lang)}</span></div><div className="head-fact"><b>{archive?.players?.length || 0}</b><span>SteamID</span></div></div>
+      </div>
+    </header>
+    {error && <div className="alert error" role="alert">{error}</div>}
+    {message && <p className="profile-message" role="status">{message}</p>}
+    {message && <div className="profile-toast" role="status"><span>{message}</span><button type="button" aria-label={L('关闭提示','Dismiss',lang)} onClick={() => setMessage('')}>×</button></div>}
+
+    <section className="archive-picker">
+      <label className="field"><span className="field-label">{t('profiles.pick')}</span><select value={selected} onChange={e => { setSelected(e.target.value); setSnapshot(null); }}><option value="">{L('选择档案集', 'Choose an archive', lang)}</option>{profiles.map(p => <option key={p.id} value={p.id}>{p.name} · {p.match_count || 0} {L('场', 'matches', lang)} / {p.player_count || 0} ID</option>)}</select></label>
+      <button type="button" className="ghost" onClick={() => setShowCreate(v => !v)}><Icon name="plus" size={14} />{t('profiles.new')}</button>
+      {selected && <a className="archive-export" href={'/api/profiles/' + selected + '/export/json'} download>{t('profiles.export')}</a>}
+    </section>
+    {showCreate && <section className="archive-create">
+      <label className="field"><span className="field-label">{t('profiles.name')}</span><input maxLength={80} value={name} onChange={e => setName(e.target.value)} placeholder={L('例如：排位复盘、战队训练', 'e.g. ranked review, team practice', lang)} /></label>
+      <label className="field"><span className="field-label">{t('profiles.note')}</span><input maxLength={2000} value={note} onChange={e => setNote(e.target.value)} /></label>
+      <button type="button" className="primary" disabled={busy || !name.trim()} onClick={create}>{t('profiles.create')}</button>
+    </section>}
+
+    {!archive ? <EmptyState icon="users" title={t('profiles.noProfiles')}><p>{L('档案保存在本机 profiles.sqlite；建立后可收录多个玩家的历史快照。', 'Archives live in local profiles.sqlite. Create one to keep historical player snapshots.', lang)}</p></EmptyState> : <>
+      <nav className="archive-path" aria-label={L('档案路径','Archive path',lang)}><button type="button" className="link" onClick={() => document.querySelector('.archive-picker')?.scrollIntoView({block:'start', behavior:'auto'})}>{L('档案集','Archives',lang)}</button><span>/</span><b>{archive.name}</b>{playerId && <><span>/</span><span>{archive.players?.find((p: Obj) => p.player_id === playerId)?.name || playerId}</span></>}</nav>
+      <section className="archive-head">
+        <div><span className="archive-kicker">{L('当前档案集', 'Current archive', lang)}</span><h2>{archive.name}</h2><p>{archive.note || L('没有备注', 'No note', lang)} · {t('profiles.unique')}</p></div>
+        <details className="archive-rename"><summary>{t('profiles.rename')}</summary><div className="archive-create"><input maxLength={80} value={editName} onChange={e => setEditName(e.target.value)} /><textarea maxLength={2000} value={archive.note || ''} onChange={e => setArchive(a => a ? {...a, note: e.target.value} : a)} /><button type="button" disabled={busy || !editName.trim()} onClick={() => run(async () => { await request('/' + selected, {name: editName, note: archive.note || ''}, 'PATCH'); await reloadArchive(); await refresh(); setMessage(L('档案名称已保存。', 'Archive name saved.', lang)); })}>{t('common.save')}</button></div></details>
+      </section>
+
+      <section className="player-strip" aria-label={t('profiles.selectPlayer')}>
+        <span>{t('profiles.selectPlayer')}</span>
+        <button type="button" className="ghost collect-shortcut" onClick={() => { setChosen(playerId ? [playerId] : []); const d = document.querySelector('.archive-collect') as HTMLDetailsElement | null; if (d) { d.open = true; d.scrollIntoView({block: 'start', behavior: 'auto'}); } }}><Icon name="plus" size={13} />{t('profiles.collect')}</button>
+        <div>{(archive.players || []).map((p: Obj) => <button key={p.player_id} type="button" aria-pressed={p.player_id === playerId} className={p.player_id === playerId ? 'active' : ''} onClick={() => { setPlayerId(p.player_id); setChosen([p.player_id]); setSnapshot(null); window.setTimeout(() => document.querySelector('.player-record')?.scrollIntoView({block: 'start', behavior: 'auto'}), 60); }}>{p.name}<small>{p.player_id}</small></button>)}</div>
+      </section>
+
+      <PlayerDashboard archive={archive} revision={revision} playerId={playerId} side={side} onSide={setSide} onOpenJob={onOpenJob} onRefresh={() => reloadArchive()} />
+
+      <div className="archive-actions">
+        <details className="archive-collect">
+          <summary><Icon name="plus" size={14} />{t('profiles.collect')}</summary>
+          <p className="muted">{t('profiles.collectHint')}</p>
+          {jobResult?.job_id === jobId ? <>
+            <div className="collect-head"><b>{jobResult.demo?.header?.map_name || jobId}</b><span>{jobResult.demo?.demo_hash?.slice(0, 12)}</span></div>
+            <div className="collect-grid">{jobResult.players.map((p: Obj) => <label key={p.player_id} className="collect-person"><input type="checkbox" checked={chosen.includes(p.player_id)} onChange={e => setChosen(e.target.checked ? [...chosen, p.player_id] : chosen.filter(id => id !== p.player_id))} /><span>{p.name}<small>{p.player_id}</small></span></label>)}</div>
+            <div className="collect-actions"><button type="button" className="primary" disabled={busy || !selected || !chosen.length} onClick={saveChosen}>{busy ? L('正在保存…', 'Saving…', lang) : L('将所选玩家保存到当前档案', 'Save selected players to this archive', lang)}</button><span>{L('同场同 SteamID 不会重复累计；重算后保存会保留历史版本。', 'Same match + SteamID does not double-count; a re-analysis creates a new revision.', lang)}</span>{saveFeedback && <span className="save-feedback" role="status">{saveFeedback}</span>}</div>
+          </> : <p className="muted">{L('先在比赛库打开一场已完成比赛，再回来收录。', 'Open a finished match in Matches first.', lang)}</p>}
+          <details className="archive-batch-wrap"><summary>{t('profiles.batch')}</summary><ArchiveBatch key={selected} archive={archive} result={jobResult} revision={revision} onBusyChange={setBusy} onSaved={async () => { await reloadArchive(); await refresh(); }} /></details>
+        </details>
+
+        <details className="archive-manage" open={false}>
+          <summary>{t('profiles.manage')}</summary>
+          <p className="muted">{L('历史版本、隐藏记录与逐场来源都保留；不会因视觉汇总而删除。', 'History, hidden records and per-match provenance remain; visual summaries never delete them.', lang)}</p>
+          <div className="table-scroll"><table><thead><tr><th>{t('common.player')}</th><th>{t('common.map')}</th><th>{L('保存', 'Saved', lang)}</th><th>{L('版本', 'Revision', lang)}</th><th /></tr></thead><tbody>{entries.map((e: Obj) => <tr key={e.id}><td>{e.player_name}<small>{e.player_id}</small></td><td>{e.map_name || L('未知地图', 'unknown map', lang)}</td><td>{stamp(e.saved, lang)}</td><td>#{e.revision}</td><td className="row-actions"><button type="button" className="link" onClick={() => run(async () => setSnapshot(await request('/' + selected + '/entries/' + e.id)))}>{L('快照', 'Snapshot', lang)}</button><button type="button" className="link" onClick={() => onOpenJob(e.job_id, e.player_id)}>{L('打开原任务', 'Open job', lang)}</button><button type="button" className="link" onClick={() => run(async () => { await request('/' + selected + '/entries/' + e.id, {hidden: true}, 'PATCH'); await reloadArchive(); await refresh(); setMessage(L('已从趋势移到隐藏记录。', 'Moved to hidden records.', lang)); })}>{L('隐藏', 'Hide', lang)}</button></td></tr>)}</tbody></table></div>
+          {!!hidden.length && <><button type="button" className="link" onClick={() => setShowHidden(v => !v)}>{t('profiles.history')} ({hidden.length})</button>{showHidden && hidden.map((e: Obj) => <p className="hidden-row" key={e.id}>{e.player_id} · {String(e.demo_hash).slice(0,12)} <button type="button" className="link" onClick={() => run(async () => { await request('/' + selected + '/entries/' + e.id, {hidden: false}, 'PATCH'); await reloadArchive(); await refresh(); })}>{L('恢复', 'Restore', lang)}</button></p>)}</>}
+        </details>
+      </div>
+
+      {snapshot && <section className="snapshot-panel">
+        <div className="snapshot-head"><h3>{snapshot.snapshot?.player?.name} · {snapshot.snapshot?.map_name}</h3><button type="button" className="ghost" onClick={() => setSnapshot(null)}>{t('common.close')}</button></div>
+        <div className="snapshot-meta"><span>{L('当前版本', 'current revision', lang)} #{snapshot.revision}</span><select value={snapshot.revision} onChange={e => run(async () => setSnapshot(await request('/' + selected + '/entries/' + snapshot.id + '?revision=' + e.target.value)))}>{snapshot.revisions?.map((r: Obj) => <option key={r.revision} value={r.revision}>{L('第', 'Revision', lang)} {r.revision} · {stamp(r.saved, lang)}</option>)}</select></div>
+        <details><summary>{L('快照内容与历史', 'Snapshot content & history', lang)}</summary><pre>{JSON.stringify({source_job_id: snapshot.current_job_id, demo_hash: snapshot.snapshot?.demo_hash, modules: Object.fromEntries(Object.entries(snapshot.snapshot?.modules || {}).map(([k, v]: [string, any]) => [k, {status: v.status, metrics: v.metrics?.length, evidence: v.evidence?.length}]))}, null, 2)}</pre></details>
+      </section>}
+    </>}
+  </div>;
 }

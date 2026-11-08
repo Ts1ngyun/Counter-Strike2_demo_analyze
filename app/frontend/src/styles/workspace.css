@@ -1,0 +1,19 @@
+/* Horizontal workspace navigation keeps map and evidence canvases wide. */
+.app-shell { display:block; }
+.sidebar { position:relative; width:100%; min-width:0; height:auto; padding:16px 30px 0; display:grid; grid-template-columns:190px minmax(0,1fr) auto; gap:24px; align-items:center; border-right:0; border-bottom:1px solid var(--border-strong); }
+.sidebar .rail-caption,.sidebar .local-note,.sidebar .rail-module { display:none; }
+.sidebar nav { flex-direction:row; align-self:stretch; }
+.sidebar .nav-item { display:flex; gap:10px; width:auto; flex:1; border-left:0; border-bottom:3px solid transparent; padding:12px; }
+.sidebar .nav-item.selected { border-bottom-color:var(--accent); background:var(--accent-soft); }
+.sidebar .nav-icon { display:none; }
+.sidebar .sidebar-foot { margin:0; padding:0 0 12px; }
+.sidebar .theme-button { width:auto; }
+.sidebar .theme-button small { display:none; }
+.topbar { position:relative; padding:10px 30px; }
+.page { max-width:1800px; padding-top:22px; }
+.page-head { border-bottom:1px solid var(--border-strong); padding-bottom:22px; margin-bottom:26px; }
+.page-title { letter-spacing:-.04em; }
+[data-workspace="maps"] .page-head,[data-workspace="replay"] .page-head { margin-bottom:16px; }
+[data-workspace="maps"] .page-lede,[data-workspace="replay"] .page-lede { max-width:none; }
+@media(max-width:1100px) { .sidebar { grid-template-columns:160px minmax(0,1fr); gap:10px; padding:10px 18px 0; } .sidebar-foot { display:none; } .sidebar .nav-item { padding:10px 7px; } .sidebar .nav-item .n { display:none; } }
+@media(max-width:760px) { .sidebar { display:none; } .mobile-tabs { overflow-x:auto; justify-content:flex-start; } .mobile-tabs button { flex:1 0 65px; } .topbar { padding:10px 16px; } }

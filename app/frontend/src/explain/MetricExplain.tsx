@@ -2,8 +2,9 @@ import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
 import type {Metric, Obj} from '../app/format';
 import {coverageText, metricDisplay, qualityText} from '../app/format';
-import {glossaryCopy, metricCopy, metricName} from './dictionary';
+import {glossaryCopy, metricCopy, metricName, type MetricCopy} from './dictionary';
 import './explain.css';
+import {useI18n} from '../i18n';
 
 export const PARAM_NAMES: Record<string, string> = {
   trade_seconds: '补枪窗口（秒）',
@@ -43,15 +44,21 @@ type ExplainProps = {
 };
 
 export default function Explain({metricId, term, definition, metric, title, compact, inline}: ExplainProps) {
+  const {lang} = useI18n();
   const [open, setOpen] = useState(false);
   const [pinned, setPinned] = useState(false);
   const [position, setPosition] = useState({left: 0, top: 0, bottom: null as number | null, width: 380, above: false, maxHeight: 520});
   const trigger = useRef<HTMLButtonElement | null>(null);
   const popover = useRef<HTMLDivElement | null>(null);
   const closeTimer = useRef<number | null>(null);
+  const suppressFocus = useRef(false);
 
-  const copy = metricId ? metricCopy(metricId, definition) : glossaryCopy(term || '');
-  const resolvedTitle = title || (metricId ? metricName(metricId, definition) : copy.name);
+  const copy: MetricCopy = metricId
+    ? (lang === 'en' && definition?.definition_en
+      ? {name: definition.title_en || definition.title || metricId, oneLine: definition.definition_en}
+      : metricCopy(metricId, definition))
+    : glossaryCopy(term || '', lang);
+  const resolvedTitle = title || (metricId ? (lang === 'en' && definition?.title_en ? definition.title_en : metricName(metricId, definition)) : copy.name);
   const display = metric ? metricDisplay(metric) : null;
 
   function place() {
@@ -91,9 +98,11 @@ export default function Explain({metricId, term, definition, metric, title, comp
     };
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
+        suppressFocus.current = true;
         setPinned(false);
         setOpen(false);
         trigger.current?.focus();
+        requestAnimationFrame(() => { suppressFocus.current = false; });
       }
     };
     document.addEventListener('pointerdown', onPointer);
@@ -129,7 +138,7 @@ export default function Explain({metricId, term, definition, metric, title, comp
         aria-haspopup="dialog"
         onMouseEnter={() => show(80)}
         onMouseLeave={hide}
-        onFocus={() => setOpen(true)}
+        onFocus={() => { if (!suppressFocus.current) setOpen(true); }}
         onBlur={() => { if (!pinned) setOpen(false); }}
         onClick={event => {
           event.preventDefault();

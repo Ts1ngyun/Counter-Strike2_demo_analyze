@@ -66,19 +66,25 @@ def analyze(ctx,p,cancel,progress):
                 record={**base,**chosen,'candidate_ids':[c['target_id'] for c in candidates],'ambiguous_candidates':len(candidates)>1,'judgement':state,'quality':'estimated','weight_seconds':dt,'reason':'事件邻近窗口；前方锥角按距离、SteamID 确定候选；近似头位；可见性与实时致盲状态未知，不代表真实预瞄成绩','blind_state':'unknown','threshold':g['tolerance'],'values':g}
                 record['distance_bucket']=distance_bucket(g['distance'])
                 evidence.append(record);groups[(pid,None,None,None)].append(record);groups[(pid,g['self_pose'],g['target_pose'],None)].append(record);groups[(pid,None,None,record['distance_bucket'])].append(record)
+                if record.get('team') in (2,3):
+                    groups[(pid,None,None,record['team'])].append(record)
     metrics=[]
     distributions=[]
     for (pid,sp,tp,dist),rows in groups.items():
+        # The fourth key is overloaded for distance scopes in legacy metrics;
+        # actual team scopes are exposed separately below with no distance bin.
+        team=dist if dist in (2,3) else None
         scope={'player_id':pid}
         if sp:scope.update(self_pose=sp,target_pose=tp)
-        if dist:scope['distance_bucket']=dist
+        if dist and team is None:scope['distance_bucket']=dist
+        if team is not None:scope['team']=team
         den=sum(x['weight_seconds'] for x in rows);eligible=totals[pid] if not sp and not dist else den
         refs=[x['evidence_id'] for x in rows]
         for name,key in [('head_in_band_time','in_band'),('head_high_time','high'),('head_low_time','low')]:
             n=sum(x['weight_seconds'] for x in rows if x['judgement']==key)
-            metrics.append(metric(MID,name,ratio(n,den),scope,'ratio',n=n,d=den,eligible=eligible,unknown=max(0,eligible-den),quality='estimated',sample_unit='second',evidence=refs,method='按连续观测时间加权；仅候选条件下的估计',limitations=['无地图可见性验证','头部/眼位为实验线性姿态模型','动画骨骼、攀爬/完整换弹标志不可用','多目标按距离选取，保留歧义']))
+            metrics.append(metric(MID,name,ratio(n,den),scope,'ratio',n=n,d=den,eligible=eligible,unknown=max(0,eligible-den),quality='estimated',side_basis='both' if team is None else 'observed_round_roster',sample_unit='second',evidence=refs,method='按连续观测时间加权；仅候选条件下的估计',limitations=['无地图可见性验证','头部/眼位为实验线性姿态模型','动画骨骼、攀爬/完整换弹标志不可用','多目标按距离选取，保留歧义']))
         for q in (.5,.9):
-            m=metric(MID,'head_abs_error_p'+str(int(q*100)),weighted_quantile([abs(x['vertical_error']) for x in rows],[x['weight_seconds'] for x in rows],q),scope,'degrees',eligible=len(rows),quality='estimated',evidence=refs);m['aggregation']='duration_weighted_quantile';metrics.append(m)
+            m=metric(MID,'head_abs_error_p'+str(int(q*100)),weighted_quantile([abs(x['vertical_error']) for x in rows],[x['weight_seconds'] for x in rows],q),scope,'degrees',eligible=len(rows),quality='estimated',side_basis='both' if team is None else 'observed_round_roster',evidence=refs);m['aggregation']='duration_weighted_quantile';metrics.append(m)
         if not sp and not dist:
             edges=[0,.5,1,2,5,10,20,90,180]
             counts,_=np.histogram([abs(x['vertical_error']) for x in rows],bins=edges,weights=[x['weight_seconds'] for x in rows])

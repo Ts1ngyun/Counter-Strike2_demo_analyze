@@ -1,8 +1,9 @@
 {
   "id": "combat_review",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "contract_version": 1,
   "title": "交战与死亡复盘",
+  "title_en": "Combat & death review",
   "status": "active",
   "enabled": true,
   "description": "事件支持的复盘片段、时间线及人工标注；不自动判错",

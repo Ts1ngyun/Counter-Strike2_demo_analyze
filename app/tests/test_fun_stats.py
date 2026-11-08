@@ -5,6 +5,7 @@ becomes zero, per-metric unknown/coverage, flash identity requires a valid
 entity or detonation, native team wins over detonation team, and agreement with
 the flash module's teammate ledger on the same fixture.
 """
+import json
 import pandas as pd
 import pytest
 
@@ -15,7 +16,9 @@ from backend.modules.utility_analysis.analyzer import analyze as flash_analyze
 class Context:
     def __init__(self, events, native=True, extracted=True, rounds=None):
         self.events = events
-        self.rounds_data = rounds or [{'round_id': 'r001', 'complete': True}]
+        self.rounds_data = rounds or [{'round_id': 'r001', 'complete': True, 'participants_json': json.dumps([
+            {'player_id': '1', 'team_num': 2}, {'player_id': '2', 'team_num': 2},
+            {'player_id': '3', 'team_num': 3}, {'player_id': '4', 'team_num': 3}])}]
         self.meta = {'tick_seconds': 0.015625, 'event_inventory': {
             'requested': ['flashbang_detonate', 'player_blind'],
             'available': ['player_blind'] if native else [],
@@ -121,6 +124,36 @@ def test_missing_native_stream_is_unknown_not_zero():
         assert metric['quality'] == 'unknown', mid
     assert result['status'] == 'partial'
     assert result['details']['event_support']['native_blind_available'] is False
+
+
+def test_side_grouping_is_capability_not_permanent_false():
+    rounds = [
+        {'round_id': 'r001', 'complete': True, 'participants_json': json.dumps([
+            {'player_id': '1', 'team_num': 2}, {'player_id': '2', 'team_num': 2},
+            {'player_id': '3', 'team_num': 3}, {'player_id': '4', 'team_num': 3}])},
+        {'round_id': 'r002', 'complete': True, 'participants_json': json.dumps([
+            {'player_id': '1', 'team_num': 3}, {'player_id': '2', 'team_num': 3},
+            {'player_id': '3', 'team_num': 2}, {'player_id': '4', 'team_num': 2}])},
+    ]
+    events = [det('det:1', tick=100, rid='r001'), blind('blind:1', tick=100, rid='r001', victim='2', thrower_team=2, victim_team=2),
+              det('det:2', tick=200, rid='r002'), blind('blind:2', tick=200, rid='r002', victim='2', thrower_team=3, victim_team=3)]
+    result = run(events, rounds=rounds)
+    sides = [m for m in result['metrics'] if m['metric_id'] == 'teammate_flash_effects' and m['scope'].get('player_id') == '1' and m['scope'].get('team') in (2, 3)]
+    assert result['details']['side_support']['supported'] is True
+    assert {m['scope']['team'] for m in sides} == {2, 3}
+    assert all(m['value'] == 1 and m['quality'] == 'observed' for m in sides)
+    # The same capability must remain explicit when the native stream is absent;
+    # side metrics are unknown, not silently skipped or zero.
+    missing = run([det()], rounds=rounds, native=False)
+    unknown_sides = [m for m in missing['metrics'] if m['metric_id'] == 'teammate_flash_effects' and m['scope'].get('team') in (2, 3)]
+    assert missing['details']['side_support']['supported'] is False
+    assert {m['scope']['team'] for m in unknown_sides} == {2, 3}
+    assert all(m['value'] is None and m['quality'] == 'unknown' for m in unknown_sides)
+    # Complete native support with zero blind events is a real zero, both sides.
+    zero = run([det()], rounds=rounds)
+    zero_sides = [m for m in zero['metrics'] if m['metric_id'] == 'teammate_flash_effects' and m['scope'].get('team') in (2, 3)]
+    assert zero['details']['side_support']['supported'] is True
+    assert all(m['value'] == 0 and m['quality'] == 'observed' for m in zero_sides)
 
 
 def test_zero_is_kept_when_native_stream_is_complete():

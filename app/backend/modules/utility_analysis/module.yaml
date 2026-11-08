@@ -1,8 +1,9 @@
 {
   "id": "utility_analysis",
-  "version": "2.0.1",
+  "version": "2.1.0",
   "contract_version": 1,
   "title": "闪光弹分析",
+  "title_en": "Flash analysis",
   "status": "active",
   "enabled": true,
   "description": "逐颗闪光的敌我影响、游戏闪助与闪后击杀关联；原生事件优先，状态变化谨慎推导",

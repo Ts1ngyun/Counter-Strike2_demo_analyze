@@ -1,8 +1,9 @@
 {
   "id": "fun_stats",
-  "version": "1.0.2",
+  "version": "1.1.0",
   "contract_version": 1,
   "title": "趣味统计",
+  "title_en": "Fun stats",
   "status": "active",
   "enabled": true,
   "description": "闪到队友的简明汇总；只用原生致盲事件，不用伤害或状态推断失明",

@@ -19,6 +19,7 @@ Rules that the data contract forces on this module:
   only once per (flash, teammate) pair and never integrated over ticks.
 """
 from collections import Counter, defaultdict
+import json
 import math
 
 from ...core.common import check_cancel, clean, metric
@@ -84,11 +85,25 @@ def analyze(ctx, parameters, cancellation, progress):
                     for x in clean(ctx.query('players').to_dict('records'))}
     participants.discard(None)
 
+    rounds = ctx.rounds()
+    side_rounds = Counter()
+    for r in rounds:
+        if not r.get('complete'):
+            continue
+        try:
+            roster = json.loads(r.get('participants_json') or '[]')
+        except Exception:
+            roster = []
+        for person in roster:
+            pid = valid_id(person.get('player_id') or person.get('steamid'))
+            team = team_of(person.get('team_num'))
+            if pid and team:
+                side_rounds[(pid, team)] += 1
     records, detonations = [], []
     unattributable, ambiguous, unpaired, conflicts = [], [], [], []
     excluded = Counter()
     zero_duration = 0
-    for r in ctx.rounds():
+    for r in rounds:
         check_cancel(cancellation)
         if not r.get('complete'):
             excluded[r.get('phase', 'incomplete')] += 1
@@ -326,6 +341,55 @@ def analyze(ctx, parameters, cancellation, progress):
             limitations=['原生致盲事件缺失或配对歧义时不判定为没有闪到队友，计入 unknown',
                          '只统计完整正式回合内的引爆']))
 
+    # Exact side variants use the native event's thrower team, not current team
+    # names. Missing thrower team is excluded from both sides and remains
+    # visible as unknown for the Both metric; it is never assigned by guesswork.
+    for pid in sorted(participants):
+        for team in (2, 3):
+            own = [r for r in records if r['player_id'] == pid and r['thrower_team'] == team]
+            own_effects = [e for e in effects if e['player_id'] == pid and e['thrower_team'] == team]
+            if not side_rounds.get((pid, team)):
+                continue
+            unknown_records = [x for x in own if x['relation'] == 'unknown' or x['identity'] is None]
+            teammates = {x['target_id'] for x in own_effects}
+            known_seconds = [x for x in own_effects if x['duration'] is not None]
+            missing_seconds = [x for x in own_effects if x['duration'] is None]
+            refs = [x['evidence_id'] for x in own_effects]
+            scope = {'player_id': pid, 'team': team}
+            quality = ('unknown' if not native_available or unknown_records
+                       else 'estimated' if missing_seconds else 'observed')
+            metrics.append(metric(
+                MID, 'teammate_flash_effects', len(own_effects) if native_available and (own_effects or not unknown_records) else None, scope,
+                eligible=len(own), evaluated_count=len(own) - len(unknown_records), unknown=len(unknown_records),
+                quality=quality, sample_unit='blind_effect', evidence=refs, side_basis='observed_round_roster',
+                method='该实际阵营的原生致盲记录；按（闪光身份, 队友）去重',
+                limitations=['缺失投掷者阵营的记录不分配至任一侧；仍保留在 Both 的 unknown']))
+            metrics.append(metric(
+                MID, 'teammates_flashed', len(teammates) if native_available and (teammates or not unknown_records) else None, scope,
+                eligible=len(own), evaluated_count=len(own) - len(unknown_records), unknown=len(unknown_records),
+                quality=quality, sample_unit='teammate', evidence=refs, side_basis='observed_round_roster',
+                method='该 side 被该玩家闪光致盲过的不同队友数'))
+            if not native_available:
+                seconds_value, seconds_quality = None, 'unknown'
+            elif known_seconds:
+                seconds_value = round(sum(x['duration'] for x in known_seconds), 3)
+                seconds_quality = 'observed' if not missing_seconds and not unknown_records else 'estimated'
+            else:
+                seconds_value, seconds_quality = (0.0, 'observed') if not missing_seconds and not unknown_records else (None, 'unknown')
+            metrics.append(metric(
+                MID, 'teammate_blind_seconds', seconds_value, scope, unit='second',
+                eligible=len(own_effects), evaluated_count=len(known_seconds),
+                unknown=len(missing_seconds) + len(unknown_records), quality=seconds_quality,
+                sample_unit='blind_effect', evidence=refs, side_basis='observed_round_roster',
+                method='该 side 每（闪光, 队友）记录一次时长再求和'))
+            incident_ids = {x['detonation_event_id'] for x in own_effects if x['detonation_event_id']}
+            metrics.append(metric(
+                MID, 'teammate_flash_incidents', len(incident_ids) if native_available and not unknown_records else None, scope,
+                eligible=len(own), evaluated_count=len(own) - len(unknown_records), unknown=len(unknown_records),
+                quality='observed' if native_available and not unknown_records else 'unknown',
+                sample_unit='detonation', evidence=refs, side_basis='observed_round_roster',
+                method='该 side 至少致盲一名队友的闪光颗数'))
+
     breakdown = {}
     for effect in effects:
         key = (effect['player_id'], effect['target_id'])
@@ -356,6 +420,9 @@ def analyze(ctx, parameters, cancellation, progress):
         '完整正式回合之外（热身、重开、回放结束、不完整回合）不计入。']
     return {'status': status, 'metrics': metrics, 'evidence': evidence,
             'details': {
+                'side_support': {'supported': native_available, 'teams': [2, 3] if native_available else [], 'basis': 'native_blind_event_thrower_team',
+                                 'reason': None if native_available else '本解析器未提供或未返回原生 player_blind 事件；分侧值保持 unknown，不伪造为 0',
+                                 'reason_en': None if native_available else 'The extractor did not advertise or return native player_blind events; side values stay unknown, never zero'},
                 'teammate_flashes': [{k: v for k, v in x.items() if k != 'evidence_id'} for x in effects],
                 'per_teammate': per_teammate,
                 'native_blind_records': len(records),
@@ -366,6 +433,8 @@ def analyze(ctx, parameters, cancellation, progress):
                 'unpaired_blind_events': unpaired,
                 'unmatched_blind_events': unattributable + ambiguous + unpaired,
                 'event_support': {'detonation_extracted': detonation_available,
+                                  'native_blind_requested': 'player_blind' in requested,
+                                  'native_blind_advertised': 'player_blind' in available,
                                   'native_blind_available': native_available},
                 'excluded': dict(excluded),
                 'notes': notes}}

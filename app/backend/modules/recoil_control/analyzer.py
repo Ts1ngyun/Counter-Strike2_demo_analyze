@@ -73,7 +73,7 @@ def analyze(ctx,p,cancel,progress):
             if any(x['pre'] is None or x['pre'].get('is_airborne') is not False or x['pre'].get('speed_xy') is None for x in curve):reasons.append('运动/连续状态异常')
             if any(v is None for v in views):reasons.append('视角缺失')
             category='automatic_sequence' if burst['weapon_group'] in ('rifle','smg') else 'single_fire_sequence'
-            row={'evidence_id':burst['burst_id'],'round_id':rid,'player_id':pid,'tick':burst['tick'],'end_tick':burst['end_tick'],'weapon':burst['weapon'],'weapon_group':burst['weapon_group'],'weapon_handle':burst['weapon_handle'],'kind':'view_trajectory','category':category,'shot_count':burst['shot_count'],'judgement':'descriptive' if not reasons else 'excluded','view_pitch_delta':float(wrap(views[-1]-views[0])) if not reasons else None,'curve':curve,'quality':'observed','reason':'；'.join(reasons) or '仅描述玩家视角轨迹；跟枪贡献、随机散布和有效 recoil 未分解','raw_field_paths':['pitch','yaw','CCSPlayerPawn.CCSPlayer_AimPunchServices.m_predictableBaseAngle','Weapon.m_flRecoilIndex','weapon_fire'],'limitations':['有效 recoil 缺失；不生成压枪成功率','无法可靠识别换目标，故不扣除跟枪','射击模式不可用；恢复间隔为武器分组实验规则','raw baseAngle 仅供检查，绝不加入补偿公式'],'sample_semantics':'per-shot previous tick end; not actual rendered crosshair','event_refs':[x['shot_id'] for x in seq]}
+            row={'evidence_id':burst['burst_id'],'round_id':rid,'player_id':pid,'tick':burst['tick'],'end_tick':burst['end_tick'],'weapon':burst['weapon'],'weapon_group':burst['weapon_group'],'weapon_handle':burst['weapon_handle'],'kind':'view_trajectory','category':category,'shot_count':burst['shot_count'],'team':(json.loads(seq[0]['pre_json']) or {}).get('team_num') if seq else None,'judgement':'descriptive' if not reasons else 'excluded','view_pitch_delta':float(wrap(views[-1]-views[0])) if not reasons else None,'curve':curve,'quality':'observed','reason':'；'.join(reasons) or '仅描述玩家视角轨迹；跟枪贡献、随机散布和有效 recoil 未分解','raw_field_paths':['pitch','yaw','CCSPlayerPawn.CCSPlayer_AimPunchServices.m_predictableBaseAngle','Weapon.m_flRecoilIndex','weapon_fire'],'limitations':['有效 recoil 缺失；不生成压枪成功率','无法可靠识别换目标，故不扣除跟枪','射击模式不可用；恢复间隔为武器分组实验规则','raw baseAngle 仅供检查，绝不加入补偿公式'],'sample_semantics':'per-shot previous tick end; not actual rendered crosshair','event_refs':[x['shot_id'] for x in seq]}
             states=states_by_player.get(pid,round_states.iloc[:0])
             if not states.empty:states=states[states.tick.between(burst['tick'],burst['end_tick'])]
             row['per_shot_curve']=curve
@@ -96,13 +96,17 @@ def analyze(ctx,p,cancel,progress):
             row['limitations']+=['持续攻击仅指所有已观测 tick 的两个攻击字段一致为真，不能证明采样之间始终按住左键','敌人跑跳/跟枪未分离，不评价压枪准度']
             row['limitations']+=['弹序伤害仅按同 tick 唯一开火关联；无伤害事件不等于空枪，同 tick 多枪不分配伤害','原始伤害可能含溢出，不是有效伤害或弹着点']
             row['reason']+='；'+{'continuous_attack_samples':'观测区间攻击输入持续为真','intermittent_attack_samples':'观测到攻击输入松开或间断','unknown':'攻击输入缺失、字段不一致或轨迹不连续'}[row['attack_input_status']]
-            evidence.append(row);groups[(pid,None)].append(row);groups[(pid,burst['weapon'])].append(row)
+            evidence.append(row);groups[(pid,None,None)].append(row);groups[(pid,burst['weapon'],None)].append(row)
+            if row.get('team') in (2,3):
+                groups[(pid,None,row['team'])].append(row);groups[(pid,burst['weapon'],row['team'])].append(row)
     metrics=[]
-    for (pid,weapon),rows in groups.items():
+    for (pid,weapon,team),rows in groups.items():
         scope={'player_id':pid}
         if weapon:scope['weapon']=weapon
+        if team in (2,3):scope['team']=team
+        side_basis='both' if team is None else 'observed_round_roster'
         known=[x for x in rows if x['judgement']=='descriptive'];refs=[x['evidence_id'] for x in rows]
-        metrics.append(metric(MID,'descriptive_sequences',len(known),scope,eligible=len(rows),unknown=len(rows)-len(known),quality='observed',evidence=refs,sample_unit='sequence'))
-        m=metric(MID,'view_pitch_delta_p50',float(np.median([x['view_pitch_delta'] for x in known])) if known else None,scope,'degrees',eligible=len(rows),unknown=len(rows)-len(known),quality='observed',evidence=refs,limitations=['视角变化不等于压枪能力']);m['aggregation']='sequence_quantile';metrics.append(m)
-        for mid in ['compensation_residual_rms','actual_impact_dispersion']:metrics.append(metric(MID,mid,None,scope,'degrees',eligible=len(rows),unknown=len(rows),quality='unknown',evidence=refs,method='unavailable',limitations=['未还原当前生效 recoil 与视角是否已含 punch','未获取验证落点，不生成假弹道']))
-    return {'status':'partial','metrics':metrics,'evidence':evidence,'details':{'capability_tier':'B','effective_recoil_available':False,'target_compensation':False,'view_includes_punch':'unknown','synthetic_formula_tests_are_not_demo_validation':True,'notes':['逐 tick 展示连续射击中的瞄准方向，并标出开枪、受伤时间。','攻击输入连续观测不等于物理左键持续按下；可筛选连续、间断与未知片段。','对手跑跳和跟枪会改变轨迹；当前只描述动作，不生成压枪准度。']}}
+        metrics.append(metric(MID,'descriptive_sequences',len(known),scope,eligible=len(rows),unknown=len(rows)-len(known),quality='observed',evidence=refs,side_basis=side_basis,sample_unit='sequence'))
+        m=metric(MID,'view_pitch_delta_p50',float(np.median([x['view_pitch_delta'] for x in known])) if known else None,scope,'degrees',eligible=len(rows),unknown=len(rows)-len(known),quality='observed',evidence=refs,side_basis=side_basis,limitations=['视角变化不等于压枪能力']);m['aggregation']='sequence_quantile';metrics.append(m)
+        for mid in ['compensation_residual_rms','actual_impact_dispersion']:metrics.append(metric(MID,mid,None,scope,'degrees',eligible=len(rows),unknown=len(rows),quality='unknown',evidence=refs,side_basis=side_basis,method='unavailable',limitations=['未还原当前生效 recoil 与视角是否已含 punch','未获取验证落点，不生成假弹道']))
+    return {'status':'partial','metrics':metrics,'evidence':evidence,'details':{'side_support':{'supported':True,'teams':[2,3],'basis':'observed_round_roster','reason':None},'capability_tier':'B','effective_recoil_available':False,'target_compensation':False,'view_includes_punch':'unknown','synthetic_formula_tests_are_not_demo_validation':True,'notes':['逐 tick 展示连续射击中的瞄准方向，并标出开枪、受伤时间。','攻击输入连续观测不等于物理左键持续按下；可筛选连续、间断与未知片段。','对手跑跳和跟枪会改变轨迹；当前只描述动作，不生成压枪准度。']}}

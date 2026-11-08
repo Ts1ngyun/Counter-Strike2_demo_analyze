@@ -79,6 +79,9 @@ def analyze(ctx,p,cancel,progress):
             survival=bool(len(last)==1 and last.iloc[0].is_alive and pid not in death_tick)
             s['survived']=int(survival);s['kast']=int(s['kills']>0 or s['assists']>0 or survival or s['traded']>0)
             s['opening_unknown']=int(len(opening)>1)
+            s['multi_kill_rounds']=int(s['kills']>=2)
+            for count in (2,3,4):s[f'multikill_{count}k']=int(s['kills']==count)
+            s['multikill_5k_plus']=int(s['kills']>=5)
             round_counters.append((rid,pid,int(state['team_num']),Counter(s)))
             stats[pid].update(s);sides[(pid,int(state['team_num']))].update(s);multis[pid][str(s['kills'])]+=1
             evidence.append({'evidence_id':f'{rid}:{pid}','round_id':rid,'player_id':pid,'tick':int(r['live_tick']),'end_tick':int(r['end_tick']),'team':int(state['team_num']),'kind':'round_stats','values':dict(s),'event_refs':round_refs[pid],'reason':'参与分母：freeze_end 的存活正式 T/CT 玩家；完整回合；KAST_local=击杀/游戏助攻/存活/5 秒内队友补掉击杀者之一','raw_field_paths':['round_start','round_freeze_end','round_end','player_death','player_hurt','is_alive','team_num']})
@@ -86,6 +89,9 @@ def analyze(ctx,p,cancel,progress):
         scope={'player_id':pid,**scope};rr=s['participated_rounds'];refs=[f"{x['round_id']}:{pid}" for x in evidence if x.get('kind')=='round_stats' and x['player_id']==pid and ('team' not in scope or x['team']==scope['team']) and ('round_id' not in scope or x['round_id']==scope['round_id'])]
         for k in ['kills','deaths','assists','flash_assists','hs_kills','participated_rounds','opening_kills','opening_deaths','grenade_damage_raw']:
             all_metrics.append(metric(MID,k,s[k],scope,unit='hp' if k=='grenade_damage_raw' else 'count',evidence=refs,eligible=rr))
+        for key in ('multikill_2k','multikill_3k','multikill_4k','multikill_5k_plus'):
+            all_metrics.append(metric(MID,key,s[key],scope,evidence=refs,eligible=rr))
+        all_metrics.append(metric(MID,'multi_kill_rate',ratio(s['multi_kill_rounds'],rr),scope,'ratio',n=s['multi_kill_rounds'],d=rr,evidence=refs))
         swing_refs=[e['evidence_id'] for e in evidence if e.get('kind')=='round_swing' and e['player_id']==pid
                     and ('round_id' not in scope or e['round_id']==scope['round_id'])
                     and any(ref==f"{e['round_id']}:{pid}" for ref in refs)]
@@ -108,4 +114,4 @@ def analyze(ctx,p,cancel,progress):
     for (pid,side),s in sides.items():emit(pid,s,{'team':side})
     for (pid,w),s in weapons.items():
         for k in ['kills','hs_kills','raw_damage']:all_metrics.append(metric(MID,k,s[k],{'player_id':pid,'weapon':w},unit='hp' if k=='raw_damage' else 'count',eligible=s['kills'],evidence=[e['evidence_id'] for e in evidence if e['player_id']==pid and e.get('weapon')==w]))
-    return {'status':'partial' if any(s['effective_unknown'] for s in stats.values()) else 'succeeded','metrics':all_metrics,'evidence':evidence,'details':{'highlights':highlights,'round_stats':round_stats,'round_stats_schema_version':1,'multi_kill_round_distribution':dict(multis),'excluded':dict(excluded),'official_rounds':eligible_rounds,'participants':sorted(participants)}}
+    return {'status':'partial' if any(s['effective_unknown'] for s in stats.values()) else 'succeeded','metrics':all_metrics,'evidence':evidence,'details':{'side_support':{'supported':True,'teams':[2,3],'basis':'observed_round_roster','reason':None},'highlights':highlights,'round_stats':round_stats,'round_stats_schema_version':1,'multi_kill_round_distribution':dict(multis),'excluded':dict(excluded),'official_rounds':eligible_rounds,'participants':sorted(participants)}}

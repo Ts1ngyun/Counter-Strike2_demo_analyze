@@ -1,34 +1,42 @@
-.match-highlights { padding:24px; }
-.highlight-tabs { display:flex; gap:4px; background:var(--surface-2); border:1px solid var(--border); padding:4px; border-radius:12px; }
-.highlight-tabs button { border:0; background:transparent; border-radius:8px; white-space:nowrap; }
-.highlight-tabs button[aria-pressed="true"] { background:var(--accent); color:var(--accent-contrast,#fff); }
-.highlight-help { color:var(--muted); font-size:12px; }
-.duel-head,.duel-item>summary { display:grid; grid-template-columns:minmax(100px,1fr) repeat(3,minmax(65px,100px)); gap:12px; align-items:center; padding:14px 12px; }
-.duel-head { color:var(--muted); font-size:12px; }
-.duel-item { border-top:1px solid var(--border); }
-.duel-item>summary { cursor:pointer; list-style:none; }
-.duel-item>summary::-webkit-details-marker { display:none; }
-.duel-item>summary>span::before { content:'›'; display:inline-block; margin-right:10px; color:var(--accent); }
-.duel-item[open]>summary>span::before { transform:rotate(90deg); }
-.duel-item>summary>span { overflow-wrap:anywhere; }
-.duel-head>*:not(:first-child),.duel-item strong { text-align:center; font-variant-numeric:tabular-nums; }
-.highlight-chips { display:flex; flex-wrap:wrap; gap:6px; }
-.duel-item>.highlight-chips { padding:4px 12px 16px; }
-.highlight-chips button { font-size:12px; padding:6px 9px; }
-.highlight-subhead { display:flex; align-items:center; gap:12px; margin:22px 0 14px; flex-wrap:wrap; }
-.highlight-subhead h3 { margin:0; }
-.multikill-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; }
-.multikill-grid article { padding:18px; border:1px solid var(--border); border-radius:14px; background:linear-gradient(145deg,color-mix(in srgb,var(--accent) 8%,transparent),transparent); }
-.multikill-grid article>span { color:var(--muted); font-size:13px; }
-.multikill-grid article>strong { display:block; font-size:30px; margin:8px 0 14px; font-variant-numeric:tabular-nums; }
-.multikill-grid article>strong small { font-size:12px; font-weight:400; color:var(--muted); }
-.highlight-definition { font-size:12px; }
-.highlight-definition summary { display:grid; place-items:center; border:1px solid var(--border); border-radius:50%; width:22px; height:22px; cursor:pointer; list-style:none; }
-.highlight-definition p { max-width:620px; line-height:1.7; color:var(--muted); }
-.highlight-unknown { font-size:12px; margin-bottom:14px; color:var(--muted); }
-.clutch-table { width:100%; }
-.clutch-table th:first-child { width:65px; }
-.clutch-table th:nth-child(2) { width:110px; }
-.match-highlights .positive { color:var(--ok,#168354); }
-.match-highlights .negative { color:var(--danger,#c94747); }
-@media(max-width:650px) { .match-highlights{padding:16px;} .multikill-grid{grid-template-columns:repeat(2,minmax(0,1fr));} .duel-head,.duel-item>summary{gap:6px;grid-template-columns:minmax(75px,1fr) repeat(3,60px);padding:12px 0;} .clutch-table{min-width:340px;} }
+/* Within-match duels, multi-kills and clutch attempts. */
+.highlights { border-top: 1px solid var(--border-strong); padding-top: 14px; display: flex; flex-direction: column; gap: 10px; }
+.highlights-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+.highlights-head h3 { margin: 4px 0 0; font-size: 16px; }
+.highlights-head p { margin: 3px 0 0; color: var(--muted); font-size: 10px; }
+.highlights-empty { margin: 0; font-size: 11.5px; color: var(--muted); }
+.duel-table { border-top: 1px solid var(--border); }
+.duel-head, .duel-row > summary { display: grid; grid-template-columns: minmax(0, 1fr) 96px 96px 72px; gap: 8px; align-items: center; }
+.duel-head { padding: 6px 4px; border-bottom: 1px solid var(--border); font-family: var(--font-label); font-size: 8.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.duel-head span:not(:first-child) { text-align: right; }
+.duel-row { border-bottom: 1px solid var(--rule-soft); }
+.duel-row > summary { padding: 7px 4px; list-style: none; font-size: 11.5px; }
+.duel-row > summary::-webkit-details-marker { display: none; }
+.duel-row > summary strong { text-align: right; font-family: var(--font-label); font-size: 12px; font-weight: 500; }
+.duel-row > summary strong.positive { color: var(--ok); } .duel-row > summary strong.negative { color: var(--bad); }
+.duel-row > summary:hover { background: var(--surface-2); }
+.duel-events { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px 4px 9px; }
+.duel-events button, .event-links button { min-height: 24px; padding: 2px 7px; font-size: 9.5px; border: 1px solid var(--border); border-radius: var(--r-xs); background: var(--surface); color: var(--text-2); }
+.duel-events button:hover, .event-links button:hover { border-color: var(--accent-border); background: var(--accent-soft); color: var(--accent-ink); }
+.highlights-multi { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 14px; }
+.multi-block { border-top: 1px solid var(--border); padding-top: 8px; min-width: 0; }
+.multi-block-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.multi-block-head h4 { margin: 0; font-size: 12px; }
+.multi-block-head span { font-size: 9px; color: var(--muted); }
+.multi-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; margin-top: 8px; }
+.multi-cards article { border: 1px solid var(--border); padding: 7px; background: var(--surface); }
+.multi-cards article > span { display: block; font-family: var(--font-label); font-size: 8.5px; letter-spacing: .08em; color: var(--muted); }
+.multi-cards strong { display: block; font-family: var(--font-label); font-size: 20px; font-weight: 500; }
+.multi-cards strong small { font-size: 8px; color: var(--muted); }
+.event-links { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 4px; }
+.event-links .positive { color: var(--ok); border-color: var(--ok-border); }
+.clutch-note, .clutch-unknown { margin: 6px 0; font-size: 10px; }
+.clutch-note p, .clutch-unknown li { font-size: 9.5px; color: var(--muted); }
+.clutch-table th, .clutch-table td { padding: 6px 8px; font-size: 10.5px; }
+.clutch-table tbody th { background: transparent; position: static; font-size: 10px; color: var(--text-2); border-bottom: 1px solid var(--border); text-transform: none; letter-spacing: 0; }
+@media (max-width: 900px) {
+  .highlights-multi { grid-template-columns: 1fr; }
+}
+@media (max-width: 620px) {
+  .duel-head, .duel-row > summary { grid-template-columns: minmax(0, 1fr) 54px 54px 44px; gap: 4px; }
+  .multi-cards { grid-template-columns: repeat(2, 1fr); }
+}
