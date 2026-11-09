@@ -1,4 +1,4 @@
-CS2 Demo Lab 1.1.0
+CS2 Demo Lab 1.1.1
 
 Windows x64 运行包：
 1. 完整解压 ZIP，先安装 Python 3.12 x64 并勾选 Add Python to PATH。

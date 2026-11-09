@@ -4,19 +4,32 @@
   "contract_version": 1,
   "title": "人物定位分析",
   "title_en": "Role analysis",
-  "status": "planned",
-  "enabled": false,
-  "description": "",
+  "status": "active",
+  "enabled": true,
+  "description": "基于枪械开火观测的武器使用倾向；不推断战术职责。",
   "requires": {
-    "tables": [],
-    "capabilities": {}
+    "tables": [
+      "events",
+      "rounds"
+    ],
+    "capabilities": {
+      "all_of": [
+        "events"
+      ]
+    }
   },
   "optional_capabilities": [],
   "feature_dependencies": [],
   "raw_fields": [],
   "parameters_schema": "parameters.schema.json",
   "result_schema": "result.schema.json",
-  "metric_ids": [],
-  "views": [],
+  "metric_ids": [
+    "sniper_shot_share",
+    "rifle_shot_share"
+  ],
+  "views": [
+    "summary_cards",
+    "evidence_table"
+  ],
   "order": 4
 }

@@ -66,3 +66,18 @@ def test_warmup_keeps_warmup_phase():
               event('round_end', 80, winner=3), event('player_death', 30, weapon='knife')]
     rounds = mark_knife_rounds(make_rounds(events, 100), events)
     assert rounds[0]['phase'] == 'warmup'
+
+
+def test_duplicate_start_and_out_of_order_round_events():
+    events = [event('round_start', 1), event('round_start', 1),
+              event('round_freeze_end', 90), event('round_end', 80, winner=3)]
+    rounds = make_rounds(events, 100)
+    assert len(rounds) == 1
+    assert not rounds[0]['complete']
+    assert rounds[0]['live_tick'] is None
+
+
+def test_invalid_winner_does_not_complete_round():
+    rounds = make_rounds([event('round_start', 1), event('round_freeze_end', 10),
+                          event('round_end', 80, winner=0)], 100)
+    assert not rounds[0]['complete']

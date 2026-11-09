@@ -50,9 +50,8 @@ function color(t: number): [number, number, number] {
   return [210, 24, 24];
 }
 
-export default function Heatmap({jobId, playerId, side, lang, mapName}: {jobId: string; playerId: string; side: Side; lang: Lang; mapName?: string}) {
+export default function Heatmap({jobId, playerId, side, lang, mapName, round, rounds, onRound}: {jobId: string; playerId: string; side: Side; lang: Lang; mapName?: string; round: string; rounds: {id: string; label: string}[]; onRound: (id: string) => void}) {
   const [layer, setLayer] = useState('fire');
-  const [round, setRound] = useState('');
   const [floor, setFloor] = useState('all');
   const [normalize, setNormalize] = useState(false);
   const [data, setData] = useState<any>(null);
@@ -94,10 +93,12 @@ export default function Heatmap({jobId, playerId, side, lang, mapName}: {jobId: 
       q.set('x_min', String(bounds.xMin)); q.set('x_max', String(bounds.xMax));
       q.set('y_min', String(bounds.yMin)); q.set('y_max', String(bounds.yMax));
     }
+    setData(null);
     setError('');
     fetch('/api/jobs/' + encodeURIComponent(jobId) + '/spatial?' + q.toString(), {signal: controller.signal})
       .then(async r => { const d = await r.json(); if (!r.ok) throw Error(d.detail || (lang === 'zh' ? '空间数据读取失败' : 'Spatial data failed')); return d; })
-      .then(setData).catch(e => { if (e.name !== 'AbortError') setError(e.message); });
+      .then(d => { if (!controller.signal.aborted) setData(d); })
+      .catch(e => { if (!controller.signal.aborted) setError(e.message); });
     return () => controller.abort();
   }, [inView, jobId, playerId, side, layer, round, floor, normalize, bounds, lang, hasFloors, z.z_min, z.z_max]);
 
@@ -137,17 +138,17 @@ export default function Heatmap({jobId, playerId, side, lang, mapName}: {jobId: 
   }, [data]);
 
   const total = data?.total ?? null;
-  const rounds = data?.round_count ?? null;
+  const roundCount = data?.round_count ?? null;
   return <div className="heatmap-block" ref={hostRef}>
     <div className="heatmap-toolbar">
       <label><span>{L('图层', 'Layer', lang)}</span><select value={layer} onChange={e => setLayer(e.target.value)}>
         <option value="fire">{L('射击', 'Shots', lang)}</option><option value="death">{L('死亡', 'Deaths', lang)}</option>
         <option value="utility">{L('投掷/爆开', 'Utility', lang)}</option><option value="throw">{L('投掷点', 'Throws', lang)}</option>
       </select></label>
-      <label><span>{L('回合', 'Round', lang)}</span><select value={round} onChange={e => setRound(e.target.value)}><option value="">{L('全部', 'All', lang)}</option>{(data?.rounds || []).map((r: string) => <option key={r} value={r}>{r.replace('r0','R').replace('r','R')}</option>)}</select></label>
+      <label><span>{L('回合', 'Round', lang)}</span><select value={round} onChange={e => onRound(e.target.value)}><option value="">{L('全部', 'All', lang)}</option>{rounds.map(r => <option key={r.id} value={r.id}>{r.label}</option>)}</select></label>
       <label><span>{L('楼层', 'Floor', lang)}{!hasFloors && <small className="heatmap-floor-unknown"> · {L('未知', 'unknown', lang)}</small>}</span><select value={floor} onChange={e => setFloor(e.target.value)}><option value="all">{L('全部', 'All', lang)}</option><option value="upper" disabled={!hasFloors}>{L('上层', 'Upper', lang)}</option><option value="lower" disabled={!hasFloors}>{L('下层', 'Lower', lang)}</option></select></label>
       <label className="heatmap-check"><input type="checkbox" checked={normalize} onChange={e => setNormalize(e.target.checked)} />{L('按百回合归一化', 'Per 100 rounds', lang)}</label>
-      <span className="heatmap-count">{total === null ? L('读取中…', 'Loading…', lang) : `${total} ${L('个事件', 'events', lang)} · ${rounds ?? '—'} ${L('回合', 'rounds', lang)}`}</span>
+      <span className="heatmap-count">{total === null ? L('读取中…', 'Loading…', lang) : `${total} ${L('个事件', 'events', lang)} · ${roundCount ?? '—'} ${L('回合', 'rounds', lang)}`}</span>
     </div>
     <div className="heatmap-canvas-wrap" style={mapName ? {backgroundImage: `url(/maps/${mapName}.png)`} : undefined}>
       <canvas ref={canvasRef} className="heatmap-canvas" aria-label={L('事件位置连续密度热力图', 'Continuous event-density heatmap', lang)} />
@@ -158,7 +159,7 @@ export default function Heatmap({jobId, playerId, side, lang, mapName}: {jobId: 
     </div>
     <div className="heatmap-foot">
       <span className="heatmap-legend"><i />{L('低密度', 'low', lang)}<b />{L('高密度', 'high', lang)}</span>
-      <span>{L('高斯平滑仅表示事件密度，不是实际轨迹；底图版本可能和 demo 不同。', 'Gaussian smoothing shows event density, not a path. The radar version may differ from the demo.', lang)}</span>
+      <span>{L('高斯平滑把单个事件扩散到附近。颜色表示当前筛选内的相对密度，各筛选的颜色不可直接比较。底图版本可能与录像不同。', 'Gaussian smoothing spreads each event over nearby cells. Colours show relative density within the current selection. The radar version may differ from the demo.', lang)}</span>
       {data?.clipped ? <span>{L('超出底图范围', 'clipped', lang)}: {data.clipped}</span> : null}
     </div>
   </div>;

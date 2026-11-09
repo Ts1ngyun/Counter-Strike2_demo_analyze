@@ -1,4 +1,5 @@
 """Explicit multi-player local archives; selected-player snapshots survive job cleanup."""
+from ..services.match_eligibility import knife_only
 import json
 import sqlite3
 import time
@@ -67,6 +68,8 @@ def require_profile(con, profile_id):
 
 
 def player_snapshot(result, player_id):
+    if knife_only(result):
+        raise HTTPException(422, "整场纯近战对局不能收录到档案；请分析正式比赛")
     player = next((p for p in result['players'] if str(p['player_id']) == player_id), None)
     if not player:
         raise HTTPException(422, '所选 SteamID 不在这场比赛中')
@@ -75,6 +78,9 @@ def player_snapshot(result, player_id):
         metrics = [m for m in module.get('metrics', []) if str(m.get('scope', {}).get('player_id')) == player_id]
         evidence = [e for e in module.get('evidence', []) if str(e.get('player_id')) == player_id]
         modules[mid] = {'status': module.get('status'), 'metrics': metrics, 'evidence': evidence}
+        if mid == 'player_ability':
+            modules[mid]['details'] = {k: v for k, v in module.get('details', {}).items()
+                                       if k in ('metric_groups', 'formulas', 'limitations', 'side_support', 'awards', 'awards_by_side')}
     if not any(m['metrics'] or m['evidence'] for m in modules.values()):
         raise HTTPException(422, '该玩家没有可保存的分析数据；请先为这个 ID 完成分析')
     # Deliberately omit full facts paths and unrelated players' metrics.
@@ -120,7 +126,7 @@ def compact_summary(snapshot):
         evidence = [{k:e.get(k) for k in ('evidence_id','tags','algorithm_version','parameter_snapshot','tick','round_id','reason')}
                     for e in module.get('evidence',[]) if mid == 'combat_review']
         modules[mid] = {'metrics':metrics,'evidence':evidence}
-    return {**{k:snapshot.get(k) for k in ('player','map_name','patch_version','contract_version')},'modules':modules}
+    return {**{k:snapshot.get(k) for k in ('player','map_name','patch_version','contract_version')},'modules':modules, 'knife_only':knife_only(snapshot)}
 
 
 @router.get('')
@@ -209,6 +215,8 @@ def summarize(rows, map_name=None, player_id=None):
     entries, groups, players, patterns = [], {}, {}, {}
     for row in rows:
         snapshot = json.loads(row['summary'])
+        if snapshot.get('knife_only') or ('snapshot' in row.keys() and knife_only(json.loads(row['snapshot']))):
+            continue
         pid = row['player_id']
         players[pid] = snapshot['player'].get('name') or pid
         if player_id and pid != player_id or map_name and snapshot.get('map_name') != map_name:
@@ -283,7 +291,7 @@ def get_profile(profile_id: str, player_id: str | None = None, map_name: str | N
     with connect() as con:
         profile = require_profile(con, profile_id)
         # Migrate older archives lazily, one snapshot at a time.
-        for row in con.execute('SELECT id FROM entries WHERE profile_id=? AND summary IS NULL', (profile_id,)).fetchall():
+        for row in con.execute("SELECT id FROM entries WHERE profile_id=? AND (summary IS NULL OR json_type(summary, '$.knife_only') IS NULL)", (profile_id,)).fetchall():
             old = con.execute('SELECT snapshot FROM entries WHERE id=?', (row['id'],)).fetchone()
             con.execute('UPDATE entries SET summary=? WHERE id=?', (dumps(compact_summary(json.loads(old['snapshot']))),row['id']))
         rows = con.execute('SELECT id,profile_id,demo_hash,player_id,job_id,saved,revision,hidden,summary FROM entries WHERE profile_id=?'+('' if include_hidden else ' AND hidden=0')+' ORDER BY saved', (profile_id,)).fetchall()
@@ -365,6 +373,8 @@ def get_player_ability(profile_id: str, player_id: str, side: str = Query(defaul
     side_num = {'T': 2, 'CT': 3}.get(side)
     for row in rows:
         snap = json.loads(row['snapshot'])
+        if knife_only(snap):
+            continue
         if map_name and snap.get('map_name') != map_name:
             continue
         if saved_after is not None and row['saved'] < saved_after:
@@ -376,7 +386,8 @@ def get_player_ability(profile_id: str, player_id: str, side: str = Query(defaul
             continue
         metrics = [m for m in module.get('metrics', [])
                    if str(m.get('scope', {}).get('player_id')) == player_id
-                   and (side_num is None or m.get('scope', {}).get('team') == side_num)]
+                   and m.get('scope', {}).get('team') == side_num
+                   and not m.get('scope', {}).get('round_id')]
         filtered.append((row, metrics, module.get('details', {})))
     if not filtered:
         return {'status': 'needs_refresh', 'player_id': player_id, 'side': side, 'groups': [],
@@ -390,7 +401,7 @@ def get_player_ability(profile_id: str, player_id: str, side: str = Query(defaul
     snap = json.loads(latest['snapshot'])
     return {'status': 'ready', 'player_id': player_id, 'side': side, 'job_id': latest['job_id'],
             'saved': latest['saved'], 'revision': latest['revision'], 'map_name': snap.get('map_name'),
-            'groups': groups, 'awards': details.get('awards'), 'awards_scope': 'both',
+            'groups': groups, 'awards': details.get('awards_by_side', {}).get(side, details.get('awards') if side == 'both' else None), 'awards_scope': side,
             'formulas': details.get('formulas'), 'limitations': details.get('limitations', []),
             'source_count': len(filtered)}
 

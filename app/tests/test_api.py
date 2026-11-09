@@ -7,7 +7,7 @@ from backend.adapters.demo.container import scan
 client=TestClient(app)
 def test_health():assert client.get('/api/health').json()['ok']
 def test_bad_magic():assert client.post('/api/upload',files={'file':('bad.dem',b'wrong'*20,'application/octet-stream')}).status_code==400
-def test_planned_upload_denied():assert client.post('/api/upload',data={'config':json.dumps({'modules':['role_analysis']})},files={'file':('x.dem',b'PBDEMS2\0'+b'\0'*10)}).status_code==422
+def test_planned_upload_denied():assert client.post('/api/upload',data={'config':json.dumps({'modules':['positioning_analysis']})},files={'file':('x.dem',b'PBDEMS2\0'+b'\0'*10)}).status_code==422
 def test_csrf():assert client.post('/api/aggregate',json={},headers={'Origin':'https://evil.invalid'}).status_code==403
 def test_dns_rebinding():assert client.get('/api/health',headers={'Host':'evil.invalid'}).status_code==403
 def test_truncated_container(tmp_path):
@@ -30,3 +30,9 @@ def test_batch_uses_total_numerator_and_denominator(monkeypatch):
     assert r['distinct_demos']==2
     m=r['metrics'][0]
     assert m['value']==10/12 and m['denominator']==12 and m['evaluated_count']==12
+
+
+def test_aggregate_excludes_pure_knife_results(monkeypatch):
+    from backend import main
+    monkeypatch.setattr(main, 'result_of', lambda _: {'rounds': [{'phase': 'knife'}]})
+    assert client.post('/api/aggregate', json={'job_ids': ['knife']}).json()['metrics'] == []

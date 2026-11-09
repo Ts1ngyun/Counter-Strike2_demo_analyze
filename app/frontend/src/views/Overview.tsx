@@ -4,6 +4,7 @@ import {Badge, Callout, EmptyState, Segmented} from '../ui/primitives';
 import Explain from '../explain/MetricExplain';
 import {exclusionText, formatNumber, metricDisplay, phaseText, statusText} from '../app/format';
 import type {Job, Metric, Obj, Result} from '../app/format';
+import {roundNumber} from '../components/analysis';
 import './overview.css';
 import {L, useI18n} from '../i18n';
 
@@ -88,6 +89,7 @@ export default function Overview({
     if (!result) return [] as {team: number; name: string; score: number}[];
     const map = new Map<number, {team: number; name: string; score: number}>();
     for (const state of result.demo.final_state || []) {
+      if (![2, 3].includes(state.team_num)) continue;
       if (!map.has(state.team_num)) map.set(state.team_num, {team: state.team_num, name: state.team_clan_name || '未知队伍', score: state.team_rounds_total});
     }
     return Array.from(map.values()).sort((a, b) => a.team - b.team);
@@ -328,9 +330,9 @@ export default function Overview({
                 const display = String(round.score_after_total ?? '—');
                 return (
                   <button type="button" role="listitem" key={round.round_id} className={'round-chip' + (round.complete ? '' : ' excluded')}
-                    aria-label={`${T('第','Round')} ${round.round_number || round.round_id} ${T('回合，胜方','— winner')} ${round.winner_clan || T('未知','unknown')}${round.winner_side ? ' · ' + round.winner_side : ''} · ${display}${round.complete ? '' : ' · ' + T('未计入','excluded')}`}
+                    aria-label={`${T('回合','Round')} ${roundNumber(round)} · ${T('胜方','winner')} ${round.winner_clan || T('未知','unknown')}${round.winner_side ? ' · ' + round.winner_side : ''} · ${display}${round.complete ? '' : ' · ' + T('未计入','excluded')}`}
                     onClick={() => onOpenAnalysis({round: round.round_id, scope: 'round'})}>
-                    <span className="round-id">R{round.round_number || String(round.round_id).replace(/^r0*/, '')}</span>
+                    <span className="round-id">R{roundNumber(round)}</span>
                     <span className="round-winner">{round.winner_clan ? round.winner_clan + (round.winner_side ? ' · ' + round.winner_side : '') : (round.complete ? T('胜队未知','winner unknown') : phaseText(round.phase))}</span>
                     <strong>{display}</strong>
                   </button>
@@ -340,7 +342,7 @@ export default function Overview({
             {showExcluded && (
               <div className="excluded-list">
                 {excludedRounds.length ? excludedRounds.map(round => (
-                  <div className="excluded-item" key={round.round_id}><strong>R{round.round_number || String(round.round_id).replace(/^r0*/, '')}</strong><span>{phaseText(round.phase)}</span><p>{exclusionText(round.exclusion_reason || round.reason)}</p></div>
+                  <div className="excluded-item" key={round.round_id}><strong>R{roundNumber(round)}</strong><span>{phaseText(round.phase)}</span><p>{exclusionText(round.exclusion_reason || round.reason)}</p></div>
                 )) : <p className="muted">{T('这场 demo 没有未计入的回合。','This demo has no excluded rounds.')}</p>}
                 <p className="muted">{T('未计入不是零表现，它们只是不进入统计分母。','Excluded is not zero performance; these rounds simply never enter a denominator.')}</p>
               </div>

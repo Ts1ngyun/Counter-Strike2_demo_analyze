@@ -568,47 +568,23 @@ def analyze(ctx, params, cancel, progress):
         if m.get('value') is None and m.get('denominator') == 0:
             m['quality'] = 'unknown'
             m['limitations'] = list(m.get('limitations') or []) + ['零分母：不能算成 0']
-    players = sorted({pid for pid, side in counters if side is None})
-    inputs = {}
-    for pid in players:
-        metric_map = {(m['metric_id'], m['scope'].get('team')): m for m in metrics if m['scope'].get('player_id') == pid}
-        rating = metric_map.get(('rating_estimate', None), {}).get('value')
-        swing = metric_map.get(('round_swing', None), {}).get('value')
-        inputs[pid] = {'rating': rating, 'swing': swing}
-    valid = {pid: v for pid, v in inputs.items() if isinstance(v['rating'], (int, float)) and isinstance(v['swing'], (int, float))}
-    awards = {'mvp': [], 'liability': [], 'excluded': [], 'weights': {'rating': 0.65, 'swing': 0.35},
-              'normalization': 'min-max across players with both inputs; constant range = 0.5',
-              'rule_id': 'app-rating-swing-mvp-v1',
-              'basis': 'Both sides; Rating 2.0 community estimate + experimental pre-plant Swing',
-              'source': 'application rule, not an official HLTV MVP'}
-    for pid, v in inputs.items():
-        if pid not in valid:
-            missing = [k for k, x in v.items() if not isinstance(x, (int, float))]
-            awards['excluded'].append({'player_id': pid, 'missing': missing,
-                                       'reason': '缺少完整的 Rating 或 Swing 输入，不参与排名'})
-    if valid:
-        rv = [v['rating'] for v in valid.values()]
-        sv = [v['swing'] for v in valid.values()]
-        def norm(x, values):
-            lo, hi = min(values), max(values)
-            return 0.5 if hi == lo else (x - lo) / (hi - lo)
-        ranked = []
-        for pid, v in valid.items():
-            score = 0.65 * norm(v['rating'], rv) + 0.35 * norm(v['swing'], sv)
-            ranked.append((score, pid, v))
-        ranked.sort(key=lambda x: (-x[0], x[1]))
-        top_score = ranked[0][0]
-        low_score = ranked[-1][0]
-        # Tolerance only removes floating-point noise; genuine equal scores tie.
-        awards['mvp'] = [{'player_id': pid, 'score': round(score, 6), **v} for score, pid, v in ranked if abs(score - top_score) < 1e-9]
-        awards['liability'] = [{'player_id': pid, 'score': round(score, 6), **v} for score, pid, v in ranked if abs(score - low_score) < 1e-9]
-        awards['ranking'] = [{'player_id': pid, 'score': round(score, 6), **v} for score, pid, v in ranked]
+    inventory = ctx.meta.get('event_inventory')
+    if inventory is not None and (not inventory.get('extraction_complete') or
+                                  'grenade_thrown' not in inventory.get('available', [])):
+        for m in metrics:
+            if m['metric_id'] in ('smokes_per_round', 'flashbangs_per_round', 'molotovs_per_round', 'he_per_round'):
+                m.update(value=None, numerator=None, quality='unknown', evaluated_count=0,
+                         unknown_count=m['eligible_count'], coverage=0 if m['eligible_count'] else None)
+                m['limitations'] = list(m.get('limitations') or []) + ['缺少完整 grenade_thrown 事件流，投掷数量未知，不补零']
+
+    awards_by_side = {name: rank_awards(metrics, team) for name, team in [('both', None), ('T', 2), ('CT', 3)]}
+    awards = awards_by_side['both']
 
     status = 'partial' if excluded or any(m.get('quality') == 'unknown' for m in metrics) else 'succeeded'
     details = {
         'version': VERSION, 'side_support': {'supported': True, 'teams': [2, 3],
                                               'basis': 'observed_round_roster', 'reason': None},
-        'awards': awards, 'team_names_by_round': team_names, 'excluded_rounds': dict(excluded),
+        'awards': awards, 'awards_by_side': awards_by_side, 'team_names_by_round': team_names, 'excluded_rounds': dict(excluded),
         'limitations': limitations, 'metric_groups': [
             {'id': 'firepower', 'title_zh': '火力', 'title_en': 'Firepower',
              'metric_ids': ['kills_per_round', 'kill_diff_per_round', 'kills_per_win_round', 'damage_diff_per_round', 'rounds_with_kill_share', 'multi_kill_round_share']},
@@ -640,3 +616,44 @@ def analyze(ctx, params, cancel, progress):
         },
     }
     return {'status': status, 'metrics': metrics, 'evidence': evidence, 'details': details}
+
+
+def rank_awards(metrics, side=None):
+    players = sorted({m['scope']['player_id'] for m in metrics if m['scope'].get('player_id')})
+    inputs = {}
+    for pid in players:
+        metric_map = {(m['metric_id'], m['scope'].get('team')): m for m in metrics if m['scope'].get('player_id') == pid}
+        rating = metric_map.get(('rating_estimate', side), {}).get('value')
+        swing = metric_map.get(('round_swing', side), {}).get('value')
+        inputs[pid] = {'rating': rating, 'swing': swing}
+    valid = {pid: v for pid, v in inputs.items() if all(isinstance(x, (int, float)) and math.isfinite(x) for x in v.values())}
+    awards = {'mvp': [], 'liability': [], 'excluded': [], 'weights': {'rating': 0.65, 'swing': 0.35},
+              'normalization': 'min-max across players with both inputs; constant range = 0.5',
+              'rule_id': 'app-rating-swing-mvp-v1',
+              'scope': 'both' if side is None else 'T' if side == 2 else 'CT',
+              'basis': 'Rating 2.0 community estimate + experimental pre-plant Swing',
+              'source': 'application rule, not an official HLTV MVP'}
+    for pid, v in inputs.items():
+        if pid not in valid:
+            missing = [k for k, x in v.items() if not isinstance(x, (int, float)) or not math.isfinite(x)]
+            awards['excluded'].append({'player_id': pid, 'missing': missing,
+                                       'reason': '缺少完整的 Rating 或 Swing 输入，不参与排名'})
+    if valid:
+        rv = [v['rating'] for v in valid.values()]
+        sv = [v['swing'] for v in valid.values()]
+        def norm(x, values):
+            lo, hi = min(values), max(values)
+            return 0.5 if hi == lo else (x - lo) / (hi - lo)
+        ranked = []
+        for pid, v in valid.items():
+            score = 0.65 * norm(v['rating'], rv) + 0.35 * norm(v['swing'], sv)
+            ranked.append((score, pid, v))
+        ranked.sort(key=lambda x: (-x[0], x[1]))
+        top_score = ranked[0][0]
+        low_score = ranked[-1][0]
+        # Tolerance only removes floating-point noise; genuine equal scores tie.
+        awards['mvp'] = [{'player_id': pid, 'score': round(score, 6), **v} for score, pid, v in ranked if abs(score - top_score) < 1e-9]
+        awards['liability'] = [{'player_id': pid, 'score': round(score, 6), **v} for score, pid, v in ranked if abs(score - low_score) < 1e-9]
+        awards['ranking'] = [{'player_id': pid, 'score': round(score, 6), **v} for score, pid, v in ranked]
+
+    return awards

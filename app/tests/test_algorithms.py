@@ -82,10 +82,10 @@ def test_round_id_survives_raw_reset_and_overtime():
 def test_zero_denominator_unknown():assert ratio(0,0) is None and ratio(5,0) is None
 def test_registry_planned_empty():
     m=discover();assert set(m)=={'basic_stats','head_line','stop_shooting','recoil_control','combat_review','role_analysis','positioning_analysis','utility_analysis','fun_stats','player_ability'}
-    for k in ['role_analysis','positioning_analysis']:
+    for k in ['positioning_analysis']:
         assert not m[k]['enabled'] and not m[k]['metric_ids'] and not m[k]['parameters_schema_body']['properties']
 def test_planned_never_queued():
-    with pytest.raises(ValueError):validated_config({'modules':['role_analysis']})
+    with pytest.raises(ValueError):validated_config({'modules':['positioning_analysis']})
 def test_cycle_detection():
     with pytest.raises(ValueError):topo({'a':['b'],'b':['a']})
 def test_missing_dependency():

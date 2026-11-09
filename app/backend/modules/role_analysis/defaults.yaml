@@ -1,1 +1,3 @@
-{}
+min_rounds: 5
+min_shots: 30
+dominant_share: 0.6

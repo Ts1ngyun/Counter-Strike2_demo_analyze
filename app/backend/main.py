@@ -13,6 +13,7 @@ from .core.context import AnalysisContext,TABLES
 from .services.results import load_result
 from .services.formulas import FORMULAS
 from .version import APP_VERSION
+from .services.match_eligibility import knife_only
 
 @asynccontextmanager
 async def lifespan(app):
@@ -182,7 +183,7 @@ def player_ability(jid:str,player_id:str,side:str|None=None):
         selected=[x for x in metrics if x.get('metric_id') in group.get('metric_ids',[])]
         if selected:groups.append({**group,'metrics':selected})
     return {'job_id':jid,'player_id':str(player_id),'player':player,'side':'both' if wanted is None else ('T' if wanted==2 else 'CT'),
-            'groups':groups,'awards':details.get('awards'),'awards_scope':'both','side_support':details.get('side_support'),
+            'groups':groups,'awards':details.get('awards_by_side',{}).get(side or 'both', details.get('awards') if wanted is None else None),'awards_scope':side or 'both','side_support':details.get('side_support'),
             'formulas':details.get('formulas'),'status':m.get('status'),'limitations':details.get('limitations',[])}
 
 @app.get('/api/jobs/{jid}/inspect/{table}')
@@ -217,6 +218,7 @@ def aggregate(body:dict):
     groups={};seen=set()
     for jid in body.get('job_ids',[]):
         r=result_of(jid)
+        if knife_only(r):continue
         if r['demo']['demo_hash'] in seen:continue
         seen.add(r['demo']['demo_hash'])
         for mid,module in r['modules'].items():

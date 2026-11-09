@@ -65,7 +65,19 @@ def window_measure(rows, start, end, dt, provider):
     if not all(finite(v) and float(v).is_integer() for v in (start,end)):
         raise ValueError('Aim window boundaries must be integral ticks')
     start,end=int(start),int(end)
-    by_tick = {int(s['tick']): clean(s) for s in rows}
+    by_tick = {}
+    duplicates = set()
+    for sample in rows:
+        tick = sample.get('tick')
+        if not finite(tick) or not float(tick).is_integer():
+            continue
+        tick = int(tick)
+        if tick in by_tick:
+            duplicates.add(tick)
+        by_tick[tick] = clean(sample)
+    # Ambiguous duplicate samples cannot establish a continuous interval.
+    for tick in duplicates:
+        by_tick.pop(tick, None)
     curve, values = [], []
     valid_seconds = 0.0
     segment = 0

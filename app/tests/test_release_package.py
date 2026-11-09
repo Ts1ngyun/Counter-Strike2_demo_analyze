@@ -1,5 +1,6 @@
 """Distribution must never capture user demos, caches or installed runtimes."""
 import importlib.util
+import json
 from pathlib import Path
 import pytest
 from backend.version import APP_VERSION
@@ -21,8 +22,12 @@ def test_private_or_generated_files_excluded(relative):
 
 
 def test_release_identity_and_required_files():
-    assert APP_VERSION=='1.1.0'
+    assert APP_VERSION=='1.1.1'
     assert health()['version']==app.version==APP_VERSION
+    frontend = packager.APP / 'frontend'
+    package = json.loads((frontend / 'package.json').read_text(encoding='utf-8'))
+    lock = json.loads((frontend / 'package-lock.json').read_text(encoding='utf-8'))
+    assert package['version'] == lock['version'] == lock['packages']['']['version'] == APP_VERSION
     assert 'VERSION' in packager.ROOT_FILES
     assert {'START.cmd','STOP.cmd','使用说明.txt','DEV-MAC.command'} <= packager.OUTER_FILES
     assert all((packager.APP.parent/name).is_file() for name in packager.OUTER_FILES)

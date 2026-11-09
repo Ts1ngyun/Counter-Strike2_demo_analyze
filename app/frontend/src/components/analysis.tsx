@@ -14,10 +14,15 @@ export function SideSwitch({side, onChange, lang}: {side: Side; onChange: (side:
   </div>;
 }
 
+export function roundNumber(round: Obj) {
+  if (round.complete && round.score_delta === 1 && round.score_after_total > 0) return round.score_after_total;
+  return round.round_number || Number(String(round.round_id || '').replace(/^r/, '')) || '?';
+}
+
 export function RoundLabel({round, lang, compact = false}: {round?: Obj | null; lang: Lang; compact?: boolean}) {
   if (!round) return <span>{L('全部回合', 'All rounds', lang)}</span>;
-  const num = round.round_number || Number(String(round.round_id || '').replace(/^r/, '')) || null;
-  const base = compact ? `R${num || String(round.round_id || '').replace(/^r0*/, '')}` : (lang === 'zh' ? `第${num || '?'}回合` : `Round ${num || '?'}`);
+  const num = roundNumber(round);
+  const base = compact ? `R${num}` : L(`回合 ${num}`, `Round ${num}`, lang);
   if (!round.winner_clan) {
     return <span className="round-label"><b>{base}</b><small className="unknown">{L('胜队未知', 'winner unknown', lang)}</small></span>;
   }
@@ -69,7 +74,7 @@ export function AbilityPanels({module, side, lang, playerId, onEvidence}: {
 
 export function Awards({module, players, lang, side, onSelect}: {module?: Obj; players: Obj[]; lang: Lang; side: Side; onSelect?: (id: string) => void}) {
   const {t} = useI18n();
-  const awards = module?.details?.awards;
+  const awards = module?.details?.awards_by_side?.[side] ?? (side === 'both' ? module?.details?.awards : undefined);
   const name = (id: string) => players.find(p => p.player_id === id)?.name || id;
   if (!awards) return <div className="empty-inline">{L('没有足够完整输入，暂不评选。', 'Not enough complete inputs to rank.', lang)}</div>;
   const item = (entry: Obj, kind: 'mvp'|'liability') => <button type="button" className="award-person" onClick={() => onSelect?.(entry.player_id)}>
@@ -84,6 +89,6 @@ export function Awards({module, players, lang, side, onSelect}: {module?: Obj; p
       <div><h4>{t('analysis.liability')}</h4>{awards.liability?.length ? awards.liability.map((e: Obj) => <React.Fragment key={e.player_id}>{item(e, 'liability')}</React.Fragment>) : <p>{t('analysis.notEnough')}</p>}</div>
     </div>
     {awards.excluded?.length ? <details className="awards-excluded"><summary>{t('analysis.excluded')} ({awards.excluded.length})</summary>{awards.excluded.map((e: Obj) => <p key={e.player_id}>{name(e.player_id)} · {e.missing?.join(', ')} · {lang === 'en' ? 'Missing complete Rating or Swing inputs; excluded from ranking.' : e.reason}</p>)}</details> : null}
-    <p className="awards-note">{side === 'both' ? t('analysis.bothSidesNote') : L('奖项按双方合计评选，分侧值只用于展示。', 'Awards are ranked on both sides; side values are display-only.', lang)}</p>
+    <p className="awards-note">{side === 'both' ? t('analysis.bothSidesNote') : L('仅使用所选阵营的 Rating 与 Swing 评选。', 'Awards use Rating and Swing on the selected side.', lang)}</p>
   </div>;
 }

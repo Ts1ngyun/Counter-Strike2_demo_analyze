@@ -143,3 +143,25 @@ def test_old_result_round_identity_is_read_only_projection():
     assert projected['winner_clan'] == 'Alpha'
     assert projected['team_identity_status'] == 'partial'
     assert old.get('winner_clan') is None
+
+
+def test_awards_recompute_side_and_preserve_ties_and_missing():
+    from backend.modules.player_ability.analyzer import rank_awards
+    metrics = [dict(metric_id=mid, scope=dict(player_id=pid, **({'team': side} if side else {})), value=value)
+               for pid, side, value in [('1', None, 2), ('2', None, 1), ('1', 2, 1), ('2', 2, 2)]
+               for mid in ['rating_estimate', 'round_swing']]
+    assert rank_awards(metrics)['mvp'][0]['player_id'] == '1'
+    assert rank_awards(metrics, 2)['mvp'][0]['player_id'] == '2'
+    assert not rank_awards(metrics, 3)['mvp']
+    for m in metrics: m['value'] = 1
+    assert len(rank_awards(metrics)['mvp']) == 2
+    metrics[0]['value'] = float('nan')
+    assert rank_awards(metrics)['excluded'][0]['player_id'] == '1'
+
+
+def test_missing_throw_stream_is_unknown_not_zero():
+    ctx = fixture()
+    ctx.meta['event_inventory'] = {'extraction_complete': True, 'available': ['player_death']}
+    result = analyze(ctx, {}, None, lambda *args: None)
+    throws = [m for m in result['metrics'] if m['metric_id'] in ('smokes_per_round', 'flashbangs_per_round', 'molotovs_per_round', 'he_per_round')]
+    assert throws and all(m['value'] is None and m['numerator'] is None and m['quality'] == 'unknown' for m in throws)

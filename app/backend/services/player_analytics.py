@@ -1,4 +1,5 @@
 """Durable selected-player archive summaries; never infer accuracy from hurt events."""
+from .match_eligibility import knife_only
 from collections import Counter, defaultdict
 from pathlib import Path
 import json
@@ -177,6 +178,8 @@ def dashboard(rows, player_id, summarize, compact_summary, map_name=None, side=N
                 unique[key] = row
     for row in unique.values():
         snap = json.loads(row['snapshot'])
+        if knife_only(snap):
+            continue
         if map_name and snap.get('map_name') != map_name:
             continue
         if saved_after is not None and row['saved'] < saved_after or saved_before is not None and row['saved'] > saved_before:

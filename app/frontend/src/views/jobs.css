@@ -163,7 +163,11 @@
   .jobs-mast-facts strong { font-size:19px; }
   .jobs-page .queue-summary { grid-template-columns:repeat(2,1fr); }
 }
-@media (min-width:1101px) {
+@media (min-width:1151px) {
   .queue-column-head, .queue-record { grid-template-columns:30px minmax(150px,1.35fr) 88px minmax(120px,1fr) 112px 200px; }
-  .queue-record .row-actions { flex-wrap:nowrap; }
+  .queue-record .row-actions { flex-wrap:wrap; grid-column:auto; }
 }
+
+/* Long imported filenames must not enlarge grid tracks. */
+.queue-record > *, .queue-column-head > * { min-width:0; }
+.queue-identity { overflow-wrap:anywhere; }

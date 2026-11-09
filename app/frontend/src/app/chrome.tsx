@@ -1,3 +1,4 @@
+import {version} from '../../package.json';
 import React, {useEffect, useState} from 'react';
 import {BackgroundPanel} from '../theme/Background';
 import Icon, {type IconName} from '../ui/Icon';
@@ -168,7 +169,12 @@ export function SettingsDialog({open, prefs, onChange, onClose, onShowEntrance, 
         </section>}
 
         {tab === 'about' && <section className="settings-section about-sheet">
-          <div className="settings-heading"><div><h3>{t('settings.aboutTitle')}</h3><p>{t('settings.aboutHint')}</p></div><span className="version-chip">1.2.0 · UI 2026-11-03</span></div>
+          <div className="settings-heading"><div><h3>{t('settings.aboutTitle')}</h3><p>{t('settings.aboutHint')}</p></div><span className="version-chip">{version}</span></div>
+          <details className="about-details">
+            <summary>{lang === 'zh' ? '基础指标怎么看' : 'How to read core stats'}</summary>
+            <p>{lang === 'zh' ? 'ADR 是每回合记录伤害。10 回合记录 800 点伤害，ADR 就是 80。事件里的伤害可能包含超过对手剩余生命值的部分。' : 'ADR is recorded damage per round. 800 damage over 10 rounds gives 80 ADR. The event can include damage beyond the opponent’s remaining health.'}</p>
+            <p>{lang === 'zh' ? 'KAST 是有击杀、助攻、存活或被队友及时补枪的回合占比。同一回合满足多个条件也只算一次。比较时请留意回合数和阵营。' : 'KAST is the share of rounds with a kill, assist, survival or timely trade of your death. A round counts once even if several conditions apply. Check round counts and sides when comparing players.'}</p>
+          </details>
           <div className="about-grid">
             <article><h4>{t('about.rating')}</h4><p className="about-formula">{formulas?.rating?.formula || 'impact = 2.13*KPR + 0.42*APR − 0.41; rating = 0.0073*KAST% + 0.3591*KPR − 0.5329*DPR + 0.2372*impact + 0.0032*ADR + 0.1587'}</p><p>{t('common.notOfficial')} · Dave community regression</p><a href="https://dave.xn--tckwe/posts/reverse-engineering-hltv-rating/" target="_blank" rel="noreferrer">{t('common.source')} ↗</a></article>
             <article><h4>{t('about.swing')}</h4><p>{formulas?.swing?.formula || 'Pre-plant elimination probability, each duel 50/50; mean signed change in percentage points.'}</p><p>{t('common.experimental')} · {t('common.notOfficial')}</p></article>
@@ -176,8 +182,8 @@ export function SettingsDialog({open, prefs, onChange, onClose, onShowEntrance, 
             <article><h4>{t('about.why')}</h4><p>{lang === 'en' ? (formulas?.rating?.why_not_rating_30_en || 'HLTV publishes the components of Rating 3.0 but not a complete reproducible formula or the required map/economy win-probability tables. This app does not invent them.') : (formulas?.rating?.why_not_rating_30 || 'HLTV publishes the components of Rating 3.0 but not a complete reproducible formula or the required map/economy win-probability tables. This app does not invent them.')}</p></article>
           </div>
           <details className="about-details" open><summary>{t('about.version')}</summary>
-            <p>UI 2026-11-03 · contract {modules[0]?.contract_version || 1} · normalization 1.2.0</p>
-            <ul className="module-version-list">{modules.map(m => <li key={m.id}><b>{m.title_en || m.title}</b><span>{m.id} · v{m.version} · {m.status}</span></li>)}</ul>
+            <p>{version} · contract {modules[0]?.contract_version || 1} · normalization 1.2.0</p>
+            <ul className="module-version-list">{modules.map(m => <li key={m.id}><b>{(lang === 'en' && m.title_en) || m.title}</b><span>{m.id} · v{m.version} · {m.status}</span></li>)}</ul>
           </details>
           <details className="about-details"><summary>{t('about.licenses')}</summary>
             <p>HarmonyOS Sans SC · Saira (SIL Open Font License) · React · Vite · FastAPI · DuckDB · demoparser2. Radar assets: Awpy-data / Valve; see <a href="/maps/NOTICE.txt" target="_blank" rel="noreferrer">map notice</a>.</p>

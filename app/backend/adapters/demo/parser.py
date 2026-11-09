@@ -25,7 +25,8 @@ def write_table(root,name,df,part='0000'):
 
 def make_rounds(events,max_tick):
     events=clean(events)
-    starts=sorted([e for e in events if e['event_name']=='round_start'],key=lambda e:e['tick'])
+    # Re-delivered events at the same tick must not create zero-length rounds.
+    starts=sorted({e['tick']:e for e in events if e['event_name']=='round_start'}.values(),key=lambda e:e['tick'])
     ends=[e for e in events if e['event_name']=='round_end']
     freezes=[e for e in events if e['event_name']=='round_freeze_end']
     restarts=[e['tick'] for e in events if e['event_name']=='cs_pre_restart']
@@ -33,8 +34,10 @@ def make_rounds(events,max_tick):
     for i,s in enumerate(starts):
         next_t=starts[i+1]['tick'] if i+1<len(starts) else max_tick+1
         fs=[e for e in freezes if s['tick']<=e['tick']<next_t]
-        es=[e for e in ends if s['tick']<e['tick']<next_t and e.get('winner') is not None]
-        end=es[0] if es else None; freeze=fs[0] if fs else None
+        es=[e for e in ends if s['tick']<e['tick']<next_t and e.get('winner') in (2,3,'T','CT')]
+        end=min(es,key=lambda e:e['tick']) if es else None
+        fs=[e for e in fs if end is None or e['tick']<end['tick']]
+        freeze=min(fs,key=lambda e:e['tick']) if fs else None
         # Missing flags are unknown, not proof of warmup or official play.
         flag=s.get('is_warmup_period')
         warm=flag in (True,1)

@@ -1,6 +1,24 @@
 {
   "type": "object",
   "additionalProperties": false,
-  "properties": {},
-  "required": []
+  "required": [
+    "min_rounds",
+    "min_shots",
+    "dominant_share"
+  ],
+  "properties": {
+    "min_rounds": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "min_shots": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "dominant_share": {
+      "type": "number",
+      "minimum": 0.51,
+      "maximum": 1
+    }
+  }
 }

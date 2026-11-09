@@ -77,3 +77,12 @@
   .sidebar .nav-item { min-height: 44px; }
   .sidebar .brand { padding-bottom: 12px; }
 }
+
+/* Imported match/player names can exceed a grid item's intrinsic width. */
+.ledger-layout > *, .ledger-hero-grid > *, .player-picker > *, .team-picker > * { min-width: 0; }
+.hero-identity, .score-team { overflow-wrap: anywhere; }
+.team-picker > div { min-width: 0; flex-wrap: wrap; }
+.dossier-layout > *, .match-hero > *, .library-match > * { min-width: 0; }
+.library-match .match-copy, .match-hero-main { overflow-wrap: anywhere; }
+
+.hero-identity h1 > span { display: block; margin-left: 0; margin-top: 8px; line-height: 1.4; }

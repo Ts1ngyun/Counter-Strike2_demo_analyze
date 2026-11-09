@@ -116,3 +116,14 @@ def test_evidence_scope_before_pagination(monkeypatch):
     client=TestClient(main.app)
     r=client.get('/api/jobs/example/evidence/stop_shooting?metric_id=first&weapon_set=exclude_run_and_gun&limit=1').json()
     assert r['total']==1 and r['rows'][0]['evidence_id']=='a'
+
+
+def test_aim_invalid_ticks_and_duplicates_remain_gaps():
+    rows = aim_states(1, 5)
+    rows[2]['tick'] = 3.75
+    rows.extend([{**rows[0], 'tick': None}, {**rows[0], 'tick': float('nan')}])
+    measured = window_measure(rows, 1., 5., .01, WeaponProfiles())
+    assert measured['valid_seconds'] == pytest.approx(.02)
+    rows = aim_states(1, 5)
+    rows.append({**rows[2], 'pitch': 80})
+    assert window_measure(rows, 1, 5, .01, WeaponProfiles())['valid_seconds'] == pytest.approx(.02)

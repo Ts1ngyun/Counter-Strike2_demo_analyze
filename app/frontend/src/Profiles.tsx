@@ -1,4 +1,4 @@
-import React, {useEffect, useMemo, useState} from 'react';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
 import './Profiles.css';
 import PlayerDashboard from './PlayerDashboard';
 import ArchiveBatch from './ArchiveBatch';
@@ -28,7 +28,7 @@ export default function Profiles({jobId, result, currentPlayer, onOpenJob, onRep
   const {t, lang} = useI18n();
   const [profiles, setProfiles] = useState<Obj[]>([]);
   const [selected, setSelected] = useState('');
-  const [archive, setArchive] = useState<Obj | null>(null);
+  const [loadedArchive, setArchive] = useState<Obj | null>(null);
   const [playerId, setPlayerId] = useState('');
   const [side, setSide] = useState<Side>('both');
   const [name, setName] = useState('');
@@ -44,6 +44,7 @@ export default function Profiles({jobId, result, currentPlayer, onOpenJob, onRep
   const [showCreate, setShowCreate] = useState(false);
   const [saveFeedback, setSaveFeedback] = useState('');
   const [fetchedResult, setFetchedResult] = useState<Obj | null>(null);
+  const archive = loadedArchive?.id === selected ? loadedArchive : null;
 
   async function refresh() {
     const list = await request('');
@@ -51,15 +52,22 @@ export default function Profiles({jobId, result, currentPlayer, onOpenJob, onRep
     if (!selected && list[0]) setSelected((list.find((p: Obj) => (p.entry_count || 0) > 0) || list[0]).id);
     return list;
   }
+  const archiveRequest = useRef(0);
   async function reloadArchive(id = selected) {
     if (!id) return;
+    const requestId = ++archiveRequest.current;
     const data = await request('/' + id + '?include_hidden=true');
+    if (requestId !== archiveRequest.current) return;
     setArchive(data); setEditName(data.name); setRevision(v => v + 1);
     setPlayerId(current => data.players?.some((p: Obj) => p.player_id === current) ? current : (data.players?.[0]?.player_id || ''));
   }
   useEffect(() => { refresh().catch(e => setError(e.message)); }, []);
-  useEffect(() => { if (selected) reloadArchive(selected).catch(e => setError(e.message)); }, [selected]);
-  const jobResult = result?.job_id === jobId ? result : fetchedResult;
+  useEffect(() => {
+    setError('');
+    if (selected) reloadArchive(selected).catch(e => setError(e.message));
+    return () => { archiveRequest.current++; };
+  }, [selected]);
+  const jobResult = result?.job_id === jobId ? result : fetchedResult?.job_id === jobId ? fetchedResult : null;
   useEffect(() => {
     if (!jobResult || jobResult.job_id !== jobId) { setChosen([]); return; }
     setChosen(currentPlayer && jobResult.players.some((p: Obj) => p.player_id === currentPlayer) ? [currentPlayer] : []);
@@ -108,7 +116,7 @@ export default function Profiles({jobId, result, currentPlayer, onOpenJob, onRep
     {message && <div className="profile-toast" role="status"><span>{message}</span><button type="button" aria-label={L('关闭提示','Dismiss',lang)} onClick={() => setMessage('')}>×</button></div>}
 
     <section className="archive-picker">
-      <label className="field"><span className="field-label">{t('profiles.pick')}</span><select value={selected} onChange={e => { setSelected(e.target.value); setSnapshot(null); }}><option value="">{L('选择档案集', 'Choose an archive', lang)}</option>{profiles.map(p => <option key={p.id} value={p.id}>{p.name} · {p.match_count || 0} {L('场', 'matches', lang)} / {p.player_count || 0} ID</option>)}</select></label>
+      <label className="field"><span className="field-label">{t('profiles.pick')}</span><select value={selected} disabled={busy} onChange={e => { setSelected(e.target.value); setSnapshot(null); setSaveFeedback(''); }}><option value="">{L('选择档案集', 'Choose an archive', lang)}</option>{profiles.map(p => <option key={p.id} value={p.id}>{p.name} · {p.match_count || 0} {L('场', 'matches', lang)} / {p.player_count || 0} ID</option>)}</select></label>
       <button type="button" className="ghost" onClick={() => setShowCreate(v => !v)}><Icon name="plus" size={14} />{t('profiles.new')}</button>
       {selected && <a className="archive-export" href={'/api/profiles/' + selected + '/export/json'} download>{t('profiles.export')}</a>}
     </section>
@@ -118,7 +126,7 @@ export default function Profiles({jobId, result, currentPlayer, onOpenJob, onRep
       <button type="button" className="primary" disabled={busy || !name.trim()} onClick={create}>{t('profiles.create')}</button>
     </section>}
 
-    {!archive ? <EmptyState icon="users" title={t('profiles.noProfiles')}><p>{L('档案保存在本机 profiles.sqlite；建立后可收录多个玩家的历史快照。', 'Archives live in local profiles.sqlite. Create one to keep historical player snapshots.', lang)}</p></EmptyState> : <>
+    {selected && !archive && !error ? <p role="status" className="muted">{t('common.loading')}</p> : !archive ? <EmptyState icon="users" title={t('profiles.noProfiles')}><p>{L('档案保存在本机 profiles.sqlite；建立后可收录多个玩家的历史快照。', 'Archives live in local profiles.sqlite. Create one to keep historical player snapshots.', lang)}</p></EmptyState> : <>
       <nav className="archive-path" aria-label={L('档案路径','Archive path',lang)}><button type="button" className="link" onClick={() => document.querySelector('.archive-picker')?.scrollIntoView({block:'start', behavior:'auto'})}>{L('档案集','Archives',lang)}</button><span>/</span><b>{archive.name}</b>{playerId && <><span>/</span><span>{archive.players?.find((p: Obj) => p.player_id === playerId)?.name || playerId}</span></>}</nav>
       <section className="archive-head">
         <div><span className="archive-kicker">{L('当前档案集', 'Current archive', lang)}</span><h2>{archive.name}</h2><p>{archive.note || L('没有备注', 'No note', lang)} · {t('profiles.unique')}</p></div>

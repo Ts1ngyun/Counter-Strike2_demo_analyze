@@ -127,3 +127,44 @@ def test_pattern_headings_are_stable_and_occurrences_keep_specific_facts(client,
         assert pattern['count']==2 and pattern['match_count']==2
         assert [o['label'] for o in pattern['occurrences']]==[pair[index] for pair in labels]
         assert all(o['label'] in o['reason'] for o in pattern['occurrences'])
+
+
+def test_knife_match_cannot_be_archived(client, monkeypatch):
+    result = fixture_result()
+    result['rounds'] = [{'phase': 'warmup'}, {'phase': 'knife', 'complete': False}]
+    monkeypatch.setattr(profiles, 'load_result', lambda _: result)
+    profile = make_profile(client)
+    assert save(client, profile).status_code == 422
+    assert client.get('/api/profiles/' + profile).json()['distinct_demos'] == 0
+    result['rounds'].append({'phase': 'official', 'complete': True})
+    assert save(client, profile).status_code == 200
+
+
+def test_old_knife_snapshot_removed_from_summary_without_deletion(client):
+    profile = make_profile(client)
+    saved = save(client, profile).json()['entries'][0]
+    with profiles.connect() as con:
+        row = con.execute('SELECT snapshot FROM entries WHERE id=?', (saved['id'],)).fetchone()
+        snapshot = json.loads(row['snapshot'])
+        snapshot['rounds'] = [{'phase': 'knife'}]
+        con.execute('UPDATE entries SET snapshot=?, summary=NULL WHERE id=?', (json.dumps(snapshot), saved['id']))
+    assert client.get('/api/profiles/' + profile).json()['distinct_demos'] == 0
+    assert client.get(f'/api/profiles/{profile}/entries/{saved["id"]}').status_code == 200
+
+
+def test_ability_archive_keeps_groups_and_both_excludes_sides(client, monkeypatch):
+    result = fixture_result()
+    result['modules']['player_ability'] = {
+        'status': 'succeeded', 'evidence': [],
+        'metrics': [metric('player_ability', 'kills_per_round', value, scope)
+                    for scope, value in [({'player_id': '111'}, 1), ({'player_id': '111', 'team': 2}, 2)]],
+        'details': {'metric_groups': [{'id': 'firepower', 'metric_ids': ['kills_per_round']}],
+                    'formulas': {'test': 'preserved'}, 'limitations': ['synthetic']}}
+    monkeypatch.setattr(profiles, 'load_result', lambda _: result)
+    profile = make_profile(client)
+    assert save(client, profile).status_code == 200
+    endpoint = f'/api/profiles/{profile}/players/111/ability'
+    both = client.get(endpoint).json()
+    assert both['formulas'] == {'test': 'preserved'}
+    assert [m['value'] for m in both['groups'][0]['metrics']] == [1]
+    assert [m['value'] for m in client.get(endpoint+'?side=T').json()['groups'][0]['metrics']] == [2]
