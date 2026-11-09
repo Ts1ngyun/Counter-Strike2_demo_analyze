@@ -14,8 +14,9 @@ def capped_damage(e,pre_health,same_tick_count):
     if raw is None:return None
     if same_tick_count!=1 or pre_health is None or post is None:return None
     if not (0<=post<=pre_health<=100):return None
-    effective=min(raw,pre_health)
-    return effective if abs((pre_health-post)-effective)<0.01 else None
+    lost=pre_health-post
+    # On real demos health can drop exactly one point more than dmg_health reports.
+    return lost if 0<=lost-min(raw,pre_health)<=1 else None
 
 def analyze(ctx,p,cancel,progress):
     all_metrics=[];evidence=[];stats=defaultdict(Counter);weapons=defaultdict(Counter);sides=defaultdict(Counter);multis=defaultdict(Counter)
@@ -70,7 +71,7 @@ def analyze(ctx,p,cancel,progress):
             per[att]['effective_known']+=int(dmg is not None);per[att]['effective_unknown']+=int(dmg is None);per[att]['effective_damage']+=dmg or 0
             if e.get('weapon') in ('hegrenade','inferno','molotov','incgrenade'):per[att]['grenade_damage_raw']+=raw or 0
             weapons[(att,e.get('weapon'))]['raw_damage']+=raw or 0
-            evidence.append({'evidence_id':e['event_id'],'round_id':rid,'player_id':att,'target_id':victim,'tick':e['tick'],'weapon':e.get('weapon'),'kind':'damage','values':{'raw_damage':raw,'previous_tick_health':pre,'event_payload_health_after':e.get('health'),'attached_event_health':e.get('user_health'),'effective_damage':dmg},'reason':'相邻 tick 生命差与事件伤害一致，且该受害者本 tick 唯一受伤事件' if dmg is not None else '不能可靠封顶；保留原始伤害并使精确 ADR unavailable','raw_field_paths':['player_hurt.dmg_health','player_hurt.health','health'],'event_index':e['event_index'],'sample_semantics':'previous tick end versus event payload post-damage; entity attachment not used as pre-health'})
+            evidence.append({'evidence_id':e['event_id'],'round_id':rid,'player_id':att,'target_id':victim,'tick':e['tick'],'weapon':e.get('weapon'),'kind':'damage','values':{'raw_damage':raw,'previous_tick_health':pre,'event_payload_health_after':e.get('health'),'attached_event_health':e.get('user_health'),'effective_damage':dmg},'reason':'相邻 tick 生命差与事件伤害一致（允许生命多扣 1 点），且该受害者本 tick 唯一受伤事件' if dmg is not None else '不能可靠封顶；保留原始伤害并使精确 ADR unavailable','raw_field_paths':['player_hurt.dmg_health','player_hurt.health','health'],'event_index':e['event_index'],'sample_semantics':'previous tick end versus event payload post-damage; entity attachment not used as pre-health'})
         for e in live:
             if e['event_name']=='weapon_fire' and e.get('user_steamid') in membership:per[e['user_steamid']]['fire_events']+=1
         for pid,state in membership.items():
