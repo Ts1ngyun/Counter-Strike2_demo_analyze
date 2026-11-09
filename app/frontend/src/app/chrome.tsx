@@ -174,6 +174,7 @@ export function SettingsDialog({open, prefs, onChange, onClose, onShowEntrance, 
             <summary>{lang === 'zh' ? '基础指标怎么看' : 'How to read core stats'}</summary>
             <p>{lang === 'zh' ? 'ADR 是每回合记录伤害。10 回合记录 800 点伤害，ADR 就是 80。事件里的伤害可能包含超过对手剩余生命值的部分。' : 'ADR is recorded damage per round. 800 damage over 10 rounds gives 80 ADR. The event can include damage beyond the opponent’s remaining health.'}</p>
             <p>{lang === 'zh' ? 'KAST 是有击杀、助攻、存活或被队友及时补枪的回合占比。同一回合满足多个条件也只算一次。比较时请留意回合数和阵营。' : 'KAST is the share of rounds with a kill, assist, survival or timely trade of your death. A round counts once even if several conditions apply. Check round counts and sides when comparing players.'}</p>
+            <p>{lang === 'zh' ? 'KPR 是平均每回合击杀数。20 回合拿到 15 次击杀，KPR 就是 0.75。DPR 用同样的方法统计阵亡。分侧比较时，两项都只用该阵营的参战回合作分母。' : 'KPR is kills per round. 15 kills over 20 rounds gives 0.75 KPR. DPR uses the same calculation for deaths. For a side comparison, both rates use rounds played on that side.'}</p>
           </details>
           <div className="about-grid">
             <article><h4>{t('about.rating')}</h4><p className="about-formula">{formulas?.rating?.formula || 'impact = 2.13*KPR + 0.42*APR − 0.41; rating = 0.0073*KAST% + 0.3591*KPR − 0.5329*DPR + 0.2372*impact + 0.0032*ADR + 0.1587'}</p><p>{t('common.notOfficial')} · Dave community regression</p><a href="https://dave.xn--tckwe/posts/reverse-engineering-hltv-rating/" target="_blank" rel="noreferrer">{t('common.source')} ↗</a></article>

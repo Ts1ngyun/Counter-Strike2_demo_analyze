@@ -206,6 +206,8 @@ export default function App({onShowEntrance}:{onShowEntrance?:()=>void}={}) {
   }, [notice]);
 
   useEffect(() => {
+    // The mounted replay owns its live round, player and tick in the URL.
+    if (tab === 'replay' && result?.job_id === active) return;
     const parameters = new URLSearchParams(window.location.search);
     for (const key of ['job', 'view', 'module', 'section', 'panel', 'player', 'round', 'scope', 'tick', 'evidence']) parameters.delete(key);
     if (active) parameters.set('job', active);
@@ -228,7 +230,7 @@ export default function App({onShowEntrance}:{onShowEntrance?:()=>void}={}) {
     }
     const search = parameters.toString();
     window.history.replaceState(null, '', window.location.pathname + (search ? '?' + search : ''));
-  }, [active, tab, section, panel, player, round, scopeMode, replayFocus]);
+  }, [active, tab, section, panel, player, round, scopeMode, replayFocus, result?.job_id]);
 
   function config() {
     return {
