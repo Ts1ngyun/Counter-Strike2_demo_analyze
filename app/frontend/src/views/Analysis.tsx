@@ -183,7 +183,9 @@ export default function Analysis({
   const coreMetrics = useMemo(() => {
     if (scopeMode === 'round') {
       const row = roundData?.rows.find(r => String(r.player_id) === String(current));
-      return row ? row.metrics.filter(m => CORE.includes(m.metric_id) && sideOf(m.scope, side)) : [];
+      // Every round row carries the side the player was on, so "both" must keep it.
+      const team = sideNum(side);
+      return row ? row.metrics.filter(m => CORE.includes(m.metric_id) && (team === null || m.scope.team === team)) : [];
     }
     return CORE.map(id => simple(basic, id, side, String(current))).filter(Boolean) as Metric[];
   }, [basic, side, scopeMode, roundData, current]);
