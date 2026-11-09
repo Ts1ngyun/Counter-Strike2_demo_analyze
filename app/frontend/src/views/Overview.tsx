@@ -400,7 +400,7 @@ export default function Overview({
               })}
             </div>
             {modules.some(module => !module.enabled) && (
-              <details className="planned"><summary>{T('开发计划（未实现，不会产生结果）','Planned (not implemented; produces no results)')}</summary><div className="planned-list">{modules.filter(module => !module.enabled).map(module => <div key={module.id}><strong>{module.title}</strong><span>{T('规划中','Planned')}</span></div>)}</div></details>
+              <details className="planned"><summary>{T('开发计划（未实现，不会产生结果）','Planned (not implemented; produces no results)')}</summary><div className="planned-list">{modules.filter(module => !module.enabled).map(module => <div key={module.id}><strong>{lang === 'en' ? (module.title_en || module.title) : module.title}</strong><span>{T('规划中','Planned')}</span></div>)}</div></details>
             )}
           </section>
         </section>

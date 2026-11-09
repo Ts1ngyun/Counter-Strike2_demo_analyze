@@ -2,6 +2,7 @@ import React, {useMemo} from 'react';
 import type {Metric, Obj} from '../app/format';
 import type {Lang} from '../i18n';
 import {L, useI18n} from '../i18n';
+import {serverText} from '../explain/serverText';
 import {MetricStat, metricTitle, metricValue} from './metrics';
 
 export type Side = 'both' | 'T' | 'CT';
@@ -63,7 +64,7 @@ export function AbilityPanels({module, side, lang, playerId, onEvidence}: {
     }).filter((g: Obj) => g.metrics.length);
   }, [module, side, playerId]);
   if (!module) return <div className="empty-inline">{L('这场结果没有能力模块。', 'This result has no ability module.', lang)}</div>;
-  if (!groups.length) return <div className="empty-inline">{module.details?.side_support?.reason || t('analysis.unknownSide')}</div>;
+  if (!groups.length) return <div className="empty-inline">{serverText(module.details?.side_support?.reason) || t('analysis.unknownSide')}</div>;
   return <div className="ability-stack">
     {groups.map((group: Obj) => <details className="ability-group" key={group.id}>
       <summary>
