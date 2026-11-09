@@ -4,6 +4,7 @@ import type {Lang} from '../i18n';
 import {L} from '../i18n';
 import {assessValue} from '../ui/metricAssessment';
 import {METRICS} from '../explain/dictionary';
+import {METRICS_EN} from '../explain/dictionary.en';
 
 const EN_NAMES: Record<string, string> = {
   kills: 'Kills', deaths: 'Deaths', assists: 'Assists', flash_assists: 'Flash assists', kd: 'K/D', kpr: 'KPR', dpr: 'DPR',
@@ -113,7 +114,7 @@ export function MetricStat({metric, lang, peers = [], onEvidence, compact = fals
   const assessment = assessValue(metric.metric_id, metric.value, peers, 'match',
     metric.evaluated_count ?? metric.eligible_count ?? 0, metric.quality, metric.coverage);
   const def: Obj = metric.definition || {};
-  const plain = lang === 'zh' ? METRICS[metric.metric_id] : undefined;
+  const plain = lang === 'zh' ? METRICS[metric.metric_id] : METRICS_EN[metric.metric_id];
   const n = metric.numerator, d = metric.denominator;
   const detailRows: [string, string][] = [];
   const formula = lang === 'en' ? def.formula_en : def.formula;
@@ -132,7 +133,7 @@ export function MetricStat({metric, lang, peers = [], onEvidence, compact = fals
           <details className="metric-detail" onToggle={e => { const details = e.currentTarget as HTMLDetailsElement; if (!details.open) return; requestAnimationFrame(() => { const body = details.querySelector<HTMLElement>('.metric-detail-body'); const summary = details.querySelector<HTMLElement>('summary'); if (!body || !summary) return; const rect = summary.getBoundingClientRect(); const width = Math.min(320, window.innerWidth - 24); body.style.position = 'absolute'; body.style.width = width + 'px'; const height = Math.min(Math.max(body.scrollHeight || 0, 300), window.innerHeight - 24); const left = Math.min(Math.max(12, rect.left), window.innerWidth - width - 12); let top = rect.bottom + 6; if (top + height > window.innerHeight - 12) top = Math.max(12, rect.top - height - 6); const parent = body.offsetParent as HTMLElement | null; const pr = parent?.getBoundingClientRect() || {left: 0, top: 0}; body.style.left = (left - pr.left) + 'px'; body.style.top = (top - pr.top) + 'px'; body.style.right = 'auto'; body.style.bottom = 'auto'; }); }} onKeyDown={e => { if (e.key === 'Escape') { const details = e.currentTarget as HTMLDetailsElement; details.open = false; details.querySelector<HTMLElement>('summary')?.focus(); e.preventDefault(); } }}>
             <summary aria-label={L('指标定义、分母与限制', 'Metric definition, denominator and limits', lang)} title={L('查看定义与口径', 'Definition and basis', lang)}>?</summary>
             <div className="metric-detail-body">
-              {plain ? <><p>{plain.oneLine}</p>{plain.example && <p><b>例子：</b>{plain.example}</p>}{plain.cannot && <p><b>不能说明：</b>{plain.cannot}</p>}</> : <p>{String(lang === 'en' ? (def.definition_en || 'No English definition is stored for this legacy metric; its fields and denominator are listed below.') : (def.definition_zh || def.definition || '该旧指标没有存储定义。'))}</p>}
+              {plain ? <><p>{plain.oneLine}</p>{plain.example && <p><b>{L('例子：', 'Example: ', lang)}</b>{plain.example}</p>}{plain.cannot && <p><b>{L('不能说明：', 'Does not show: ', lang)}</b>{plain.cannot}</p>}</> : <p>{String(lang === 'en' ? (def.definition_en || 'No English definition is stored for this legacy metric; its fields and denominator are listed below.') : (def.definition_zh || def.definition || '该旧指标没有存储定义。'))}</p>}
               {detailRows.length > 0 && <dl>{detailRows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>}
               {onEvidence && metric.evidence_refs?.length ? <button type="button" className="link" onClick={onEvidence}>{L('在回放中查看证据', 'Open evidence in replay', lang)} →</button> : null}
             </div>

@@ -3,6 +3,7 @@ import {createPortal} from 'react-dom';
 import type {Metric, Obj} from '../app/format';
 import {coverageText, metricDisplay, qualityText} from '../app/format';
 import {glossaryCopy, metricCopy, metricName, type MetricCopy} from './dictionary';
+import {METRICS_EN} from './dictionary.en';
 import './explain.css';
 import {tr} from '../i18n';
 import {useI18n} from '../i18n';
@@ -85,7 +86,9 @@ export default function Explain({metricId, term, definition, metric, title, comp
   const suppressFocus = useRef(false);
 
   const copy: MetricCopy = metricId
-    ? (lang === 'en' && definition?.definition_en
+    ? (lang === 'en' && METRICS_EN[metricId]
+      ? {name: definition?.title_en || definition?.title || metricId, ...METRICS_EN[metricId]}
+      : lang === 'en' && definition?.definition_en
       ? {name: definition.title_en || definition.title || metricId, oneLine: definition.definition_en}
       : metricCopy(metricId, definition))
     : glossaryCopy(term || '', lang);
