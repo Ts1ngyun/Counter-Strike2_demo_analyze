@@ -191,7 +191,7 @@ export function metricDisplay(metric: Metric | null | undefined): MetricDisplay 
   if (metric.unit === 'pp/round') return {text:(value>0?'+':'')+formatNumber(value,2),suffix:' pp',unavailable:null};
   if (metric.unit === 'index') return {text:formatFixed(value,2),suffix:'',unavailable:null};
   if (metric.unit === 'degrees') return {text: formatNumber(value, 1), suffix: '°', unavailable: null};
-  if (metric.unit === 'seconds') return {text: formatNumber(value, 2), suffix: ' 秒', unavailable: null};
+  if (metric.unit === 'seconds' || metric.unit === 'second') return {text: formatNumber(value, 2), suffix: ' 秒', unavailable: null};
   if (metric.unit === 'units') return {text: formatNumber(value, 0), suffix: ' 单位', unavailable: null};
   if (metric.metric_id === 'kd' || metric.unit === 'kills/death') return {text: formatFixed(value, 2), suffix: '', unavailable: null};
   if (metric.unit === 'per_round') return {text: formatFixed(value, 2), suffix: '', unavailable: null};

@@ -63,9 +63,10 @@ export function metricUnit(metric: Pick<Metric, 'metric_id' | 'unit'>, lang: Lan
   if (metric.unit === 'pp/round') return 'pp';
   if (metric.unit === 'per_round') return lang === 'zh' ? ' / 回合' : '/round';
   if (metric.unit === 'hp/round') return lang === 'zh' ? ' 伤害 / 回合' : ' dmg/round';
-  if (metric.unit === 'seconds') return lang === 'zh' ? ' 秒' : ' s';
+  if (metric.unit === 'seconds' || metric.unit === 'second') return lang === 'zh' ? ' 秒' : ' s';
   if (metric.unit === 'degrees') return '°';
   if (metric.unit === 'index' || metric.unit === 'ordinal' || metric.unit === 'kills/death') return '';
+  if (metric.metric_id === 'teammates_flashed') return lang === 'zh' ? ' 人' : '';
   if (metric.unit === 'count') return lang === 'zh' ? ' 次' : '';
   return '';
 }
@@ -79,7 +80,7 @@ export function metricValue(metric: Metric | null | undefined, lang: Lang, digit
     return {text: '—', suffix: '', unavailable: true, status: why};
   }
   const ratio = metric.unit === 'ratio' && metric.metric_id !== 'kd';
-  const d = digits ?? (ratio ? 1 : metric.unit === 'per_round' || metric.unit === 'hp/round' || metric.unit === 'pp/round' || metric.unit === 'index' || metric.unit === 'kills/death' ? 2 : 0);
+  const d = digits ?? (ratio ? 1 : metric.unit === 'per_round' || metric.unit === 'hp/round' || metric.unit === 'pp/round' || metric.unit === 'index' || metric.unit === 'kills/death' || metric.unit === 'second' ? 2 : 0);
   const text = ratio ? (v * 100).toFixed(d) : v.toLocaleString(lang === 'zh' ? 'zh-CN' : 'en-US', {minimumFractionDigits: d, maximumFractionDigits: d});
   return {text, suffix: metricUnit(metric, lang), unavailable: false, status: ''};
 }
