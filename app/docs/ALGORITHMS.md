@@ -10,7 +10,7 @@
 
 K/D、KPR、DPR、HS-kill% 采用各自分母，零分母 null。HS-kill% 是对敌爆头击杀/对敌击杀；头部 hurt 事件占比与头部 hurt/fire 另命名。后者包括多弹丸/穿透多目标，绝非精确子弹命中率。
 
-伤害同时保存 raw dmg_health 和可验证 effective damage。有效封顶需要上一相邻 tick 的存活生命、事件 payload 的伤后 health、本 tick 对该受害者唯一 hurt，且 `pre_health - post_health == min(raw, pre_health)`。否则该事件 unknown，整人的有效 ADR 为 null；raw ADR 仍可复查。事件附加 user_health 绝不直接当作 pre-health。只按稳定 event_id 去除重复交付；相同数值但不同事件 ID 不随意删掉，避免把真实多弹丸当重复。
+伤害同时保存 raw dmg_health 和可验证 effective damage。有效封顶需要上一相邻 tick 的存活生命、事件 payload 的伤后 health、本 tick 对该受害者唯一 hurt，且 `pre_health - post_health` 等于 `min(raw, pre_health)` 或比它多 1 点（真实录像中生命可能比事件伤害多扣 1 点），有效伤害取实际生命差。否则该事件 unknown，整人的有效 ADR 为 null；raw ADR 仍可复查。事件附加 user_health 绝不直接当作 pre-health。只按稳定 event_id 去除重复交付；相同数值但不同事件 ID 不随意删掉，避免把真实多弹丸当重复。
 
 KAST_local 的 T：死亡后、严格晚于死亡 tick、配置秒数内，存活队友击杀原击杀者。默认 5 秒为本产品规则；同 tick 顺序不明不补记。其余 K/A/S 为该回合击杀、游戏内助攻、存活之一。它不等于 HLTV 官方实现。
 

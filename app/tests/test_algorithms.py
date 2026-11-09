@@ -61,6 +61,9 @@ def test_wrap_yaw():assert residual([[0,179],[0,-179]],[[0,0],[0,0]])[1,1]==2
 def test_missing_recoil():assert residual([[0,0]],None) is None
 def test_damage_cap():assert capped_damage({'dmg_health':111,'health':0},100,1)==100
 def test_damage_mismatch_unknown():assert capped_damage({'dmg_health':111,'health':50},100,1) is None
+def test_damage_uses_health_lost_when_one_point_above_event():assert capped_damage({'dmg_health':4,'health':55},60,1)==5
+def test_damage_gap_of_two_points_unknown():assert capped_damage({'dmg_health':3,'health':55},60,1) is None
+def test_damage_health_below_event_unknown():assert capped_damage({'dmg_health':6,'health':55},60,1) is None
 def test_same_tick_multiple_hurt_not_bullets():assert capped_damage({'dmg_health':25,'health':50},100,2) is None
 @pytest.mark.parametrize('att,vic,at,vt,expected',[('1','2',2,3,True),('1','2',2,2,False),('1','1',2,2,False),(None,'2',2,3,False),('1','2',None,3,False)])
 def test_enemy_filter(att,vic,at,vt,expected):assert enemy(dict(attacker_steamid=att,user_steamid=vic,attacker_team_num=at,user_team_num=vt))==expected
