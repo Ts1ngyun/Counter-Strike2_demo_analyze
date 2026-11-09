@@ -126,6 +126,6 @@ def test_annotations_persist_and_do_not_cross_algorithm_version(tmp_path,monkeyp
     assert client.get(url).json()['rows']==[]
     result['modules']['combat_review']['evidence'][0]['parameter_snapshot']={};path.write_text(json.dumps(result),encoding='utf8')
     assert client.get(url).json()['rows'][0]['note']=='保护队友'
-    result['modules']['combat_review']['evidence'][0]['algorithm_version']='2.0';path.write_text(json.dumps(result),encoding='utf8')
+    result['modules']['combat_review']['evidence'][0]['algorithm_version']='2.0-changed-length';path.write_text(json.dumps(result),encoding='utf8')
     assert client.get(url).json()['rows']==[]
     assert client.get('/api/jobs/missing/combat-annotations').status_code==404

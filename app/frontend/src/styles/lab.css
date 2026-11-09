@@ -43,7 +43,7 @@ html[data-wallpaper="off"] .app-shell::before { opacity:0; }
 .nav-item.selected { background: var(--band-text); color: var(--band); }
 .nav-item.selected::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--accent); }
 .nav-item .n { font-family: var(--font-label); font-size: 7.5px; letter-spacing: .14em; color: currentColor; opacity: .6; }
-.nav-item.selected .n { opacity: 1; color: var(--accent-ink); }
+.nav-item.selected .n { opacity: 1; color: inherit; }
 .nav-item .nav-title { display: block; font-size: 11.5px; font-weight: 600; line-height: 1.3; white-space: nowrap; }
 .nav-item .nav-sub { display: block; font-family: var(--font-label); font-size: 7px; letter-spacing: .1em; text-transform: uppercase; color: currentColor; opacity: .55; white-space: nowrap; }
 .nav-item.selected .nav-sub { opacity: .7; }
@@ -156,7 +156,7 @@ html[data-wallpaper="off"] .app-shell::before { opacity:0; }
   }
   .mobile-tabs button .n { font-family: var(--font-label); font-size: 7px; letter-spacing: .1em; opacity: .6; }
   .mobile-tabs button[aria-current="page"] { background: var(--band-text); color: var(--band); }
-  .mobile-tabs button[aria-current="page"] .n { color: var(--accent-ink); opacity: 1; }
+  .mobile-tabs button[aria-current="page"] .n { color: inherit; opacity: 1; }
   .mobile-tabs button:hover { background: transparent; }
   .mobile-tabs button[aria-current="page"]:hover { background: var(--band-text); }
 }
