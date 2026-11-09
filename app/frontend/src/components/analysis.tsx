@@ -19,6 +19,13 @@ export function roundNumber(round: Obj) {
   return round.round_number || Number(String(round.round_id || '').replace(/^r/, '')) || '?';
 }
 
+/** Display tag for an internal round id. Falls back to the id when the round list is unavailable. */
+export function roundTag(rounds: Obj[] | null | undefined, roundId: unknown) {
+  const id = String(roundId ?? '');
+  const round = rounds?.find(r => r.round_id === id);
+  return round ? `R${roundNumber(round)}` : id.replace(/^r0*/, 'R');
+}
+
 export function RoundLabel({round, lang, compact = false}: {round?: Obj | null; lang: Lang; compact?: boolean}) {
   if (!round) return <span>{L('全部回合', 'All rounds', lang)}</span>;
   const num = roundNumber(round);

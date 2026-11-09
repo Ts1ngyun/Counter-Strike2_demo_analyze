@@ -3,6 +3,7 @@ import Icon from './ui/Icon';
 import {Callout, EmptyState, Field, Segmented, Spinner} from './ui/primitives';
 import './MapAnalysis.css';
 import {useI18n} from './i18n';
+import {roundTag} from './components/analysis';
 
 type Obj = Record<string, any>;
 type Bounds = {xMin: number; xMax: number; yMin: number; yMax: number};
@@ -102,6 +103,8 @@ export default function MapAnalysis({jobId, result, onReplay}: Props) {
   const max = Math.max(...cells.map((c: Obj) => c.value || 0), 0);
   const players = data?.players || result?.players || [];
   const eventPage: Obj[] = data?.events || [];
+  // Round numbers only exist per match, so cross-match views keep the shared id.
+  const roundText = (id: unknown) => roundTag(source ? null : result?.rounds, id);
   const openReplay = (e: Obj) => onReplay({tick: e.tick, round_id: e.round_id, player_id: e.player_id}, e.job_id);
   const layerText = (key: string) => lang === 'en' ? ({fire:'Shots', death:'Deaths', throw:'Throws', detonation:'Detonation', utility:'Utility'}[key] || key) : (LAYER_NAMES[key] || key);
   const layerLabel = layerText(layer);
@@ -262,7 +265,7 @@ export default function MapAnalysis({jobId, result, onReplay}: Props) {
             <select value={side} onChange={e => setSide(e.target.value)}><option value="">{T('全部阵营','All sides')}</option><option value="2">T</option><option value="3">CT</option></select>
           </label>
           <label className="field"><span className="field-label">{T('回合','Round')}</span>
-            <select value={round} onChange={e => setRound(e.target.value)}><option value="">{T('全部完整回合','All complete rounds')}</option>{(data?.rounds || []).map((r: string) => <option key={r} value={r}>{r.replace(/^r0*/, 'R')}{source ? '（跨所选场次）' : ''}</option>)}</select>
+            <select value={round} onChange={e => setRound(e.target.value)}><option value="">{T('全部完整回合','All complete rounds')}</option>{(data?.rounds || []).map((r: string) => <option key={r} value={r}>{roundText(r)}{source ? '（跨所选场次）' : ''}</option>)}</select>
           </label>
           <Segmented label={T('显示方式','Display mode')} value={mode} onChange={setMode} options={[{value: 'heat', label: T('热力分布','Heat')}, {value: 'points', label: T('事件落点','Event points')}]} />
           <label className="field"><span className="field-label">{T('底图','Base map')}</span>
@@ -344,7 +347,7 @@ export default function MapAnalysis({jobId, result, onReplay}: Props) {
                     <tr key={(e.event_id || '') + i}>
                       <td>{layerText(e.layer)}</td>
                       <td>{e.weapon}</td>
-                      <td>{String(e.round_id).replace(/^r0*/, 'R')}</td>
+                      <td>{roundText(e.round_id)}</td>
                       <td className="num">{e.tick}</td>
                       <td className="num">{Math.round(e.z)}</td>
                       <td className="num">{Math.round(e.x)}, {Math.round(e.y)}</td>
