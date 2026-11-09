@@ -3,6 +3,7 @@ import Icon from './ui/Icon';
 import {Callout, EmptyState, Field, Segmented, Spinner} from './ui/primitives';
 import './MapAnalysis.css';
 import {useI18n} from './i18n';
+import {tr} from './i18n';
 import {roundTag} from './components/analysis';
 
 type Obj = Record<string, any>;
@@ -15,7 +16,7 @@ const LAYER_COLORS: Record<string, string> = {fire: 'accent', death: 'ink', thro
 async function get(path: string, signal?: AbortSignal) {
   const r = await fetch(path, {signal});
   const d = await r.json();
-  if (!r.ok) throw Error(typeof d.detail === 'string' ? d.detail : '地图数据请求失败');
+  if (!r.ok) throw Error(typeof d.detail === 'string' ? d.detail : tr('地图数据请求失败', 'Map data request failed'));
   return d;
 }
 function prettyMap(name?: string | null) {
@@ -252,7 +253,7 @@ export default function MapAnalysis({jobId, result, onReplay}: Props) {
           {source && <label className="field"><span className="field-label">{T('地图 / 版本分组','Map / version group')}</span>
             <select value={group} onChange={e => { setGroup(e.target.value); resetSpatialFilters(); }}>
               <option value="">{T('默认最近分组','Most recent group')}</option>
-              {(data?.groups || []).map((g: Obj) => <option key={g.group} value={g.group}>{(g.map_name || '地图未知') + ' · ' + (g.patch_version || '版本未知') + ' · ' + g.group.slice(0, 6) + ' · ' + g.demos + ' 场'}</option>)}
+              {(data?.groups || []).map((g: Obj) => <option key={g.group} value={g.group}>{(g.map_name || tr('地图未知', 'Unknown map')) + ' · ' + (g.patch_version || tr('版本未知', 'unknown patch')) + ' · ' + g.group.slice(0, 6) + ' · ' + g.demos + tr(' 场', ' demos')}</option>)}
             </select>
           </label>}
           <label className="field"><span className="field-label">{T('记录图层','Recorded layer')}</span>
@@ -265,9 +266,9 @@ export default function MapAnalysis({jobId, result, onReplay}: Props) {
             <select value={side} onChange={e => setSide(e.target.value)}><option value="">{T('全部阵营','All sides')}</option><option value="2">T</option><option value="3">CT</option></select>
           </label>
           <label className="field"><span className="field-label">{T('回合','Round')}</span>
-            <select value={round} onChange={e => setRound(e.target.value)}><option value="">{T('全部完整回合','All complete rounds')}</option>{(data?.rounds || []).map((r: string) => <option key={r} value={r}>{roundText(r)}{source ? '（跨所选场次）' : ''}</option>)}</select>
+            <select value={round} onChange={e => setRound(e.target.value)}><option value="">{T('全部完整回合','All complete rounds')}</option>{(data?.rounds || []).map((r: string) => <option key={r} value={r}>{roundText(r)}{source ? tr('（跨所选场次）', ' (across selected demos)') : ''}</option>)}</select>
           </label>
-          <Segmented label={T('显示方式','Display mode')} value={mode} onChange={setMode} options={[{value: 'heat', label: T('热力分布','Heat')}, {value: 'points', label: T('事件落点','Event points')}]} />
+          <Segmented label={T('显示方式','Display mode')} value={mode} onChange={setMode} options={[{value: 'heat', label: T('热力分布','Heat')}, {value: 'points', label: T(tr('事件落点', 'event points'),'Event points')}]} />
           <label className="field"><span className="field-label">{T('底图','Base map')}</span>
             <select value={mapMode} onChange={e => setMapMode(e.target.value)}><option value="radar" disabled={!radarOK}>{T('离线雷达','Offline radar')}</option><option value="world">{T('世界坐标','World coordinates')}</option><option value="custom" disabled={!custom}>{T('回放本地校准','Replay local calibration')}</option></select>
           </label>
@@ -276,18 +277,18 @@ export default function MapAnalysis({jobId, result, onReplay}: Props) {
           <label className="field z-field"><span className="field-label">{T('Z 上限（不含）','Z max (exclusive)')}</span><input type="number" value={zMax} onChange={e => setZMax(e.target.value)} placeholder={T('不限','any')} /></label>
           <label className="map-normal"><input type="checkbox" checked={normal} onChange={e => setNormal(e.target.checked)} />{T('每百参战回合','Per 100 rounds')}</label>
           <span className="map-zoom" role="group" aria-label={T('地图缩放','Map zoom')}>
-            <button type="button" onClick={() => setZoom(z => Math.max(1, z - .5))} disabled={zoom <= 1} aria-label="缩小地图"><Icon name="minus" size={13} /></button>
+            <button type="button" onClick={() => setZoom(z => Math.max(1, z - .5))} disabled={zoom <= 1} aria-label={tr('缩小地图', 'Zoom out')}><Icon name="minus" size={13} /></button>
             <span>{Math.round(zoom * 100)}%</span>
-            <button type="button" onClick={() => setZoom(z => Math.min(2.5, z + .5))} disabled={zoom >= 2.5} aria-label="放大地图"><Icon name="plus" size={13} /></button>
+            <button type="button" onClick={() => setZoom(z => Math.min(2.5, z + .5))} disabled={zoom >= 2.5} aria-label={tr('放大地图', 'Zoom in')}><Icon name="plus" size={13} /></button>
           </span>
         </div>
       </div>
 
       {error && <p className="map-error" role="alert">{error}</p>}
-      {profilesError && <p className="map-error" role="alert">个人档案列表加载失败：{profilesError} <button onClick={loadProfiles}>重试</button></p>}
-      {busy && <p className="map-status" role="status"><Spinner label="正在汇总地图记录…" /></p>}
-      {showEmpty && <EmptyState icon="map" title="先选择一场比赛或一份档案"><p>{!profilesLoaded ? '正在加载个人档案…' : profilesError ? '个人档案列表暂不可用，请重试或先打开一个已完成的 Demo。' : !profiles.length ? '尚无个人存档。先打开已完成的 Demo，再把所选玩家保存到个人存档。' : '选择一份个人存档，或先打开一个已完成的 Demo。'}</p></EmptyState>}
-      {!busy && !error && (data?.status === 'needs_refresh' || data?.status === 'empty') && <Callout tone="warn" title="这个来源还没有可用的空间快照">{data.reason}{source && data.legacy_sources > 0 ? '。旧存档需重新保存以收录空间快照。' : ''}</Callout>}
+      {profilesError && <p className="map-error" role="alert">{tr('个人档案列表加载失败：', 'Could not load archives: ')}{profilesError} <button onClick={loadProfiles}>{tr('重试', 'Retry')}</button></p>}
+      {busy && <p className="map-status" role="status"><Spinner label={tr('正在汇总地图记录…', 'Aggregating map records…')} /></p>}
+      {showEmpty && <EmptyState icon="map" title={tr('先选择一场比赛或一份档案', 'Choose a match or archive first')}><p>{!profilesLoaded ? tr('正在加载个人档案…', 'Loading archives…') : profilesError ? tr('个人档案列表暂不可用，请重试或先打开一个已完成的 Demo。', 'Archives are unavailable; retry or open a finished demo first.') : !profiles.length ? tr('尚无个人存档。先打开已完成的 Demo，再把所选玩家保存到个人存档。', 'No archives yet. Open a finished demo and save a player to an archive.') : tr('选择一份个人存档，或先打开一个已完成的 Demo。', 'Choose an archive or open a finished demo.')}</p></EmptyState>}
+      {!busy && !error && (data?.status === 'needs_refresh' || data?.status === 'empty') && <Callout tone="warn" title={tr('这个来源还没有可用的空间快照', 'This source has no spatial snapshot yet')}>{data.reason}{source && data.legacy_sources > 0 ? tr('。旧存档需重新保存以收录空间快照。', '. Older archives must be saved again to include spatial snapshots.') : ''}</Callout>}
 
       {ready && (
         <>
@@ -296,9 +297,9 @@ export default function MapAnalysis({jobId, result, onReplay}: Props) {
               <div className="map-board-scroll">
                 <div className="map-canvas-wrap">
                   <canvas ref={canvasRef} className="map-canvas" onClick={handleCanvasClick} role="img"
-                    aria-label={(mapName || '未知地图') + ' ' + layerLabel + ' ' + (mode === 'heat' ? '热力图' : '事件落点') + (mode === 'points' ? '，点击点位打开回放' : '')} />
+                    aria-label={(mapName || tr('未知地图', 'Unknown map')) + ' ' + layerLabel + ' ' + (mode === 'heat' ? tr('热力图', 'heatmap') : tr('事件落点', 'event points')) + (mode === 'points' ? tr('，点击点位打开回放', ', click a point to open replay') : '')} />
                   <div className="map-board-label">
-                    <span className="map-board-map">{mapName || '地图未知'}</span>
+                    <span className="map-board-map">{mapName || tr('地图未知', 'Unknown map')}</span>
                     <span>{layerLabel} · {mode === 'heat' ? T('密度分布','density') : T('当前页事件落点','event points on this page')} · {image && !imageFailed ? T('已校准俯视底图','calibrated top-down map') : T('世界坐标 · 无墙体信息','world coordinates · no wall data')}</span>
                   </div>
                   <div className="map-legend">
@@ -364,7 +365,7 @@ export default function MapAnalysis({jobId, result, onReplay}: Props) {
             <summary>{T('数据口径与地图说明','Method & map notes')}</summary>
             {(data.limitations || []).map((x: string) => <p key={x}>{x}</p>)}
             <p>{T('只合并同一 SteamID、同一地图及兼容版本；版本未知时逐场隔离。不同场次的相同回合编号可合并筛选。投掷点为实心点，爆开点为双环；不存在推算连线。','Only the same SteamID, map and compatible version are merged; unknown versions stay isolated. Equal round numbers across matches can be filtered together. Throws are filled dots and detonations double rings; no inferred lines.')}</p>
-            <p>爆开数据覆盖：{(data.inventories || []).map((i: Obj, n: number) => (n + 1) + ': ' + ((i.returned || []).filter((s: string) => s.includes('detonate') || s === 'inferno_startburn').join('、') || '未记录爆开类型')).join('；')}。零记录不代表已完整采集所有道具类型。</p>
+            <p>{tr('爆开数据覆盖：', 'Detonation coverage: ')}{(data.inventories || []).map((i: Obj, n: number) => (n + 1) + ': ' + ((i.returned || []).filter((s: string) => s.includes('detonate') || s === 'inferno_startburn').join(tr('、', ', ')) || tr('未记录爆开类型', 'no detonation types recorded'))).join(tr('；', '; '))}{tr('。零记录不代表已完整采集所有道具类型。', '. Zero records does not mean every utility type was captured.')}</p>
             <p>{T('离线雷达资源复用 Awpy-data / Valve 底图；世界坐标与本地校准沿用 X 向右、Y 向上规则。底图不提供视野、烟雾或弹体轨迹。','Offline radar reuses Awpy-data / Valve basemaps; world and local calibration use X right, Y up. Basemaps do not provide visibility, smoke or projectile paths.')}</p>
           </details>
         </>

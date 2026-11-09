@@ -4,6 +4,7 @@ import Icon, {type IconName} from './Icon';
 import Explain from '../explain/MetricExplain';
 import {coverageChipText, statusText, statusTone} from '../app/format';
 import {useI18n} from '../i18n';
+import {tr} from '../i18n';
 import './primitives.css';
 
 export function Badge({status, label}: {status: string; label?: string}) {
@@ -138,13 +139,13 @@ export function Modal({open, onClose, title, eyebrow, children, footer, side = f
   if (!open) return null;
   return createPortal(
     <div className="overlay modal-overlay" onPointerDown={event => { if (event.target === event.currentTarget) onClose(); }}>
-      <div ref={panel} className={'modal ' + size + (side ? ' side' : '')} tabIndex={-1} role="dialog" aria-modal="true" aria-label={label || (typeof title === 'string' ? title : '对话框')}>
+      <div ref={panel} className={'modal ' + size + (side ? ' side' : '')} tabIndex={-1} role="dialog" aria-modal="true" aria-label={label || (typeof title === 'string' ? title : tr('对话框', 'Dialog'))}>
         <header className="modal-head">
           <div>
             {eyebrow && <span className="eyebrow">{eyebrow}</span>}
             <h2>{title}</h2>
           </div>
-          <button type="button" className="icon-button ghost" onClick={onClose} aria-label="关闭"><Icon name="x" size={15} /></button>
+          <button type="button" className="icon-button ghost" onClick={onClose} aria-label={tr('关闭', 'Close')}><Icon name="x" size={15} /></button>
         </header>
         <div className="modal-body">{children}</div>
         {footer && <footer className="modal-foot">{footer}</footer>}

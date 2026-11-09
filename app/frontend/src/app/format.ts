@@ -1,3 +1,4 @@
+import {tr} from '../i18n';
 export type Obj = Record<string, any>;
 
 export type Metric = {
@@ -106,8 +107,69 @@ const reasonText: Record<string, string> = {
   score_ambiguous: '比分变化超过 1 分，无法确认归属。',
 };
 
+const ENGLISH: Record<string, string> = {
+  '规划中': 'Planned',
+  '排队中': 'Queued',
+  '分析中': 'Analysing',
+  '完成': 'Complete',
+  '部分可用': 'Partial',
+  '数据不支持': 'Not supported by data',
+  '失败': 'Failed',
+  '已取消': 'Cancelled',
+  '观测事实': 'Observed',
+  '计算得出': 'Derived',
+  '估计值': 'Estimated',
+  '暂不可用': 'Unavailable',
+  '正式回合': 'Official',
+  '热身': 'Warmup',
+  '拼刀回合': 'Knife round',
+  '重开': 'Restart',
+  '不完整': 'Incomplete',
+  '未计分': 'Unscored',
+  '比分未知': 'Score unknown',
+  '比分回退': 'Score reset',
+  '比分不一致': 'Score mismatch',
+  '热身阶段，不进入统计。': 'Warmup, not included in statistics.',
+  '回合内只有近战武器攻击，判定为拼刀回合（如开局拼刀选边），不进入统计。': 'Only melee attacks in this round, so it counts as a knife round and is not included.',
+  '比赛重开，不进入统计。': 'Match restart, not included in statistics.',
+  '回合边界或录像数据不完整。': 'Round boundaries or demo data are incomplete.',
+  '没有让最终比分增加，未计分。': 'The final score did not increase, so this round is unscored.',
+  '比分记录缺失或冲突，无法确认是否计分。': 'Score records are missing or conflicting.',
+  '比分出现回退，不能按正常回合计分。': 'The score went backwards, so this round cannot be scored normally.',
+  '比分变化超过 1 分，无法确认归属。': 'The score changed by more than one, so the round cannot be attributed.',
+  '秒': 's',
+  '次': 'count',
+  '伤害 / 回合': 'damage / round',
+  '生命值': 'HP',
+  '次 / 回合': 'per round',
+  '次 / 开火': 'per shot',
+  '距离单位': 'units',
+  '回合参与': 'Round participation',
+  '伤害事件': 'Damage event',
+  '交战片段': 'Engagement clip',
+  '击杀前瞄准': 'Pre-kill aim',
+  '连续射击轨迹': 'Spray trajectory',
+  '头线几何': 'Head-line geometry',
+  '停步 / 开枪': 'Stop / shot',
+  '移动后首枪': 'First shot after moving',
+  '连续射击': 'Spray',
+  '闪光': 'Flash',
+  '闪光复盘': 'Flash review',
+  '这一回合的击杀、存活和补枪条件进入了基础统计。': 'This round counted toward kills, survival and trades in basic stats.',
+  '记录到一次伤害事件，相关状态通过了该模块的一致性检查。': 'A damage event whose state passed this module consistency check.',
+  '击杀前窗口采样足够，进入上下瞄准变化的计算。': 'The pre-kill window has enough samples for the vertical aim change.',
+  '连续射击片段采样足够，进入瞄准方向描述。': 'The spray has enough samples for the aim description.',
+  '几何条件满足，进入实验头线估计。': 'Geometry conditions met for the experimental head-line estimate.',
+  '开枪瞬间的速度状态满足该片段的计算条件。': 'Speed at the shot meets the conditions for this clip.',
+  '移动后第一次开枪的状态满足该片段的计算条件。': 'The first shot after moving meets the conditions for this clip.',
+  '连续射击片段满足最少弹数与姿态条件。': 'The spray meets the minimum shots and pose conditions.',
+  '闪光与致盲记录通过唯一配对检查。': 'Flash and blind records passed the unique pairing check.',
+  '闪光引爆与受影响记录进入逐颗复盘。': 'Detonation and affected players are included in the per-flash review.',
+};
+const localized = (text: string) => tr(text, ENGLISH[text] || text);
+
 export function statusText(status: string): string {
-  return statusTextMap[status] || status;
+  return localized(statusTextMap[status] || status);
 }
 
 export function statusTone(status: string): string {
@@ -120,16 +182,16 @@ export function statusTone(status: string): string {
 }
 
 export function qualityText(quality: string): string {
-  return qualityTextMap[quality] || quality;
+  return localized(qualityTextMap[quality] || quality);
 }
 
 export function phaseText(phase: string): string {
-  return phaseTextMap[phase] || phase;
+  return localized(phaseTextMap[phase] || phase);
 }
 
 export function exclusionText(reason: string | null | undefined): string {
-  if (!reason) return '没有给出排除原因。';
-  return reasonText[reason] || '排除原因：' + reason + '。';
+  if (!reason) return tr('没有给出排除原因。', 'No exclusion reason was given.');
+  return reasonText[reason] ? localized(reasonText[reason]) : tr('排除原因：' + reason + '。', 'Excluded: ' + reason + '.');
 }
 
 export function formatNumber(value: number | null | undefined, digits = 2): string {
@@ -150,7 +212,7 @@ export function unitLabel(unit: string | undefined): string {
     'events/fire': '次 / 开火',
     units: '距离单位',
   };
-  return unit ? (map[unit] || '') : '';
+  return unit ? localized(map[unit] || '') : '';
 }
 
 export function formatFixed(value: number | null | undefined, digits: number): string {
@@ -159,31 +221,31 @@ export function formatFixed(value: number | null | undefined, digits: number): s
 }
 
 export function coverageText(value: unknown): string {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return '覆盖率未知';
-  if (value >= 1) return '全部样本可计算';
-  if (value < 1 && value * 100 >= 99.95) return '可计算样本不足 100%';
-  return '约 ' + formatNumber(value * 100, 1) + '% 的样本可计算';
+  if (typeof value !== 'number' || !Number.isFinite(value)) return tr('覆盖率未知', 'Coverage unknown');
+  if (value >= 1) return tr('全部样本可计算', 'All samples computable');
+  if (value < 1 && value * 100 >= 99.95) return tr('可计算样本不足 100%', 'Slightly under 100% computable');
+  return tr('约 ' + formatNumber(value * 100, 1) + '% 的样本可计算', 'About ' + formatNumber(value * 100, 1) + '% of samples computable');
 }
 
 export function coverageChipText(value: unknown): string {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return '覆盖率未知';
-  if (value >= 1) return '覆盖 100%';
-  if (value * 100 >= 99.95) return '覆盖 <100%';
-  return '覆盖 ' + formatNumber(value * 100, 1) + '%';
+  if (typeof value !== 'number' || !Number.isFinite(value)) return tr('覆盖率未知', 'Coverage unknown');
+  if (value >= 1) return tr('覆盖 100%', 'Coverage 100%');
+  if (value * 100 >= 99.95) return tr('覆盖 <100%', 'Coverage <100%');
+  return tr('覆盖 ' + formatNumber(value * 100, 1) + '%', 'Coverage ' + formatNumber(value * 100, 1) + '%');
 }
 
 export type MetricDisplay = {text: string; suffix: string; unavailable: string | null};
 
 export function metricDisplay(metric: Metric | null | undefined): MetricDisplay {
-  if (!metric) return {text: '暂无数据', suffix: '', unavailable: '没有这项数据。'};
+  if (!metric) return {text: tr('暂无数据', 'No data'), suffix: '', unavailable: tr('没有这项数据。', 'This data is not available.')};
   const value = metric.value;
   if (value === null || value === undefined || typeof value !== 'number' || !Number.isFinite(value)) {
-    let reason = '当前数据不足，暂时算不出。';
-    if (metric.denominator === 0) reason = '没有符合条件的样本，因此不能算成 0。';
-    else if (metric.evaluated_count === 0) reason = '没有可可靠计算的样本。';
-    else if (metric.unknown_count > 0) reason = '有 ' + metric.unknown_count + ' 项数据无法确认，这一项暂不计算。';
-    else if (metric.quality === 'unknown') reason = '这项数据无法可靠计算。';
-    return {text: '暂无数据', suffix: '', unavailable: reason};
+    let reason = tr('当前数据不足，暂时算不出。', 'Not enough data to compute this yet.');
+    if (metric.denominator === 0) reason = tr('没有符合条件的样本，因此不能算成 0。', 'No eligible samples, so this cannot be treated as 0.');
+    else if (metric.evaluated_count === 0) reason = tr('没有可可靠计算的样本。', 'No samples can be computed reliably.');
+    else if (metric.unknown_count > 0) reason = tr('有 ' + metric.unknown_count + ' 项数据无法确认，这一项暂不计算。', metric.unknown_count + ' item(s) could not be confirmed, so this is not computed.');
+    else if (metric.quality === 'unknown') reason = tr('这项数据无法可靠计算。', 'This cannot be computed reliably.');
+    return {text: tr('暂无数据', 'No data'), suffix: '', unavailable: reason};
   }
   if (metric.unit === 'ratio' && metric.metric_id !== 'kd') {
     return {text: formatNumber(value * 100, 1), suffix: '%', unavailable: null};
@@ -191,8 +253,8 @@ export function metricDisplay(metric: Metric | null | undefined): MetricDisplay 
   if (metric.unit === 'pp/round') return {text:(value>0?'+':'')+formatNumber(value,2),suffix:' pp',unavailable:null};
   if (metric.unit === 'index') return {text:formatFixed(value,2),suffix:'',unavailable:null};
   if (metric.unit === 'degrees') return {text: formatNumber(value, 1), suffix: '°', unavailable: null};
-  if (metric.unit === 'seconds' || metric.unit === 'second') return {text: formatNumber(value, 2), suffix: ' 秒', unavailable: null};
-  if (metric.unit === 'units') return {text: formatNumber(value, 0), suffix: ' 单位', unavailable: null};
+  if (metric.unit === 'seconds' || metric.unit === 'second') return {text: formatNumber(value, 2), suffix: tr(' 秒', ' s'), unavailable: null};
+  if (metric.unit === 'units') return {text: formatNumber(value, 0), suffix: tr(' 单位', ' units'), unavailable: null};
   if (metric.metric_id === 'kd' || metric.unit === 'kills/death') return {text: formatFixed(value, 2), suffix: '', unavailable: null};
   if (metric.unit === 'per_round') return {text: formatFixed(value, 2), suffix: '', unavailable: null};
   if (metric.unit === 'hp/round') return {text: formatNumber(value, 1), suffix: '', unavailable: null};
@@ -204,9 +266,9 @@ export function metricDisplay(metric: Metric | null | undefined): MetricDisplay 
 }
 
 export function formatDate(timestamp: number | undefined, withTime = true): string {
-  if (!timestamp) return '时间未知';
+  if (!timestamp) return tr('时间未知', 'Time unknown');
   const date = new Date(timestamp * 1000);
-  return date.toLocaleString('zh-CN', {year: 'numeric', month: '2-digit', day: '2-digit', hour: withTime ? '2-digit' : undefined, minute: withTime ? '2-digit' : undefined});
+  return date.toLocaleString(tr('zh-CN', 'en-US'), {year: 'numeric', month: '2-digit', day: '2-digit', hour: withTime ? '2-digit' : undefined, minute: withTime ? '2-digit' : undefined});
 }
 
 export function roundName(round: Obj | undefined): string {
@@ -230,8 +292,8 @@ const evidenceKindNames: Record<string, string> = {
 };
 
 export function evidenceKindText(kind: string | undefined): string {
-  if (!kind) return '证据';
-  return evidenceKindNames[kind] || '证据记录';
+  if (!kind) return tr('证据', 'Evidence');
+  return evidenceKindNames[kind] ? localized(evidenceKindNames[kind]) : tr('证据记录', 'Evidence record');
 }
 
 const evidenceReasonPlain: Record<string, string> = {
@@ -248,14 +310,14 @@ const evidenceReasonPlain: Record<string, string> = {
 };
 
 export function evidenceReasonText(row: Obj | null | undefined): string {
-  if (!row) return '没有可用说明。';
-  return evidenceReasonPlain[row.kind] || '这条记录通过了该模块的纳入检查。';
+  if (!row) return tr('没有可用说明。', 'No description available.');
+  return evidenceReasonPlain[row.kind] ? localized(evidenceReasonPlain[row.kind]) : tr('这条记录通过了该模块的纳入检查。', 'This record passed the module inclusion check.');
 }
 
 export function teamName(team: number | null | undefined): string {
-  if (team === 2) return '阵营 2（T）';
-  if (team === 3) return '阵营 3（CT）';
-  return '阵营未知';
+  if (team === 2) return tr('阵营 2（T）', 'Side 2 (T)');
+  if (team === 3) return tr('阵营 3（CT）', 'Side 3 (CT)');
+  return tr('阵营未知', 'Side unknown');
 }
 
 export function sameScope(scope: Obj, filters: Obj): boolean {

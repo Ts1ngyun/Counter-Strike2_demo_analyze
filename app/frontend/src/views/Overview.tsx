@@ -6,6 +6,7 @@ import {exclusionText, formatNumber, metricDisplay, phaseText, statusText} from 
 import type {Job, Metric, Obj, Result} from '../app/format';
 import {roundCode, roundNumber} from '../components/analysis';
 import './overview.css';
+import {tr} from '../i18n';
 import {L, useI18n} from '../i18n';
 
 const MODULE_BLURB_EN: Record<string, string> = {
@@ -39,7 +40,7 @@ function mapCode(name?: string | null) {
   return base ? base.slice(0, 2).toUpperCase() : '—';
 }
 function dayStamp(timestamp?: number) {
-  if (!timestamp) return '较早';
+  if (!timestamp) return tr('较早', 'Earlier');
   const d = new Date(timestamp * 1000);
   const pad = (n: number) => String(n).padStart(2, '0');
   return d.getFullYear() + '.' + pad(d.getMonth() + 1) + '.' + pad(d.getDate());
@@ -90,7 +91,7 @@ export default function Overview({
     const map = new Map<number, {team: number; name: string; score: number}>();
     for (const state of result.demo.final_state || []) {
       if (![2, 3].includes(state.team_num)) continue;
-      if (!map.has(state.team_num)) map.set(state.team_num, {team: state.team_num, name: state.team_clan_name || '未知队伍', score: state.team_rounds_total});
+      if (!map.has(state.team_num)) map.set(state.team_num, {team: state.team_num, name: state.team_clan_name || tr('未知队伍', 'Unknown team'), score: state.team_rounds_total});
     }
     return Array.from(map.values()).sort((a, b) => a.team - b.team);
   }, [result]);
@@ -217,7 +218,7 @@ export default function Overview({
       {!!pending.length && (
         <button className="task-dock" type="button" onClick={onOpenJobs}>
           <span className="task-dock-index">{String(pending.length).padStart(2, '0')}</span>
-          <span className="task-dock-copy"><strong>{T('后台分析中','Analysis running')}</strong><small>{pending.find(item => item.status === 'running')?.filename || T('等待工作进程','Waiting for a worker')}</small></span>
+          <span className="task-dock-copy"><strong>{T('后台分析中','Analysis running')}</strong><small>{pending.find(item => item.status === 'running')?.filename || T(tr('等待工作进程', 'Waiting for worker'),'Waiting for a worker')}</small></span>
           <span className="task-dock-go">{T('队列','Queue')} <Icon name="arrow-right" size={12}/></span>
         </button>
       )}
@@ -316,7 +317,7 @@ export default function Overview({
 
           {running && (
             <Callout tone="info" title={job?.status === 'queued' ? T('任务在排队','Job queued') : T('正在分析','Analysing')} action={<button type="button" onClick={onCancel}>{T('取消任务','Cancel job')}</button>}>
-              {job?.stage || '等待工作进程'}。{job?.detail ? <span className="muted"> {String(job.detail).split(String.fromCharCode(10))[0]}</span> : null}
+              {job?.stage || tr('等待工作进程', 'Waiting for worker')}。{job?.detail ? <span className="muted"> {String(job.detail).split(String.fromCharCode(10))[0]}</span> : null}
             </Callout>
           )}
 
