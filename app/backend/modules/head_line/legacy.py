@@ -18,13 +18,14 @@ def weighted_quantile(values,weights,q):
 
 def analyze(ctx,p,cancel,progress):
     if p['window_start_ms']>=p['window_end_ms']:raise ValueError('窗口开始必须早于结束')
-    dt=ctx.meta['tick_seconds'];evidence=[];groups=defaultdict(list);totals=defaultdict(float);excluded=defaultdict(int);window_count=defaultdict(int)
+    dt=ctx.meta['tick_seconds'];evidence=[];groups=defaultdict(list);totals=defaultdict(float);side_totals=defaultdict(float);excluded=defaultdict(int);window_count=defaultdict(int)
     if not ctx.capabilities.get('continuous_time',{}).get('usable'):return {'status':'unsupported','metrics':[],'evidence':[],'details':{'reason':'时间连续性验证失败'}}
     for r in ctx.rounds():
         if not r['complete']:continue
         check_cancel(cancel);rid=r['round_id'];s=ctx.query('player_states',round_id=rid);eng=ctx.query('engagements',round_id=rid)
         if eng.empty:continue
         engagements=eng.to_dict('records');needed=set()
+        round_sides={str(a):int(b) for a,b in s[s.team_num.isin([2,3])].groupby('player_id').team_num.first().items()}
         for e in engagements:
             start=e['tick']+math.ceil(p['window_start_ms']/1000/dt);end=e['tick']+math.floor(p['window_end_ms']/1000/dt)
             needed.update(range(start,end+2))
@@ -34,6 +35,7 @@ def analyze(ctx,p,cancel,progress):
             pid=e['player_id'];window_count[pid]+=1
             start=e['tick']+math.ceil(p['window_start_ms']/1000/dt);end=e['tick']+math.floor(p['window_end_ms']/1000/dt)
             totals[pid]+=max(0,end-start+1)*dt
+            if pid in round_sides:side_totals[(pid,round_sides[pid])]+=max(0,end-start+1)*dt
             for t in range(start,end+1):
                 rows=ticks.get(t,[]);me=next((x for x in rows if x['player_id']==pid),None)
                 base={'evidence_id':f"{e['engagement_id']}:{t}",'round_id':rid,'player_id':pid,'tick':t,'end_tick':t+1,'weapon':e['weapon'],'kind':'head_geometry','window_id':e['engagement_id'],'start_time':t*dt,'end_time':(t+1)*dt,'raw_field_paths':['X','Y','Z','pitch','yaw','duck_amount','is_alive','is_airborne','flash_duration'],'sample_semantics':'same-tick end states; geometry held over one observed interval; estimated'}
@@ -78,7 +80,7 @@ def analyze(ctx,p,cancel,progress):
         if sp:scope.update(self_pose=sp,target_pose=tp)
         if dist and team is None:scope['distance_bucket']=dist
         if team is not None:scope['team']=team
-        den=sum(x['weight_seconds'] for x in rows);eligible=totals[pid] if not sp and not dist else den
+        den=sum(x['weight_seconds'] for x in rows);eligible=side_totals[(pid,team)] if team is not None else totals[pid] if not sp and not dist else den
         refs=[x['evidence_id'] for x in rows]
         for name,key in [('head_in_band_time','in_band'),('head_high_time','high'),('head_low_time','low')]:
             n=sum(x['weight_seconds'] for x in rows if x['judgement']==key)
