@@ -4,6 +4,7 @@ import {Callout, EmptyState, Field, Segmented, Spinner} from './ui/primitives';
 import './MapAnalysis.css';
 import {useI18n} from './i18n';
 import {tr} from './i18n';
+import {serverText} from './explain/serverText';
 import {roundTag} from './components/analysis';
 
 type Obj = Record<string, any>;
@@ -288,7 +289,7 @@ export default function MapAnalysis({jobId, result, onReplay}: Props) {
       {profilesError && <p className="map-error" role="alert">{tr('个人档案列表加载失败：', 'Could not load archives: ')}{profilesError} <button onClick={loadProfiles}>{tr('重试', 'Retry')}</button></p>}
       {busy && <p className="map-status" role="status"><Spinner label={tr('正在汇总地图记录…', 'Aggregating map records…')} /></p>}
       {showEmpty && <EmptyState icon="map" title={tr('先选择一场比赛或一份档案', 'Choose a match or archive first')}><p>{!profilesLoaded ? tr('正在加载个人档案…', 'Loading archives…') : profilesError ? tr('个人档案列表暂不可用，请重试或先打开一个已完成的 Demo。', 'Archives are unavailable; retry or open a finished demo first.') : !profiles.length ? tr('尚无个人存档。先打开已完成的 Demo，再把所选玩家保存到个人存档。', 'No archives yet. Open a finished demo and save a player to an archive.') : tr('选择一份个人存档，或先打开一个已完成的 Demo。', 'Choose an archive or open a finished demo.')}</p></EmptyState>}
-      {!busy && !error && (data?.status === 'needs_refresh' || data?.status === 'empty') && <Callout tone="warn" title={tr('这个来源还没有可用的空间快照', 'This source has no spatial snapshot yet')}>{data.reason}{source && data.legacy_sources > 0 ? tr('。旧存档需重新保存以收录空间快照。', '. Older archives must be saved again to include spatial snapshots.') : ''}</Callout>}
+      {!busy && !error && (data?.status === 'needs_refresh' || data?.status === 'empty') && <Callout tone="warn" title={tr('这个来源还没有可用的空间快照', 'This source has no spatial snapshot yet')}>{serverText(data.reason)}{source && data.legacy_sources > 0 ? tr('。旧存档需重新保存以收录空间快照。', '. Older archives must be saved again to include spatial snapshots.') : ''}</Callout>}
 
       {ready && (
         <>
@@ -363,7 +364,7 @@ export default function MapAnalysis({jobId, result, onReplay}: Props) {
 
           <details className="map-method">
             <summary>{T('数据口径与地图说明','Method & map notes')}</summary>
-            {(data.limitations || []).map((x: string) => <p key={x}>{x}</p>)}
+            {(data.limitations || []).map((x: string) => <p key={x}>{serverText(x)}</p>)}
             <p>{T('只合并同一 SteamID、同一地图及兼容版本；版本未知时逐场隔离。不同场次的相同回合编号可合并筛选。投掷点为实心点，爆开点为双环；不存在推算连线。','Only the same SteamID, map and compatible version are merged; unknown versions stay isolated. Equal round numbers across matches can be filtered together. Throws are filled dots and detonations double rings; no inferred lines.')}</p>
             <p>{tr('爆开数据覆盖：', 'Detonation coverage: ')}{(data.inventories || []).map((i: Obj, n: number) => (n + 1) + ': ' + ((i.returned || []).filter((s: string) => s.includes('detonate') || s === 'inferno_startburn').join(tr('、', ', ')) || tr('未记录爆开类型', 'no detonation types recorded'))).join(tr('；', '; '))}{tr('。零记录不代表已完整采集所有道具类型。', '. Zero records does not mean every utility type was captured.')}</p>
             <p>{T('离线雷达资源复用 Awpy-data / Valve 底图；世界坐标与本地校准沿用 X 向右、Y 向上规则。底图不提供视野、烟雾或弹体轨迹。','Offline radar reuses Awpy-data / Valve basemaps; world and local calibration use X right, Y up. Basemaps do not provide visibility, smoke or projectile paths.')}</p>

@@ -1,5 +1,6 @@
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import type {Lang} from '../i18n';
+import {serverText} from '../explain/serverText';
 import {L} from '../i18n';
 
 type Side = 'both' | 'T' | 'CT';
@@ -155,7 +156,7 @@ export default function Heatmap({jobId, playerId, side, lang, mapName, round, ro
       {!inView && <div className="heatmap-placeholder">{L('滚动到此处后加载热力图…', 'Scroll here to load the heatmap…', lang)}</div>}
       {inView && !data && !error && <div className="heatmap-placeholder">{L('正在读取空间事件…', 'Loading spatial events…', lang)}</div>}
       {error && <div className="heatmap-placeholder error">{error}</div>}
-      {data && data.status !== 'ready' && <div className="heatmap-placeholder">{data.reason || L('没有可用空间快照', 'No spatial snapshot', lang)}</div>}
+      {data && data.status !== 'ready' && <div className="heatmap-placeholder">{serverText(data.reason) || L('没有可用空间快照', 'No spatial snapshot', lang)}</div>}
     </div>
     <div className="heatmap-foot">
       <span className="heatmap-legend"><i />{L('低密度', 'low', lang)}<b />{L('高密度', 'high', lang)}</span>

@@ -6,6 +6,7 @@ import {formatDate, formatNumber, metricDisplay} from '../app/format';
 import type {Job, Metric, Obj, Result} from '../app/format';
 import './jobs.css';
 import {tr} from '../i18n';
+import {serverText} from '../explain/serverText';
 import {L, useI18n} from '../i18n';
 
 function formatBytes(value: unknown): string {
@@ -237,7 +238,7 @@ export default function Jobs({jobs, allJobs, active, result, onSelect, onCancel,
                 <span>{aggregatePage + 1} / {aggregatePageCount}</span>
                 <button type="button" disabled={aggregatePage + 1 >= aggregatePageCount} onClick={() => setAggregatePage(page => Math.min(aggregatePageCount - 1, page + 1))}>{T('下一页','Next')}</button>
               </div>
-              <p className="muted">{(aggregate.limitations || []).join(' ')}</p>
+              <p className="muted">{(aggregate.limitations || []).map(serverText).join(' ')}</p>
             </>
           ) : <EmptyState icon="stack" title={T('还没有汇总结果','No aggregate yet')}><p>{T('选择至少两个已完成任务后点击汇总。单场也可以汇总，但不会有跨场趋势的意义。','Select at least one finished job and aggregate. A single match is valid but has no cross-match trend meaning.')}</p></EmptyState>}
         </section>
