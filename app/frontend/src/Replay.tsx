@@ -1,6 +1,7 @@
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import './Replay.css';
 import MapAnalysis from './MapAnalysis';
+import Replay3D, {replayScene} from './components/Replay3D';
 import Icon from './ui/Icon';
 import type {Obj, Result} from './app/format';
 import {roundNumber, roundTag} from './components/analysis';
@@ -45,7 +46,7 @@ export function Replay({jobId, focus, panel, onPanel, onSelectPlayer, result, on
   const [calibration, setCalibration] = useState<Calibration | null>(null);
   const [floor, setFloor] = useState('all');
   const [message, setMessage] = useState('');
-  const [exact, setExact] = useState<Obj[] | null>(null);
+  const [exact, setExact] = useState<{tick: number; round: string; states: Obj[]} | null>(null);
   const [trash, setTrash] = useState<Obj[]>([]);
   const [modules, setModules] = useState<Obj[]>([]);
   const [evidenceOpen, setEvidenceOpen] = useState(false);
@@ -59,7 +60,6 @@ export function Replay({jobId, focus, panel, onPanel, onSelectPlayer, result, on
   const [evidenceError, setEvidenceError] = useState('');
   const [evidenceDetail, setEvidenceDetail] = useState<Obj | null>(null);
   const pendingTick = useRef<number | null>(null);
-  const requestId = useRef(0);
   const currentJob = useRef(jobId);
   currentJob.current = jobId;
   const base = '/jobs/' + encodeURIComponent(jobId) + '/replay';
@@ -101,13 +101,16 @@ export function Replay({jobId, focus, panel, onPanel, onSelectPlayer, result, on
     if (!meta) return;
     try {
       const u = new URLSearchParams(window.location.search);
+      for (const key of ['section', 'scope', 'module', 'evidence']) u.delete(key);
+      if (focus?.module) u.set('module', focus.module);
+      if (focus?.evidence) u.set('evidence', focus.evidence);
       u.set('view', 'replay'); u.set('job', jobId); u.set('tick', String(tick));
       if (round) u.set('round', round); else u.delete('round');
       if (selected) u.set('player', selected); else u.delete('player');
       if (panel && panel !== '2d') u.set('panel', panel); else u.delete('panel');
       window.history.replaceState(null, '', window.location.pathname + (u.toString() ? '?' + u.toString() : ''));
     } catch {}
-  }, [meta, jobId, tick, round, selected, panel]);
+  }, [meta, jobId, tick, round, selected, panel, focus]);
 
   useEffect(() => {
     if (!round) return;
@@ -137,18 +140,20 @@ export function Replay({jobId, focus, panel, onPanel, onSelectPlayer, result, on
 
   useEffect(() => {
     setExact(null);
-    const generation = ++requestId.current;
     if (playing || !data || tick < data.start || tick > data.end) return;
+    const controller = new AbortController();
     const timer = setTimeout(() => {
-      request(base + `/frames?round_id=${encodeURIComponent(round)}&start=${tick}&end=${tick}&step=1`).then(d => { if (generation === requestId.current) setExact(d.states); }).catch(() => {});
+      request(base + `/frames?round_id=${encodeURIComponent(round)}&start=${tick}&end=${tick}&step=1`, {signal: controller.signal})
+        .then(d => { if (!controller.signal.aborted) setExact({tick, round, states: d.states}); }).catch(() => {});
     }, 160);
-    return () => clearTimeout(timer);
+    return () => { clearTimeout(timer); controller.abort(); };
   }, [tick, playing, data, round, jobId]);
 
   const frames = useMemo(() => { const map = new Map<number, Obj[]>(); for (const s of data?.states || []) { if (!map.has(s.tick)) map.set(s.tick, []); map.get(s.tick)!.push(s); } return map; }, [data]);
   const ticks = useMemo(() => Array.from(frames.keys()).sort((a, b) => a - b), [frames]);
   const sampleTick = useMemo(() => { let lo = 0, hi = ticks.length - 1, best = -1; while (lo <= hi) { const mid = (lo + hi) >> 1; if (ticks[mid] <= tick) { best = ticks[mid]; lo = mid + 1; } else hi = mid - 1; } return best; }, [ticks, tick]);
-  const players = exact ?? (sampleTick >= 0 && tick - sampleTick < (data?.step || 1) ? frames.get(sampleTick) || [] : []);
+  const exactFrame = !playing && exact?.tick === tick && exact.round === round ? exact.states : null;
+  const players = exactFrame ?? (sampleTick >= 0 && tick - sampleTick < (data?.step || 1) ? frames.get(sampleTick) || [] : []);
   const radar = meta ? mapData[meta.map_name] : null;
   const radarAvailable = !!radar && meta?.map_name !== 'rush_001';
   const useCustom = mapMode === 'custom' && !!calibration;
@@ -220,27 +225,28 @@ export function Replay({jobId, focus, panel, onPanel, onSelectPlayer, result, on
     <nav className="replay-tabs" aria-label={t('replay.panel')}>
       <button type="button" aria-pressed={panel === '2d'} className={panel === '2d' ? 'active' : ''} onClick={() => onPanel('2d')}>{t('replay.2d')}</button>
       <button type="button" aria-pressed={panel === 'spatial'} className={panel === 'spatial' ? 'active' : ''} onClick={() => onPanel('spatial')}>{t('replay.spatial')}</button>
-      <button type="button" disabled aria-disabled="true" title={t('replay.3dUnavailable')}>{t('replay.3d')}<small className="replay-na">N/A</small></button>
-      <span className="replay-tab-note">{panel === '3d' ? t('replay.3dUnavailable') : L('证据按需展开', 'Evidence on demand', lang)}</span>
+      <button type="button" aria-pressed={panel === '3d'} className={panel === '3d' ? 'active' : ''} onClick={() => { setDrawActive(false); setDrawing(false); onPanel('3d'); }}>{t('replay.3d')}<small className="replay-na">{L('实验', 'Experimental', lang)}</small></button>
+      <span className="replay-tab-note">{panel === '3d' ? L('坐标预览', 'Coordinate preview', lang) : L('证据按需展开', 'Evidence on demand', lang)}</span>
     </nav>
     {error && <div role="alert" className="alert error">{error}</div>}
     {message && <div role="status" className="notice">{message}<button type="button" onClick={() => setMessage('')}>{t('common.close')}</button></div>}
-    {panel === 'spatial' ? <div className="replay-spatial"><MapAnalysis jobId={jobId} result={result || null} onReplay={(f, j) => { if (j && j !== jobId && onOpenJob) { onOpenJob(j, {tick: f.tick, round_id: f.round_id, player_id: f.player_id}); return; } onPanel('2d'); if (f.round_id) setRound(f.round_id); if (finite(f.tick)) { setTick(f.tick); setPlaying(false); } if (f.player_id) setSelected(f.player_id); }} /></div> : panel === '3d' ? <div className="replay-3d-disabled"><Icon name="warning" size={22} /><h2>{t('replay.3d')}</h2><p>{t('replay.3dUnavailable')}</p><button type="button" onClick={() => onPanel('2d')}>{t('replay.2d')}</button></div> : <>
+    {panel === 'spatial' ? <div className="replay-spatial"><MapAnalysis jobId={jobId} result={result || null} onReplay={(f, j) => { if (j && j !== jobId && onOpenJob) { onOpenJob(j, {tick: f.tick, round_id: f.round_id, player_id: f.player_id}); return; } onPanel('2d'); if (f.round_id) setRound(f.round_id); if (finite(f.tick)) { setTick(f.tick); setPlaying(false); } if (f.player_id) setSelected(f.player_id); }} /></div> : <>
       {!meta ? <p className="muted"><Icon name="refresh" size={14} /> {L('正在读取回放信息…', 'Loading replay…', lang)}</p> : <>
         <div className="replay-controls">
           <label>{L('回放回合','Round',lang)}<select value={round} onChange={e => { pendingTick.current = null; setRound(e.target.value); setFloor('all'); }}>{meta.rounds.map((r: Obj) => <option key={r.round_id} value={r.round_id}>R{roundNumber(r)} · {r.winner_clan || L('胜队未知','winner unknown',lang)}{r.winner_side ? ' · ' + r.winner_side : ''}</option>)}</select></label>
           <label>{L('关注玩家','Player',lang)}<select value={selected} onChange={e => { setSelected(e.target.value); onSelectPlayer?.(e.target.value); }}><option value="">{L('全部玩家','All players',lang)}</option>{meta.players.map((p: Obj) => <option key={p.player_id} value={p.player_id}>{p.name}</option>)}</select></label>
-          <label>{L('地图显示','Map',lang)}<select value={mapMode} onChange={e => { setMapMode(e.target.value); setFloor('all'); }}><option value="radar" disabled={!radarAvailable}>{L('离线雷达底图','Offline radar',lang)}</option><option value="world">{L('世界坐标','World coordinates',lang)}</option><option value="custom" disabled={!calibration}>{L('本地导入底图','Local image',lang)}</option></select></label>
+          {panel !== '3d' && <><label>{L('地图显示','Map',lang)}<select value={mapMode} onChange={e => { setMapMode(e.target.value); setFloor('all'); }}><option value="radar" disabled={!radarAvailable}>{L('离线雷达底图','Offline radar',lang)}</option><option value="world">{L('世界坐标','World coordinates',lang)}</option><option value="custom" disabled={!calibration}>{L('本地导入底图','Local image',lang)}</option></select></label>
           {finite(splitZ) && <label>{t('replay.floor')}<select value={floor} onChange={e => setFloor(e.target.value)}><option value="all">{L('全部','All',lang)}</option><option value="upper">{L('上层','Upper',lang)}</option><option value="lower">{L('下层','Lower',lang)}</option></select></label>}
-          <label className="replay-check"><input type="checkbox" checked={showNames} onChange={e => setShowNames(e.target.checked)} />{L('玩家名称','Names',lang)}</label>
+          <label className="replay-check"><input type="checkbox" checked={showNames} onChange={e => setShowNames(e.target.checked)} />{L('玩家名称','Names',lang)}</label></>}
         </div>
-        <details className="replay-source-note"><summary>{L('地图来源与版本','Map source and version',lang)}</summary>{useRadar ? <p className="replay-source">{L('离线雷达：Awpy-data / Valve · 资源版本 1.41.9.2，demo patch ','Radar: Awpy-data / Valve · asset 1.41.9.2, demo patch ',lang)}{meta.patch_version || L('未知','unknown',lang)}。{L('版本匹配尚未验证，布局仅作参考；不用于遮挡判定。','Asset/demo versions are not verified; layout is reference only and cannot determine occlusion.',lang)}</p> : <p className="replay-source">{useCustom ? L('自定义本地校准底图','Local calibrated image',lang) : L('世界坐标图：真实 X / Y 位置，不含地图墙体和遮挡。','World coordinates: real X/Y, no walls or occlusion.',lang)} · {finite(splitZ) ? L('楼层按 Z 分界显示','floor split by Z',lang) : L('没有楼层校准，显示全部高度','no floor calibration; all heights',lang)}</p>}</details>
-        <div className="replay-layout">
+        {panel !== '3d' && <details className="replay-source-note"><summary>{L('地图来源与版本','Map source and version',lang)}</summary>{useRadar ? <p className="replay-source">{L('离线雷达：Awpy-data / Valve · 资源版本 1.41.9.2，demo patch ','Radar: Awpy-data / Valve · asset 1.41.9.2, demo patch ',lang)}{meta.patch_version || L('未知','unknown',lang)}。{L('版本匹配尚未验证，布局仅作参考；不用于遮挡判定。','Asset/demo versions are not verified; layout is reference only and cannot determine occlusion.',lang)}</p> : <p className="replay-source">{useCustom ? L('自定义本地校准底图','Local calibrated image',lang) : L('世界坐标图：真实 X / Y 位置，不含地图墙体和遮挡。','World coordinates: real X/Y, no walls or occlusion.',lang)} · {finite(splitZ) ? L('楼层按 Z 分界显示','floor split by Z',lang) : L('没有楼层校准，显示全部高度','no floor calibration; all heights',lang)}</p>}</details>}
+        <div className={panel === '3d' ? 'replay-layout replay-layout-3d' : 'replay-layout'}>
           <div className="replay-stage">
             <div className="replay-transport"><button type="button" disabled={!data} onClick={() => setPlaying(v => !v)} aria-label={playing ? t('replay.pause') : t('replay.play')}>{playing ? 'Ⅱ ' + t('replay.pause') : '▶ ' + t('replay.play')}</button><button type="button" disabled={!data} onClick={() => jump(tick - 1)}>−1</button><button type="button" disabled={!data} onClick={() => jump(tick + 1)}>+1</button><label>{t('replay.speed')}<select value={speed} onChange={e => setSpeed(Number(e.target.value))}>{[.25,.5,1,2,4].map(x => <option key={x} value={x}>{x}×</option>)}</select></label><label>{L('定位时间步','Tick',lang)}<input type="number" min={data?.start} max={data?.end} value={tick} onChange={e => jump(Number(e.target.value))} /></label><span>{time}</span></div>
             <input className="replay-slider" aria-label={L('回放时间轴','Replay timeline',lang)} type="range" disabled={!data} min={data?.start || 0} max={data?.end || 1} step="1" value={tick} onChange={e => jump(Number(e.target.value))} />
             <div className="replay-event-track" aria-label={L('回合事件标记','Round event markers',lang)}>{events.map((e: Obj) => <button key={e.event_id} className={'event-mark ' + e.event_name} style={{left: `${data ? 100 * (e.tick - data.start) / Math.max(1, data.end - data.start) : 0}%`}} title={`${e.tick} · ${describe(e)}`} aria-label={`${e.tick} · ${describe(e)}`} onClick={() => jump(e.tick)} />)}</div>
 
+            {panel === '3d' ? <Replay3D scene={replayScene(meta, round, tick, players[0]?.tick ?? null, players)} selected={selected} busy={busy} lang={lang} /> : <>
             <svg className={'replay-map' + (drawing ? ' drawing' : '')} viewBox="0 0 1024 1024" aria-label={L('玩家位置与朝向回放地图','Player positions and facing replay map',lang)} role="img"
               onPointerDown={e => { if (!drawing) return; if (lines.length >= 40) { setError(L('最多保留 40 条画线。','Up to 40 drawings.',lang)); return; } e.currentTarget.setPointerCapture(e.pointerId); setDrawActive(true); setLines(v => [...v, [drawPoint(e)]]); }}
               onPointerMove={e => { if (!drawing || !drawActive) return; const p = drawPoint(e); setLines(v => v.reduce((n, a) => n + a.length, 0) >= 4000 ? v : [...v.slice(0, -1), [...v[v.length - 1], p]]); }}
@@ -251,20 +257,23 @@ export function Replay({jobId, focus, panel, onPanel, onSelectPlayer, result, on
               {lines.map((l, i) => <polyline key={i} points={l.map(p => { const a = project(p.x, p.y); return `${a.x},${a.y}`; }).join(' ')} fill="none" stroke="#e9a8ff" strokeWidth="4" strokeLinecap="round" />)}
               {players.filter((s: Obj) => finite(s.X) && finite(s.Y) && visible(s)).map((s: Obj) => { const p = project(s.X, s.Y); const dead = s.is_alive === false || (finite(s.health) && s.health <= 0); const color = s.team_num === 2 ? '#f6c477' : '#71c6ff'; const a = (s.yaw || 0) * Math.PI / 180; return <g key={s.player_id} opacity={dead ? .4 : selected && selected !== s.player_id ? .55 : 1} onClick={() => { if (!drawing) { setSelected(s.player_id); onSelectPlayer?.(s.player_id); } }} style={{cursor: drawing ? 'crosshair' : 'pointer'}}><title>{s.name} · {s.health ?? '?'} HP · {s.active_weapon_name || L('武器未知','weapon unknown',lang)} · Z {s.Z?.toFixed(0)}</title>{!dead && finite(s.yaw) && <line x1={p.x} y1={p.y} x2={p.x + Math.cos(a) * 29} y2={p.y - Math.sin(a) * 29} stroke={color} strokeWidth="4" />}<circle cx={p.x} cy={p.y} r={selected === s.player_id ? 12 : 9} fill={dead ? '#8995a3' : color} stroke={selected === s.player_id ? '#fff' : '#111'} strokeWidth="3" />{dead && <path d={`M ${p.x - 5} ${p.y - 5} l 10 10 m -10 0 l 10 -10`} stroke="#202530" strokeWidth="2" />}{showNames && <text x={p.x + 13} y={p.y - 12} fill={color} fontSize="17" stroke="#101b27" strokeWidth="4" paintOrder="stroke">{s.name}</text>}</g>; })}
               {currentEvents.filter((e: Obj) => finite(e.x) && finite(e.y)).map((e: Obj) => { const p = project(e.x, e.y); return <g key={e.event_id}><circle cx={p.x} cy={p.y} r="20" stroke="#fff2a1" fill="none" strokeWidth="3" /><text x={p.x + 25} y={p.y} fill="#fff2a1" fontSize="17">{eventName(e)}</text></g>; })}
-              <text x="38" y="1015" fill="#a6b6c7" fontSize="15">X → · Y ↑ · {L('黄色 T / 蓝色 CT','yellow T / blue CT',lang)} · {L('时间步','tick',lang)} {tick}{exact ? L('（精确采样）',' (exact)',lang) : L('（显示采样）',' (sample)',lang)}</text>
+              <text x="38" y="1015" fill="#a6b6c7" fontSize="15">X → · Y ↑ · {L('黄色 T / 蓝色 CT','yellow T / blue CT',lang)} · {L('时间步','tick',lang)} {tick}{exactFrame ? L('（精确采样）',' (exact)',lang) : L('（显示采样）',' (sample)',lang)}</text>
             </svg>
             {busy && <div className="replay-loading">{L('正在加载此回合…','Loading round…',lang)}</div>}
             <div className="replay-legend"><span>{L('红：击杀','Red: kill',lang)}</span><span>{L('蓝：伤害','Blue: damage',lang)}</span><span>{L('黄：闪光','Yellow: flash',lang)}</span><span>{L('绿：炸弹 / 投掷','Green: bomb / throw',lang)}</span><span>{L('预览间隔','preview step',lang)} {data?.step ?? '—'} · {L('暂停时读取精确时间步','exact tick while paused',lang)}</span></div>
             <div className="replay-current-events">{currentEvents.map((e: Obj) => <button key={e.event_id} onClick={() => jump(e.tick)}>{describe(e)}</button>)}</div>
+            </>}
           </div>
-          <div className="replay-roster"><h3>{L('此刻玩家状态','Players now',lang)}</h3>{players.map((p: Obj) => <button key={p.player_id} type="button" className={(selected === p.player_id ? 'selected ' : '') + (p.is_alive === false ? 'dead' : '')} onClick={() => { setSelected(p.player_id); onSelectPlayer?.(p.player_id); }}><span><i className={p.team_num === 2 ? 't' : 'ct'} />{p.name}<b>{p.health ?? '—'} HP</b></span><small>{p.active_weapon_name || L('武器未知','weapon unknown',lang)} · Z {finite(p.Z) ? p.Z.toFixed(0) : L('未知','unknown',lang)}</small></button>)}{!players.length && <p>{L('当前 tick 无可用玩家状态。','No player states at this tick.',lang)}</p>}</div>
+          {panel !== '3d' && <div className="replay-roster"><h3>{L('此刻玩家状态','Players now',lang)}</h3>{players.map((p: Obj) => <button key={p.player_id} type="button" className={(selected === p.player_id ? 'selected ' : '') + (p.is_alive === false ? 'dead' : '')} onClick={() => { setSelected(p.player_id); onSelectPlayer?.(p.player_id); }}><span><i className={p.team_num === 2 ? 't' : 'ct'} />{p.name}<b>{p.health ?? '—'} HP</b></span><small>{p.active_weapon_name || L('武器未知','weapon unknown',lang)} · Z {finite(p.Z) ? p.Z.toFixed(0) : L('未知','unknown',lang)}</small></button>)}{!players.length && <p>{L('当前 tick 无可用玩家状态。','No player states at this tick.',lang)}</p>}</div>}
         </div>
+        {panel !== '3d' && <>
         <div className="replay-bottom">
           <section className="panel replay-events"><div className="row"><h3>{t('replay.events')}</h3><label>{L('事件类型','Event type',lang)}<select value={eventFilter} onChange={e => setEventFilter(e.target.value)}><option value="">{L('全部事件','All events',lang)}</option>{(meta.event_types || []).map((x: string) => <option key={x} value={x}>{x}</option>)}</select></label></div><details className="replay-event-details"><summary>{L('展开事件明细','Expand event details',lang)}</summary><div className="replay-events-list">{events.map((e: Obj) => <button key={e.event_id} className={e.tick === tick ? 'selected' : ''} onClick={() => jump(e.tick)}><code>{e.tick}</code><span>{describe(e)}</span></button>)}{!events.length && <p className="muted">{L('此范围没有该类型事件。','No events in this range.',lang)}</p>}</div></details></section>
           <section className="panel replay-notes"><h3>{L('收藏当前片段','Save current clip',lang)}</h3><label>{L('片段标题','Clip title',lang)}<input maxLength={160} value={title} onChange={e => setTitle(e.target.value)} placeholder={L('例如：B 点补枪时机','e.g. B-site trade timing',lang)} /></label><label>{L('复盘备注','Note',lang)}<textarea maxLength={4000} value={note} onChange={e => setNote(e.target.value)} placeholder={L('发生了什么？下次想怎样调整？','What happened? What will you change?',lang)} /></label><div className="replay-note-actions"><button type="button" aria-pressed={drawing} onClick={() => { setDrawing(v => !v); setPlaying(false); }}>{drawing ? L('结束画线','Stop drawing',lang) : L('在地图上画线','Draw on map',lang)}</button><button type="button" disabled={!lines.length} onClick={() => setLines(v => v.slice(0, -1))}>{L('撤销一条','Undo stroke',lang)}</button><button type="button" disabled={!data} onClick={saveBookmark}>{L('保存片段与备注','Save clip',lang)}</button></div><small>{L('保存当前 tick、玩家、回合和绘图；相同 demo 的重跑任务共享书签。','Saves tick, player, round and drawing; jobs from the same demo share bookmarks.',lang)}</small><div className="replay-bookmarks">{bookmarks.map((b: Obj) => <div key={b.id}><button type="button" onClick={() => gotoBookmark(b)}><strong>{b.title}</strong><small>{roundTag(meta?.rounds, b.round_id)} · tick {b.tick} · {b.note || L('无备注','no note',lang)}</small></button><button type="button" onClick={() => removeBookmark(b.id)} aria-label={L('移除书签','Remove bookmark',lang) + ' ' + b.title}>{L('移除','Remove',lang)}</button></div>)}</div>{trash.length > 0 && <details><summary>{L('已移除的书签','Removed bookmarks',lang)} ({trash.length})</summary>{trash.map(b => <div className="replay-trash" key={b.id}><span>{b.title}</span><button type="button" onClick={() => restoreBookmark(b.id)}>{L('恢复','Restore',lang)}</button></div>)}</details>}</section>
         </div>
         {evidencePanel}
         <details className="panel replay-calibration"><summary>{L('本地底图导入、校准与回放说明','Local map import, calibration and replay notes',lang)}</summary><p>{L('导入俯视雷达图，并填写图片四边对应的世界坐标。只支持无旋转、X 向右 / Y 向上的底图；图片留白也必须计入范围。校准只保存在此浏览器，书签保存在应用数据目录。','Import a top-down radar image and fill the world bounds of its four edges. No rotation; X right / Y up. Calibration stays in this browser; bookmarks stay in app data.',lang)}</p><label>{L('导入底图','Import image',lang)}<input type="file" accept="image/png,image/jpeg,image/webp" onChange={e => { const f = e.target.files?.[0]; if (f) importImage(f); }} /></label>{calibration && <><div className="replay-controls">{(['xMin','xMax','yMin','yMax'] as const).map(k => <label key={k}>{({xMin:'图片左边 X',xMax:'图片右边 X',yMin:'图片下边 Y',yMax:'图片上边 Y'} as Obj)[k]}<input type="number" value={calibration[k]} onChange={e => setCalibration({...calibration, [k]: Number(e.target.value)})} /></label>)}<label>{L('上下层 Z 分界（可选）','Z split (optional)',lang)}<input type="number" value={calibration.splitZ ?? ''} onChange={e => setCalibration({...calibration, splitZ: e.target.value === '' ? undefined : Number(e.target.value)})} /></label></div><button type="button" onClick={saveCalibration}>{L('保存本地校准','Save calibration',lang)}</button></>}{meta.limitations?.map((s: string) => <p className="muted" key={s}>{s}</p>)}</details>
+        </>}
       </>}
     </>}
   </section>;
