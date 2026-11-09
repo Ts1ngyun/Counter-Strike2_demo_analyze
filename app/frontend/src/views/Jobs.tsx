@@ -5,6 +5,7 @@ import {api} from '../app/api';
 import {formatDate, formatNumber, metricDisplay} from '../app/format';
 import type {Job, Metric, Obj, Result} from '../app/format';
 import './jobs.css';
+import {tr} from '../i18n';
 import {L, useI18n} from '../i18n';
 
 function formatBytes(value: unknown): string {
@@ -18,6 +19,10 @@ function formatBytes(value: unknown): string {
 const TABLES = ['commands', 'fields', 'raw_fields', 'capabilities', 'events', 'rounds', 'players', 'player_states', 'weapon_states', 'shots', 'bursts', 'engagements', 'movement'];
 
 const MODULE_TITLES: Record<string, string> = {basic_stats: '基础比赛统计', combat_review: '交战与死亡复盘', head_line: '交战瞄准变化', stop_shooting: '急停与停步开枪', recoil_control: '连续射击与压枪', utility_analysis: '闪光弹分析'};
+const MODULE_TITLES_EN: Record<string, string> = {basic_stats: 'Basic match stats', combat_review: 'Combat & death review', head_line: 'Aim change around duels', stop_shooting: 'Counter-strafe & first shot', recoil_control: 'Spray & recoil description', utility_analysis: 'Flash analysis'};
+const SCOPE_NAMES_EN: Record<string, string> = {weapon: 'Weapon', weapon_set: 'Weapon set', analysis_mode: 'Analysis view', team: 'Side', self_pose: 'Pose', distance_bucket: 'Distance', grounded: 'Ground state'};
+const moduleTitle = (id: string) => tr(MODULE_TITLES[id], MODULE_TITLES_EN[id]);
+const scopeName = (id: string) => tr(SCOPE_NAMES[id], SCOPE_NAMES_EN[id]);
 const SCOPE_NAMES: Record<string, string> = {weapon: '武器', weapon_set: '武器范围', analysis_mode: '分析视图', team: '阵营', self_pose: '姿态', distance_bucket: '距离', grounded: '地面状态'};
 
 export default function Jobs({jobs, allJobs, active, result, onSelect, onCancel, onRetry, onOpenAnalysis, chosenJobs, setChosenJobs, aggregate, setAggregate, fullCoverage, technicalDetails}: {
@@ -86,7 +91,7 @@ export default function Jobs({jobs, allJobs, active, result, onSelect, onCancel,
       const data = await api('/aggregate', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({job_ids: chosenJobs})});
       setAggregate(data);
       setAggregatePage(0);
-      setMessage('已按总分子 / 总分母合并；同哈希只计一次。');
+      setMessage(tr('已按总分子 / 总分母合并；同哈希只计一次。', 'Merged by total numerator and denominator; each file hash counts once.'));
     } catch (error: any) {
       setError(error.message || String(error));
     } finally {
@@ -100,7 +105,7 @@ export default function Jobs({jobs, allJobs, active, result, onSelect, onCancel,
     try {
       await api('/uploads/' + result.demo.demo_hash, {method: 'DELETE'});
       setStorage(await api('/storage'));
-      setMessage('已清理应用内原始副本；高频事实与结果仍可复查。');
+      setMessage(tr('已清理应用内原始副本；高频事实与结果仍可复查。', 'Removed the in-app raw copy; cached facts and results remain available.'));
       setDeleteOpen(false);
     } catch (error: any) {
       setError(error.message || String(error));
@@ -135,7 +140,7 @@ export default function Jobs({jobs, allJobs, active, result, onSelect, onCancel,
         <div className="jobs-mast-facts"><div><span>{T('全部任务','All jobs')}</span><strong>{allJobs.length}</strong></div><div><span>{T('进行中','Running')}</span><strong>{groupCounts.live}</strong></div><div><span>{T('需处理','Attention')}</span><strong>{groupCounts.attention}</strong></div></div>
       </header>
       <div className="page-toolbar">
-        <Segmented label="任务与数据分区" value={section} onChange={setSection} options={[
+        <Segmented label={tr('任务与数据分区', 'Jobs and data sections')} value={section} onChange={setSection} options={[
           {value: 'queue', label: T('任务队列','Jobs')},
           {value: 'aggregate', label: T('多场汇总','Aggregate')},
           {value: 'storage', label: T('本地存储','Local storage')},
@@ -215,8 +220,8 @@ export default function Jobs({jobs, allJobs, active, result, onSelect, onCancel,
                       const display = metricDisplay(metric);
                       return (
                         <tr key={index}>
-                          <td><strong>{metricName(metric.metric_id)}</strong>{technicalDetails && <small>{MODULE_TITLES[metric.module_id || ''] || metric.module_id} · {metric.metric_id}</small>}</td>
-                          <td className="scope-cell">{[metric.scope?.player_id ? T('玩家','Player') + ' ' + (result?.players.find((person: Obj) => person.player_id === metric.scope.player_id)?.name || metric.scope.player_id) : T('全部玩家','All players'), ...Object.entries(metric.scope || {}).filter(([key]) => key !== 'player_id').map(([key, value]) => (SCOPE_NAMES[key] || key) + '：' + String(value))].join(' · ')}</td>
+                          <td><strong>{metricName(metric.metric_id)}</strong>{technicalDetails && <small>{moduleTitle(metric.module_id || '') || metric.module_id} · {metric.metric_id}</small>}</td>
+                          <td className="scope-cell">{[metric.scope?.player_id ? T('玩家','Player') + ' ' + (result?.players.find((person: Obj) => person.player_id === metric.scope.player_id)?.name || metric.scope.player_id) : T('全部玩家','All players'), ...Object.entries(metric.scope || {}).filter(([key]) => key !== 'player_id').map(([key, value]) => (scopeName(key) || key) + '：' + String(value))].join(' · ')}</td>
                           <td className="num">{display.text}{display.suffix}{metric.value === null && <small>{display.unavailable}</small>}</td>
                           <td className="num">{metric.demo_count ?? '—'}</td>
                           <td><span className={'pill ' + (metric.value === null || metric.quality === 'unknown' ? 'warn' : 'neutral')}>{metric.value === null ? T('有场次不可用','some matches unavailable') : T('可合并','combinable')}</span></td>

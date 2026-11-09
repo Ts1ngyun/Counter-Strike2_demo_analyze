@@ -3,10 +3,11 @@ import React, {useEffect, useState} from 'react';
 import {BackgroundPanel} from '../theme/Background';
 import Icon, {type IconName} from '../ui/Icon';
 import {Field, Modal, Segmented} from '../ui/primitives';
-import {PARAM_NAMES} from '../explain/MetricExplain';
+import {paramName} from '../explain/MetricExplain';
 import type {Obj} from '../app/format';
 import {defaults, THEMES, type Preferences, type ThemeStyle} from '../theme/appearance';
 import {useI18n} from '../i18n';
+import {tr} from '../i18n';
 import './chrome.css';
 
 export type Tab = 'overview' | 'analysis' | 'profiles' | 'replay' | 'jobs';
@@ -226,6 +227,33 @@ const PARAM_HELP: Record<string, string> = {
   kill_window_seconds: '闪光后多久内发生的击杀才算关联。',
 };
 
+const PARAM_HELP_EN: Record<string, string> = {
+  trade_seconds: 'How soon after a death a teammate trade still counts as contribution.',
+  window_start_ms: 'Start of the pre-kill observation window.',
+  window_end_ms: 'End of the pre-kill window; negative means before the kill.',
+  horizontal_cone_deg: 'Horizontal angle used to decide whether a target is in front of the crosshair.',
+  eye_stand: 'Model eye height when standing.',
+  eye_duck: 'Model eye height when crouched.',
+  head_stand: 'Model head height when standing.',
+  head_duck: 'Model head height when crouched.',
+  head_radius: 'Estimated head radius.',
+  flash_exclude_seconds: 'How long after being blinded samples stay out of aim statistics.',
+  kill_min_coverage: 'Minimum valid samples required in a kill window.',
+  threshold_scale: 'Scale applied to the weapon stop-speed reference.',
+  movement_lookback_ms: 'How far before the shot to look for movement.',
+  movement_min_ms: 'Minimum movement time to count as moving before the shot.',
+  movement_enter_multiplier: 'Hysteresis multiplier for entering the moving state.',
+  boundary_margin: 'Fuzzy band near the speed threshold to avoid hard cut-offs.',
+  min_burst_shots: 'Minimum shots in a spray clip.',
+  pose_change_limit: 'Pose change above this splits the clip.',
+  before_death_seconds: 'How far before a death the clip starts.',
+  after_death_seconds: 'How far after a death the clip ends.',
+  engagement_gap_seconds: 'Gap between fights that splits engagements.',
+  speed_margin: 'Margin kept when comparing speed.',
+  kill_window_seconds: 'How soon after a flash a kill counts as related.',
+};
+const paramHelp = (key: string) => tr(PARAM_HELP[key], PARAM_HELP_EN[key]);
+
 export function ParamsDialog({open, onClose, modules, selectedModules, onToggle, params, onParams, activeJob, onApply, result, steamIds, onSteamIds}: {
   open: boolean; onClose: () => void; modules: Obj[]; selectedModules: string[]; onToggle: (id: string, enabled: boolean) => void;
   params: Obj; onParams: (next: Obj) => void; activeJob: string; onApply: () => void; result: Obj | null; steamIds: string; onSteamIds: (value: string) => void;
@@ -239,7 +267,7 @@ export function ParamsDialog({open, onClose, modules, selectedModules, onToggle,
       if (raw === undefined || raw === null) return [] as string[];
       const value = Number(raw);
       const invalid = !Number.isFinite(value) || (schema.minimum !== undefined && value < schema.minimum) || (schema.maximum !== undefined && value > schema.maximum);
-      return invalid ? [module.title + ' / ' + (PARAM_NAMES[key] || schema.title || key)] : [];
+      return invalid ? [module.title + ' / ' + (paramName(key) || schema.title || key)] : [];
     });
   });
   return (
@@ -256,7 +284,7 @@ export function ParamsDialog({open, onClose, modules, selectedModules, onToggle,
           <header><label className="param-check"><input type="checkbox" disabled={!module.enabled} checked={isSelected} onChange={event => onToggle(module.id, event.target.checked)} /><span><strong>{module.title}</strong><small>{module.enabled ? 'v' + module.version : (lang === 'zh' ? '规划中，暂不可运行' : 'Planned, not runnable')}</small></span></label>
             {module.enabled && Object.keys(properties).length > 0 && <button type="button" className="ghost" onClick={() => onParams({...params, [module.id]: module.defaults})}>{lang === 'zh' ? '恢复默认' : 'Defaults'}</button>}</header>
           {Object.keys(properties).length > 0 && <div className="param-grid">{Object.entries(properties as Record<string, any>).map(([key, schema]) => (
-            <label key={key}><span>{PARAM_NAMES[key] || schema.title || key}</span><input type="number" step={schema.type === 'integer' ? 1 : 'any'} min={schema.minimum} max={schema.maximum} value={params[module.id]?.[key] ?? schema.default} onChange={event => onParams({...params, [module.id]: {...params[module.id], [key]: Number(event.target.value)}})} /><small>{PARAM_HELP[key] || '—'}</small></label>
+            <label key={key}><span>{paramName(key) || schema.title || key}</span><input type="number" step={schema.type === 'integer' ? 1 : 'any'} min={schema.minimum} max={schema.maximum} value={params[module.id]?.[key] ?? schema.default} onChange={event => onParams({...params, [module.id]: {...params[module.id], [key]: Number(event.target.value)}})} /><small>{paramHelp(key) || '—'}</small></label>
           ))}</div>}
         </section>;
       })}</div>

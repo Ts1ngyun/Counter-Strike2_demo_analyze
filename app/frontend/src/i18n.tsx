@@ -184,8 +184,13 @@ function readLang(): Lang {
   } catch { return 'zh'; }
 }
 
+let activeLang: Lang = readLang();
+/** For code outside components; callers re-render through useI18n when the language changes. */
+export function tr(zhText: string, enText: string) { return activeLang === 'en' ? enText : zhText; }
+
 export function I18nProvider({children}: {children: React.ReactNode}) {
   const [lang, setLangState] = useState<Lang>(readLang);
+  activeLang = lang;
   useEffect(() => {
     document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
     document.title = lang === 'zh' ? 'CS2 Demo Lab · 本地复盘' : 'CS2 Demo Lab · Local Review';

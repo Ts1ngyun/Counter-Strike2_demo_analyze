@@ -1,5 +1,6 @@
 import React, {useEffect, useState} from 'react';
 import {formatDate} from './app/format';
+import {tr} from './i18n';
 import {useI18n} from './i18n';
 
 type Obj = Record<string, any>;
@@ -17,7 +18,7 @@ export default function ArchiveBatch({archive, result, revision, onSaved, onBusy
   useEffect(() => {
     const controller = new AbortController();
     fetch('/api/jobs', {signal: controller.signal})
-      .then(async r => { if (!r.ok) throw Error('比赛列表读取失败'); return r.json(); })
+      .then(async r => { if (!r.ok) throw Error(tr('比赛列表读取失败', 'Could not read the match list')); return r.json(); })
       .then(list => setJobs(list.filter((j: Obj) => ['succeeded', 'partial'].includes(j.status))))
       .catch(e => { if (e.name !== 'AbortError') setError(e.message); });
     return () => controller.abort();
@@ -50,7 +51,7 @@ export default function ArchiveBatch({archive, result, revision, onSaved, onBusy
             {jobs.map(j => (
               <label key={j.id} className="batch-option">
                 <input type="checkbox" disabled={busy || (!chosen.includes(j.id) && chosen.length >= 100)} checked={chosen.includes(j.id)} onChange={e => setChosen(e.target.checked ? [...chosen, j.id] : chosen.filter(id => id !== j.id))} />
-                <span>{j.filename}<small>{j.map_name || '未知地图'} · 导入 {formatDate(j.created)} · {j.id.slice(0, 8)}</small></span>
+                <span>{j.filename}<small>{j.map_name || tr('未知地图', 'Unknown map')} · {tr('导入', 'Imported')} {formatDate(j.created)} · {j.id.slice(0, 8)}</small></span>
               </label>
             ))}
             {!jobs.length && <p className="muted">{T('暂无可收录的已完成比赛。','No finished matches available.')}</p>}
@@ -76,7 +77,7 @@ export default function ArchiveBatch({archive, result, revision, onSaved, onBusy
       {outcome && (
         <div className="batch-outcome" role="status">
           <strong>{T('已处理','Processed')} {outcome.saved_count} {T('场','matches')} · {T('失败','failed')} {outcome.failed_count}</strong>
-          <ul>{outcome.jobs.map((j: Obj) => <li key={j.job_id}><span>{jobs.find(b => b.id === j.job_id)?.filename || j.job_id} · {j.job_id.slice(0, 8)}</span><em>{j.status === 'failed' ? String(typeof j.error === 'string' ? j.error : JSON.stringify(j.error)) : (j.entries || []).map((e: Obj) => e.player_id + '：' + (({saved: '已保存', updated: '已保存新版本', already_saved: '已收录，无重复计数'} as Obj)[e.action] || e.action)).join('；')}</em></li>)}</ul>
+          <ul>{outcome.jobs.map((j: Obj) => <li key={j.job_id}><span>{jobs.find(b => b.id === j.job_id)?.filename || j.job_id} · {j.job_id.slice(0, 8)}</span><em>{j.status === 'failed' ? String(typeof j.error === 'string' ? j.error : JSON.stringify(j.error)) : (j.entries || []).map((e: Obj) => e.player_id + '：' + (({saved: tr('已保存', 'Saved'), updated: tr('已保存新版本', 'Saved a new version'), already_saved: tr('已收录，无重复计数', 'Already saved, not counted twice')} as Obj)[e.action] || e.action)).join('；')}</em></li>)}</ul>
         </div>
       )}
     </section>

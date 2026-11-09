@@ -383,9 +383,11 @@ def analyze(ctx, parameters, cancellation, progress):
                 sample_unit='blind_effect', evidence=refs, side_basis='observed_round_roster',
                 method='该 side 每（闪光, 队友）记录一次时长再求和'))
             incident_ids = {x['detonation_event_id'] for x in own_effects if x['detonation_event_id']}
+            side_dets = [d for d in dets_by_player.get(pid, []) if d['team'] == team]
+            side_hidden = [d for d in side_dets if not d['effects'] and not d['assessable']]
             metrics.append(metric(
                 MID, 'teammate_flash_incidents', len(incident_ids) if native_available and not unknown_records else None, scope,
-                eligible=len(own), evaluated_count=len(own) - len(unknown_records), unknown=len(unknown_records),
+                eligible=len(side_dets), evaluated_count=len(side_dets) - len(side_hidden), unknown=len(side_hidden),
                 quality='observed' if native_available and not unknown_records else 'unknown',
                 sample_unit='detonation', evidence=refs, side_basis='observed_round_roster',
                 method='该 side 至少致盲一名队友的闪光颗数'))

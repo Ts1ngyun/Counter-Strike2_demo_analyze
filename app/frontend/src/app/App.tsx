@@ -13,6 +13,7 @@ import {Replay} from '../Replay';
 import Profiles from '../Profiles';
 import {useI18n} from '../i18n';
 import type {Job, Obj, Result} from './format';
+import {tr} from '../i18n';
 import '../styles/app.css';
 
 type ScopeMode = 'match' | 'round';
@@ -252,7 +253,7 @@ export default function App({onShowEntrance}:{onShowEntrance?:()=>void}={}) {
   const cancelJob = useCallback(async (id = active) => {
     try {
       await api('/jobs/' + id + '/cancel', {method: 'POST'});
-      setNotice('已请求取消任务。已完成的模块结果可能仍会保留。');
+      setNotice(tr('已请求取消任务。已完成的模块结果可能仍会保留。', 'Cancel requested. Results from finished modules may remain.'));
       setJobs(await api('/jobs'));
     } catch (input) { catchError(input); }
   }, [active]);
@@ -267,7 +268,7 @@ export default function App({onShowEntrance}:{onShowEntrance?:()=>void}={}) {
       setActive(created.id);
       setShowParams(false);
       setScopeMode('match');
-      setNotice('已创建重算任务；满足版本与字段条件的事实与模块缓存会复用。');
+      setNotice(tr('已创建重算任务；满足版本与字段条件的事实与模块缓存会复用。', 'Re-analysis created; matching fact and module caches will be reused.'));
       setJobs(await api('/jobs'));
       setTab('analysis');
     } catch (input) { catchError(input); }

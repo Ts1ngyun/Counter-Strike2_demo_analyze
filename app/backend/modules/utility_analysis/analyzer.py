@@ -235,7 +235,7 @@ def analyze(ctx, p, cancel, progress):
                                   method='完整正式回合内归属于该玩家的 flashbang_detonate 数量', sample_unit='detonation', evidence=refs))
             own_assists = [a for a in assistants if a['player_id'] == pid and (team is None or a.get('team') == team)]
             metrics.append(metric(MID, 'flash_assists_recorded', len(own_assists) if not assist_unknown or own_assists else None, scope,
-                                  eligible=len(all_deaths), unknown=assist_unknown, quality='observed' if not assist_unknown else 'unknown',
+                                  eligible=len(all_deaths) if team is None else sum(1 for d in all_deaths if d.get('attacker_team_num') == team), unknown=assist_unknown, quality='observed' if not assist_unknown else 'unknown',
                                   side_basis=side_basis,
                                   method='游戏 player_death.assistedflash=true 且有效同队 assister 的对敌击杀',
                                   sample_unit='death_event', evidence=[a['evidence_id'] for a in own_assists]))
