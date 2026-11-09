@@ -4,7 +4,7 @@ import {Badge, Callout, EmptyState, Segmented} from '../ui/primitives';
 import Explain from '../explain/MetricExplain';
 import {exclusionText, formatNumber, metricDisplay, phaseText, statusText} from '../app/format';
 import type {Job, Metric, Obj, Result} from '../app/format';
-import {roundNumber} from '../components/analysis';
+import {roundCode, roundNumber} from '../components/analysis';
 import './overview.css';
 import {L, useI18n} from '../i18n';
 
@@ -332,7 +332,7 @@ export default function Overview({
                   <button type="button" role="listitem" key={round.round_id} className={'round-chip' + (round.complete ? '' : ' excluded')}
                     aria-label={`${T('回合','Round')} ${roundNumber(round)} · ${T('胜方','winner')} ${round.winner_clan || T('未知','unknown')}${round.winner_side ? ' · ' + round.winner_side : ''} · ${display}${round.complete ? '' : ' · ' + T('未计入','excluded')}`}
                     onClick={() => onOpenAnalysis({round: round.round_id, scope: 'round'})}>
-                    <span className="round-id">R{roundNumber(round)}</span>
+                    <span className="round-id">{roundCode(round)}</span>
                     <span className="round-winner">{round.winner_clan ? round.winner_clan + (round.winner_side ? ' · ' + round.winner_side : '') : (round.complete ? T('胜队未知','winner unknown') : phaseText(round.phase))}</span>
                     <strong>{display}</strong>
                   </button>
@@ -342,7 +342,7 @@ export default function Overview({
             {showExcluded && (
               <div className="excluded-list">
                 {excludedRounds.length ? excludedRounds.map(round => (
-                  <div className="excluded-item" key={round.round_id}><strong>R{roundNumber(round)}</strong><span>{phaseText(round.phase)}</span><p>{exclusionText(round.exclusion_reason || round.reason)}</p></div>
+                  <div className="excluded-item" key={round.round_id}><strong>{roundCode(round)}</strong><span>{phaseText(round.phase)}</span><p>{exclusionText(round.exclusion_reason || round.reason)}</p></div>
                 )) : <p className="muted">{T('这场 demo 没有未计入的回合。','This demo has no excluded rounds.')}</p>}
                 <p className="muted">{T('未计入不是零表现，它们只是不进入统计分母。','Excluded is not zero performance; these rounds simply never enter a denominator.')}</p>
               </div>

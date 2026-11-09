@@ -339,6 +339,186 @@ export const METRICS: Record<string, MetricCopy> = {
     example: '34 段里有 11 段出现至少一个情形标签。',
     cannot: '标签安排复盘顺序，不是失误次数，也不证明因果关系。',
   },
+  round_swing: {
+    name: 'Round Swing', oneLine: '下包前每次击杀或阵亡让己方赢面变化了多少个百分点，再按回合平均。',
+    example: '5v5 时拿下首杀，己方赢面上升，击杀者加分、被杀者减分。',
+    cannot: '每次对枪都按五五开估算，不考虑地图、装备和经济；不是实际回合胜率，也不是 HLTV 数据。',
+  },
+  teammate_flash_effects: {
+    name: '闪到队友次数', oneLine: '你的闪光弹致盲队友的次数，一颗闪对一名队友算一次。',
+    example: '一颗闪同时白到两名队友，计 2 次。',
+    cannot: '记录到致盲不代表这颗闪扔错了，也可能是队友知情配合。',
+  },
+  teammates_flashed: {
+    name: '被闪过的队友数', oneLine: '整场被你的闪光弹致盲过的不同队友人数。',
+    example: '同一名队友被闪 3 次，这里只算 1 人。',
+    cannot: '看不出每名队友被闪了几次，次数要看“闪到队友次数”。',
+  },
+  teammate_blind_seconds: {
+    name: '队友记录致盲时长', oneLine: '游戏记录的队友致盲时长总和。',
+    example: '两次分别记录 1.20 秒和 0.80 秒，显示 2.00 秒。',
+    cannot: '不等于屏幕真正全白的时间，也不能判断某次击杀时队友是否看得见。',
+  },
+  teammate_flash_incidents: {
+    name: '闪到队友的闪光颗数', oneLine: '至少致盲了一名队友的闪光弹颗数。',
+    example: '一颗闪白到三名队友，这里只算 1 颗。',
+    cannot: '录像缺少致盲事件时显示未知，不是 0；也看不出是否有意配合。',
+  },
+  kills_per_round: {
+    name: '每回合击杀', oneLine: '平均每个参与的回合拿到多少次对敌击杀。',
+    example: '20 回合 16 次击杀，显示 0.80。',
+    cannot: '击杀多不代表赢下回合，也不衡量对手强度。',
+  },
+  kills_per_win_round: {
+    name: '获胜回合击杀', oneLine: '只看赢下的回合，平均每回合的对敌击杀数。',
+    example: '赢了 10 回合，这些回合共 12 杀，显示 1.20。',
+    cannot: '赢的回合本来就更容易多杀，不要和全部回合的数字直接比较。',
+  },
+  damage_diff_per_round: {
+    name: '每回合伤害净差', oneLine: '每回合打出的伤害减去受到的伤害。',
+    example: '20 回合打出 1800、受到 1400，显示 +20。',
+    cannot: '使用原始伤害，可能包含溢出部分，只适合粗略比较。',
+  },
+  rounds_with_kill_share: {
+    name: '有击杀回合占比', oneLine: '至少拿到一次击杀的回合占比。',
+    example: '20 回合里 12 回合有击杀，显示 60%。',
+    cannot: '一回合杀一个和杀五个都只算一回合。',
+  },
+  multi_kill_round_share: {
+    name: '多杀回合占比', oneLine: '至少拿到两次击杀的回合占比。',
+    example: '20 回合里 4 回合至少两杀，显示 20%。',
+    cannot: '不代表这些回合都赢了。',
+  },
+  tradeable_deaths_per_round: {
+    name: '可补枪死亡', oneLine: '平均每回合有多少次死亡发生时还有队友活着。',
+    example: '20 回合里 8 次死亡时队友还活着，显示 0.40。',
+    cannot: '只看队友是否活着，不看队友离得近不近、能否真的补到。',
+  },
+  deaths_traded_share: {
+    name: '阵亡被补枪占比', oneLine: '你阵亡后 5 秒内，队友杀掉击杀者的比例。',
+    example: '死了 10 次，4 次被队友补回，显示 40%。',
+    cannot: '5 秒是本产品的规则，其他平台的口径可能不同。',
+  },
+  opening_deaths_traded_share: {
+    name: '首死被补枪占比', oneLine: '你成为回合第一个阵亡者时，5 秒内被队友补回的比例。',
+    example: '首死 5 次，2 次被补回，显示 40%。',
+    cannot: '次数通常很少，比例波动大。',
+  },
+  trade_opportunities_per_round: {
+    name: '每回合补枪机会', oneLine: '平均每回合有多少次队友阵亡时你还活着。',
+    example: '20 回合里出现 24 次，显示 1.20。',
+    cannot: '只看你是否活着，不代表你的位置真的能补枪。',
+  },
+  trade_kills_per_round: {
+    name: '每回合补枪击杀', oneLine: '平均每回合有多少次在 5 秒内杀掉了刚击杀队友的敌人。',
+    example: '20 回合补枪 6 次，显示 0.30。',
+    cannot: '5 秒是本产品的规则，不评价补枪难度。',
+  },
+  assisted_kills_per_round: {
+    name: '每回合助攻击杀', oneLine: '平均每回合获得的游戏内助攻次数。',
+    example: '20 回合 5 次助攻，显示 0.25。',
+    cannot: '直接使用游戏记录的助攻，不重新判断伤害是否足够。',
+  },
+  opening_attempt_share: {
+    name: '首杀尝试率', oneLine: '回合第一次对敌击杀中，你是击杀者或被杀者的回合占比。',
+    example: '20 回合里参与 8 次，显示 40%。',
+    cannot: '占比高说明常打第一波交火，不代表打赢了，胜负看“首杀成功率”。',
+  },
+  opening_kill_share: {
+    name: '首杀成功率', oneLine: '参与首杀对枪时，由你拿到击杀的比例。',
+    example: '参与 8 次，赢 5 次，显示 62.5%。',
+    cannot: '样本通常较少，受位置和角色影响很大。',
+  },
+  first_contact_time_median: {
+    name: '首战时间中位数', oneLine: '冻结时间结束后，第一次参与交火需要多久（取中位数）。',
+    example: '显示 25 秒，表示一半回合在 25 秒内开始交火。',
+    cannot: '时间早只说明打得靠前，不代表打得好，受地图和战术影响。',
+  },
+  first_contact_order_p50: {
+    name: '队内首战排序中位数', oneLine: '每回合你是队里第几个参与交火的人（取中位数）。',
+    example: '显示 2，表示通常是队里第二个开始交火。',
+    cannot: '同一帧并列的回合不计入，不代表打得好坏。',
+  },
+  time_alive_per_round: {
+    name: '每回合存活时长', oneLine: '从冻结时间结束到阵亡或回合结束，平均活了多久。',
+    example: '显示 60 秒，表示平均每回合存活 60 秒。',
+    cannot: '活得久不等于贡献大，要结合位置和回合情况看。',
+  },
+  alive_post_plant_share: {
+    name: '下包后存活率', oneLine: '有下包的回合里，下包那一刻你还活着的比例。',
+    example: '10 个下包回合里 6 次存活，显示 60%。',
+    cannot: '只看下包时是否活着，不评价下包后的表现。',
+  },
+  last_alive_share: {
+    name: '最后存活率', oneLine: '队友全部阵亡后你还活着的回合占比。',
+    example: '20 回合里 3 回合如此，显示 15%。',
+    cannot: '常留到最后不一定是好事，也可能是位置靠后。',
+  },
+  clutch_attempts_per_round: {
+    name: '每回合残局次数', oneLine: '平均每回合出现多少次只剩你一人对多名敌人的局面。',
+    example: '20 回合出现 3 次，显示 0.15。',
+    cannot: '只统计出现次数，不代表打赢了。',
+  },
+  clutch_win_share: {
+    name: '残局胜率', oneLine: '进入一人对多人的残局后，最终获胜的比例。',
+    example: '残局 4 次，赢 1 次，显示 25%。',
+    cannot: '次数少时波动大，1v1 和 1v5 的难度完全不同。',
+  },
+  sniper_round_share: {
+    name: '狙击回合占比', oneLine: '持有 AWP 或 SSG08 的回合占比。',
+    example: '20 回合里 8 回合持有，显示 40%。',
+    cannot: '持有不等于主要使用，也可能是捡到的；不能直接说明角色。',
+  },
+  sniper_kills_per_round: {
+    name: '每回合狙击击杀', oneLine: '平均每回合用 AWP 或 SSG08 拿到的击杀数。',
+    example: '20 回合 8 杀，显示 0.40。',
+    cannot: '不考虑持枪的回合数，要结合狙击回合占比看。',
+  },
+  awp_round_share: {
+    name: 'AWP 回合占比', oneLine: '持有 AWP 的回合占比。',
+    example: '20 回合里 6 回合持有，显示 30%。',
+    cannot: '持有不等于主要使用，也可能是捡到的。',
+  },
+  awp_kills_per_round: {
+    name: '每回合 AWP 击杀', oneLine: '平均每回合用 AWP 拿到的击杀数。',
+    example: '20 回合 6 杀，显示 0.30。',
+    cannot: '不考虑持枪的回合数，要结合 AWP 回合占比看。',
+  },
+  smokes_per_round: {
+    name: '每回合烟雾弹', oneLine: '平均每回合投出的烟雾弹数量。',
+    example: '20 回合 15 颗，显示 0.75。',
+    cannot: '只统计投掷次数，不评价落点和效果。',
+  },
+  flashbangs_per_round: {
+    name: '每回合闪光弹', oneLine: '平均每回合投出的闪光弹数量。',
+    example: '20 回合 20 颗，显示 1.00。',
+    cannot: '只统计投掷次数，不评价是否白到敌人。',
+  },
+  molotovs_per_round: {
+    name: '每回合燃烧弹', oneLine: '平均每回合投出的燃烧瓶或燃烧弹数量。',
+    example: '20 回合 10 颗，显示 0.50。',
+    cannot: '只统计投掷次数，不评价封锁效果。',
+  },
+  he_per_round: {
+    name: '每回合高爆手雷', oneLine: '平均每回合投出的高爆手雷数量。',
+    example: '20 回合 8 颗，显示 0.40。',
+    cannot: '只统计投掷次数，伤害要看“每回合道具伤害”。',
+  },
+  utility_damage_per_round: {
+    name: '每回合道具伤害', oneLine: '平均每回合用手雷和燃烧造成的对敌伤害。',
+    example: '20 回合累计 200，显示 10。',
+    cannot: '使用原始伤害，可能包含溢出部分。',
+  },
+  rating_estimate: {
+    name: 'Rating 2.0 估算', oneLine: '用社区公开的回归公式估算的综合分。',
+    example: '显示 1.10，表示按公式估算的综合表现是 1.10。',
+    cannot: '不是 HLTV 官方数据，不同水平的比赛之间不能直接比较。',
+  },
+  kill_diff_per_round: {
+    name: '每回合击杀净差', oneLine: '每回合的对敌击杀减去死亡。',
+    example: '20 回合 16 杀 12 死，显示 +0.20。',
+    cannot: '净击杀不是评分，不衡量对手强度或角色。',
+  },
 };
 
 export const GLOSSARY: Record<string, MetricCopy> = {

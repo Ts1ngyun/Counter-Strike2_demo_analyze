@@ -20,16 +20,21 @@ export function roundNumber(round: Obj) {
 }
 
 /** Display tag for an internal round id. Falls back to the id when the round list is unavailable. */
+/** Rounds outside the statistics get # so they never share a label with official R1, R2... */
+export function roundCode(round: Obj) {
+  return `${round.complete ? 'R' : '#'}${roundNumber(round)}`;
+}
+
 export function roundTag(rounds: Obj[] | null | undefined, roundId: unknown) {
   const id = String(roundId ?? '');
   const round = rounds?.find(r => r.round_id === id);
-  return round ? `R${roundNumber(round)}` : id.replace(/^r0*/, 'R');
+  return round ? roundCode(round) : id.replace(/^r0*/, 'R');
 }
 
 export function RoundLabel({round, lang, compact = false}: {round?: Obj | null; lang: Lang; compact?: boolean}) {
   if (!round) return <span>{L('全部回合', 'All rounds', lang)}</span>;
   const num = roundNumber(round);
-  const base = compact ? `R${num}` : L(`回合 ${num}`, `Round ${num}`, lang);
+  const base = compact ? roundCode(round) : L(`回合 ${num}`, `Round ${num}`, lang);
   if (!round.winner_clan) {
     return <span className="round-label"><b>{base}</b><small className="unknown">{L('胜队未知', 'winner unknown', lang)}</small></span>;
   }
