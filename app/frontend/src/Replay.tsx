@@ -4,7 +4,7 @@ import MapAnalysis from './MapAnalysis';
 import Replay3D, {replayScene} from './components/Replay3D';
 import Icon from './ui/Icon';
 import type {Obj, Result} from './app/format';
-import {roundNumber, roundTag} from './components/analysis';
+import {roundCode, roundTag} from './components/analysis';
 import {L, useI18n} from './i18n';
 
 type Point = {x: number; y: number};
@@ -202,12 +202,18 @@ export function Replay({jobId, focus, panel, onPanel, onSelectPlayer, result, on
       .catch(e => setEvidenceError(e.message));
   }, [focus?.evidence, focus?.module, jobId]);
 
+  // Older results lack newer modules; offering them would open an empty panel.
+  const evidenceModules = modules.filter((m: Obj) => m.enabled !== false && m.status === 'active' && (!result || result.modules?.[m.id]));
+  useEffect(() => {
+    if (evidenceModules.length && !evidenceModules.some((m: Obj) => m.id === evidenceModule)) setEvidenceModule(evidenceModules[0].id);
+  }, [modules, result, evidenceModule]);
+
   const evidencePanel = <details className="replay-evidence" open={evidenceOpen} onToggle={e => setEvidenceOpen((e.currentTarget as HTMLDetailsElement).open)}>
     <summary><span>{t('replay.evidence')}</span><small>{t('replay.evidenceHint')}</small></summary>
     <div className="evidence-toolbar">
-      <label><span>{L('模块','Module',lang)}</span><select value={evidenceModule} onChange={e => { setEvidenceModule(e.target.value); setEvidencePage(0); setEvidenceDetail(null); }}>{(modules.filter((m: Obj) => m.enabled !== false && m.status === 'active').length ? modules.filter((m: Obj) => m.enabled !== false && m.status === 'active') : [{id:'player_ability',title:'Ability'}]).map((m: Obj) => <option key={m.id} value={m.id}>{m.title_en || m.title || m.id}</option>)}</select></label>
+      <label><span>{L('模块','Module',lang)}</span><select value={evidenceModule} onChange={e => { setEvidenceModule(e.target.value); setEvidencePage(0); setEvidenceDetail(null); }}>{(evidenceModules.length ? evidenceModules : [{id:'player_ability',title:'Ability'}]).map((m: Obj) => <option key={m.id} value={m.id}>{m.title_en || m.title || m.id}</option>)}</select></label>
       <label><span>{t('common.player')}</span><select value={evidencePlayer} onChange={e => { setEvidencePlayer(e.target.value); setEvidencePage(0); }}><option value="">{t('common.all')}</option>{(meta?.players || []).map((p: Obj) => <option key={p.player_id} value={p.player_id}>{p.name}</option>)}</select></label>
-      <label><span>{t('common.round')}</span><select value={evidenceRound} onChange={e => { setEvidenceRound(e.target.value); setEvidencePage(0); }}><option value="">{t('common.all')}</option>{(meta?.rounds || []).map((r: Obj) => <option key={r.round_id} value={r.round_id}>R{roundNumber(r)}</option>)}</select></label>
+      <label><span>{t('common.round')}</span><select value={evidenceRound} onChange={e => { setEvidenceRound(e.target.value); setEvidencePage(0); }}><option value="">{t('common.all')}</option>{(meta?.rounds || []).map((r: Obj) => <option key={r.round_id} value={r.round_id}>{roundCode(r)}</option>)}</select></label>
       <label><span>{L('判定','Judgement',lang)}</span><select value={evidenceJudge} onChange={e => { setEvidenceJudge(e.target.value); setEvidencePage(0); }}><option value="">{t('common.all')}</option>{['observed','descriptive','estimated','ready','moving','unknown','excluded'].map(v => <option key={v} value={v}>{v}</option>)}</select></label>
       <span className="evidence-count">{evidenceTotal} {L('条','rows',lang)}</span>
     </div>
@@ -233,7 +239,7 @@ export function Replay({jobId, focus, panel, onPanel, onSelectPlayer, result, on
     {panel === 'spatial' ? <div className="replay-spatial"><MapAnalysis jobId={jobId} result={result || null} onReplay={(f, j) => { if (j && j !== jobId && onOpenJob) { onOpenJob(j, {tick: f.tick, round_id: f.round_id, player_id: f.player_id}); return; } onPanel('2d'); if (f.round_id) setRound(f.round_id); if (finite(f.tick)) { setTick(f.tick); setPlaying(false); } if (f.player_id) setSelected(f.player_id); }} /></div> : <>
       {!meta ? <p className="muted"><Icon name="refresh" size={14} /> {L('正在读取回放信息…', 'Loading replay…', lang)}</p> : <>
         <div className="replay-controls">
-          <label>{L('回放回合','Round',lang)}<select value={round} onChange={e => { pendingTick.current = null; setRound(e.target.value); setFloor('all'); }}>{meta.rounds.map((r: Obj) => <option key={r.round_id} value={r.round_id}>R{roundNumber(r)} · {r.winner_clan || L('胜队未知','winner unknown',lang)}{r.winner_side ? ' · ' + r.winner_side : ''}</option>)}</select></label>
+          <label>{L('回放回合','Round',lang)}<select value={round} onChange={e => { pendingTick.current = null; setRound(e.target.value); setFloor('all'); }}>{meta.rounds.map((r: Obj) => <option key={r.round_id} value={r.round_id}>{roundCode(r)} · {r.winner_clan || L('胜队未知','winner unknown',lang)}{r.winner_side ? ' · ' + r.winner_side : ''}</option>)}</select></label>
           <label>{L('关注玩家','Player',lang)}<select value={selected} onChange={e => { setSelected(e.target.value); onSelectPlayer?.(e.target.value); }}><option value="">{L('全部玩家','All players',lang)}</option>{meta.players.map((p: Obj) => <option key={p.player_id} value={p.player_id}>{p.name}</option>)}</select></label>
           {panel !== '3d' && <><label>{L('地图显示','Map',lang)}<select value={mapMode} onChange={e => { setMapMode(e.target.value); setFloor('all'); }}><option value="radar" disabled={!radarAvailable}>{L('离线雷达底图','Offline radar',lang)}</option><option value="world">{L('世界坐标','World coordinates',lang)}</option><option value="custom" disabled={!calibration}>{L('本地导入底图','Local image',lang)}</option></select></label>
           {finite(splitZ) && <label>{t('replay.floor')}<select value={floor} onChange={e => setFloor(e.target.value)}><option value="all">{L('全部','All',lang)}</option><option value="upper">{L('上层','Upper',lang)}</option><option value="lower">{L('下层','Lower',lang)}</option></select></label>}

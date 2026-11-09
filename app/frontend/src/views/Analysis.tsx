@@ -180,6 +180,12 @@ export default function Analysis({
     const team = sideNum(side);
     return (ability?.metrics || []).find((m: Metric) => m.metric_id === 'round_swing' && String(m.scope.player_id) === String(current) && (team === null ? !m.scope.team : m.scope.team === team));
   }, [ability, current, side]);
+  const currentRoundRow = scopeMode === 'round' ? roundData?.rows.find(r => String(r.player_id) === String(current)) : undefined;
+  const emptyCoreMessage = currentRoundRow
+    ? L(`这名玩家这一回合在 ${currentRoundRow.team === 2 ? 'T' : 'CT'} 方；请切换阵营或选择“双方”。`, `This player was on ${currentRoundRow.team === 2 ? 'T' : 'CT'} this round; switch side or choose Both.`, lang)
+    : scopeMode === 'round' && selectedRound && !selectedRound.complete ? L('这一回合未计入统计。', 'This round is excluded from statistics.', lang)
+    : scopeMode === 'round' && roundData ? L('这名玩家没有参与这一回合。', 'This player did not take part in this round.', lang)
+    : L('这一范围没有基础统计；请重新分析。','No core stats in this scope; re-run the analysis.',lang);
   const coreMetrics = useMemo(() => {
     if (scopeMode === 'round') {
       const row = roundData?.rows.find(r => String(r.player_id) === String(current));
@@ -263,7 +269,7 @@ export default function Analysis({
           {scopeMode === 'round' && roundLoading && <p className="muted"><Spinner label={t('common.loading')} /></p>}
           {roundError && <Callout tone="danger" title={L('单回合读取失败','Round stats failed',lang)}>{roundError}</Callout>}
           {scopeMode === 'round' && roundLoading ? <div className="core-skeleton" role="status" aria-live="polite"><Spinner label={t('common.loading')} /></div> : <div className="core-grid">{coreMetrics.map((m: Metric) => <MetricStat key={m.metric_id + JSON.stringify(m.scope)} metric={m} lang={lang} peers={corePeers(m)} />)}</div>}
-          {!coreMetrics.length && <p className="muted">{L('这一范围没有基础统计；请重新分析。','No core stats in this scope; re-run the analysis.',lang)}</p>}
+          {!coreMetrics.length && !roundLoading && <p className="muted">{emptyCoreMessage}</p>}
           <details className="fun-block"><summary>{L('队友闪光 · 整场所选阵营','Teammate flashes · selected side across the match',lang)}</summary><div className="core-grid compact-grid">{(FUN.map(id => simple(result.modules.fun_stats, id, side, String(current))).filter(Boolean) as Metric[]).map((m: Metric) => <MetricStat key={m.metric_id} metric={m} lang={lang} peers={[]} />)}</div>{simple(result.modules.fun_stats, 'teammate_flash_effects', side, String(current)) && result.modules.fun_stats?.details?.side_support?.supported === false && <p className="muted">{(lang === 'en' ? result.modules.fun_stats?.details?.side_support?.reason_en : result.modules.fun_stats?.details?.side_support?.reason) || L('该模块缺少原生致盲输入；分侧趣味统计保持未知，不是 0。','This module lacks a native blind input; side fun stats stay unknown, not zero.',lang)}</p>}{!simple(result.modules.fun_stats, 'teammate_flash_effects', side, String(current)) && <p className="muted">{(lang === 'en' ? result.modules.fun_stats?.details?.side_support?.reason_en : result.modules.fun_stats?.details?.side_support?.reason) || L('该模块缺少原生致盲输入；趣味统计保持未知，不是 0。','This module lacks a native blind input; fun stats stay unknown, not zero.',lang)}</p>}</details>
           <p className="section-footnote">{L('颜色仅表示同场同位置表现；未知保持中性。','Colours compare like-for-like in this match; unknown stays neutral.',lang)}</p>
         </section>
