@@ -3,12 +3,13 @@ from collections import Counter
 from itertools import groupby
 
 
-def round_highlights(round_info, membership, events, end_states):
+def round_highlights(round_info, membership, events, end_states, post_deaths=()):
     rid = round_info['round_id']
     sides = {pid: row['team_num'] for pid, row in membership.items()}
     deaths = sorted((e for e in events if e['event_name'] == 'player_death'), key=lambda e: (e['tick'], e['event_id']))
+    # Post-round kills count as duels and multi-kills; clutches below still use live deaths only.
     duels = []
-    for e in deaths:
+    for e in deaths + sorted(post_deaths, key=lambda e: (e['tick'], e['event_id'])):
         a, v = e.get('attacker_steamid'), e.get('user_steamid')
         if a in sides and v in sides and sides[a] != sides[v] and e.get('attacker_team_num') == sides[a] and e.get('user_team_num') == sides[v]:
             duels.append({'round_id': rid, 'tick': e['tick'], 'attacker_id': a,

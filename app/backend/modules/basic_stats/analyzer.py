@@ -28,14 +28,16 @@ def analyze(ctx,p,cancel,progress):
         rid=r['round_id'];eligible_rounds+=1
         ev=ctx.query('events',round_id=rid).drop_duplicates('event_id')
         live=ev[ev.in_live_round.fillna(False)].to_dict('records')
+        # Kills, deaths and damage after round_end count like the in-game scoreboard.
+        post=[clean(e) for e in ev[~ev.in_live_round.fillna(False) & (ev.tick>int(r['end_tick']))].to_dict('records') if e['event_name'] in ('player_death','player_hurt')]
         states=ctx.query('player_states',start=int(r['live_tick']),end=int(r['live_tick']))
         endstates=ctx.query('player_states',start=int(r['end_tick']),end=int(r['end_tick']))
         membership={x['player_id']:x for x in states.to_dict('records') if x.get('team_num') in (2,3) and x.get('is_alive') and x['player_id'] not in ('0','None')}
-        highlight=round_highlights(r,membership,[clean(e) for e in live],clean(endstates.to_dict('records')))
+        highlight=round_highlights(r,membership,[clean(e) for e in live],clean(endstates.to_dict('records')),post_deaths=[e for e in post if e['event_name']=='player_death'])
         for key in ('duels','multi_kills','clutches'):highlights[key].extend(highlight[key])
         highlights['clutch_rounds'].append({'round_id':rid,'known':highlight['clutch_unknown_reason'] is None,'reason':highlight['clutch_unknown_reason']})
-        deaths=[clean(e) for e in live if e['event_name']=='player_death'];kills=[e for e in deaths if enemy(e)]
-        hurts=[clean(e) for e in live if e['event_name']=='player_hurt'];hurt_counts=Counter((e['user_steamid'],e['tick']) for e in hurts)
+        deaths=[clean(e) for e in live if e['event_name']=='player_death']+[e for e in post if e['event_name']=='player_death'];kills=[e for e in deaths if enemy(e)]
+        hurts=[clean(e) for e in live if e['event_name']=='player_hurt']+[e for e in post if e['event_name']=='player_hurt'];hurt_counts=Counter((e['user_steamid'],e['tick']) for e in hurts)
         per=defaultdict(Counter);round_refs=defaultdict(list)
         swing,swing_evidence,swing_error=preplant_swing(membership,[clean(e) for e in live],rid)
         evidence.extend(swing_evidence)
@@ -44,7 +46,7 @@ def analyze(ctx,p,cancel,progress):
             per[pid]['swing_rounds']=int(swing is not None)
             per[pid]['swing_points']=swing.get(pid,0) if swing is not None else 0
         death_tick={e['user_steamid']:e['tick'] for e in deaths}
-        first_tick=min((e['tick'] for e in kills),default=None);opening=[e for e in kills if e['tick']==first_tick]
+        live_kills=[e for e in kills if e.get('in_live_round')];first_tick=min((e['tick'] for e in live_kills),default=None);opening=[e for e in live_kills if e['tick']==first_tick]
         for e in deaths:
             victim=e.get('user_steamid');att=e.get('attacker_steamid')
             if victim in membership:per[victim]['deaths']+=1;round_refs[victim].append(e['event_id'])

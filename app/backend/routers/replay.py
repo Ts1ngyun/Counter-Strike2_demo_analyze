@@ -59,7 +59,8 @@ def replay_meta(jid: str):
 def replay_frames(jid: str, round_id: str, start: int|None=None, end: int|None=None,
                   step: int=Query(8,ge=1,le=128)):
     r, root = _result(jid); rnd = _round(r,round_id)
-    lo=int(rnd['start_tick']); hi=int(rnd.get('end_tick') or rnd.get('next_tick') or lo)
+    # Include time after round_end: post-round kills count in the statistics.
+    lo=int(rnd['start_tick']); hi=int(rnd['next_tick'])-1 if rnd.get('next_tick') else int(rnd.get('end_tick') or lo)
     start=max(lo, start if start is not None else lo); end=min(hi,end if end is not None else hi)
     if start>end: raise HTTPException(422,'时间范围无效')
     # Bound both time span and response. Adaptive sampling keeps an entire round <= 1601 frames.

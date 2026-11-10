@@ -145,9 +145,16 @@ def analyze(ctx, params, cancel, progress):
         win_team = 'T' if winner_side == 2 else 'CT' if winner_side == 3 else None
         events = clean(ctx.query('events', round_id=rid).drop_duplicates('event_id').to_dict('records'))
         live_events = [e for e in events if e.get('in_live_round')]
-        deaths = sorted((e for e in live_events if e.get('event_name') == 'player_death'),
-                        key=lambda e: (int(e.get('tick') or 0), str(e.get('event_id'))))
-        hurts = [e for e in live_events if e.get('event_name') == 'player_hurt']
+        # Kills, deaths and damage after round_end count like the in-game scoreboard;
+        # opening duels, first contact, clutches and time alive stay live-only.
+        post_events = [e for e in events if not e.get('in_live_round') and int(e.get('tick') or 0) > int(r.get('end_tick') or 0)
+                       and e.get('event_name') in ('player_death', 'player_hurt')]
+        death_key = lambda e: (int(e.get('tick') or 0), str(e.get('event_id')))
+        deaths_live = sorted((e for e in live_events if e.get('event_name') == 'player_death'), key=death_key)
+        deaths = sorted(deaths_live + [e for e in post_events if e.get('event_name') == 'player_death'], key=death_key)
+        post_dead = {str(e.get('user_steamid')) for e in post_events if e.get('event_name') == 'player_death'}
+        hurts_live = [e for e in live_events if e.get('event_name') == 'player_hurt']
+        hurts = hurts_live + [e for e in post_events if e.get('event_name') == 'player_hurt']
         throws = [e for e in live_events if e.get('event_name') == 'grenade_thrown']
         plant = next((e for e in live_events if e.get('event_name') == 'bomb_planted'), None)
         plant_tick = int(plant['tick']) if plant else None
@@ -257,10 +264,11 @@ def analyze(ctx, params, cancel, progress):
         # Opening duel. A unique first enemy death is required; multiple deaths
         # at the earliest tick make the opening order unknowable.
         enemy_deaths = [e for e in deaths if enemy(e)]
+        live_enemy_deaths = [e for e in deaths_live if enemy(e)]
         opening = []
-        if enemy_deaths:
-            first_tick = min(int(e['tick']) for e in enemy_deaths)
-            opening = [e for e in enemy_deaths if int(e['tick']) == first_tick]
+        if live_enemy_deaths:
+            first_tick = min(int(e['tick']) for e in live_enemy_deaths)
+            opening = [e for e in live_enemy_deaths if int(e['tick']) == first_tick]
         if len(opening) != 1:
             opening_unknown += int(bool(opening))
         for pid in membership:
@@ -286,7 +294,7 @@ def analyze(ctx, params, cancel, progress):
         # First contact and team-local order. Equal earliest ticks are ambiguous
         # and do not contribute an ordinal.
         contact_ticks = defaultdict(list)
-        for e in hurts + [d for d in deaths if enemy(d)]:
+        for e in hurts_live + [d for d in deaths_live if enemy(d)]:
             tick = int(e.get('tick') or 0)
             for pid in (str(e.get('attacker_steamid')), str(e.get('user_steamid'))):
                 if pid in membership:
@@ -308,13 +316,13 @@ def analyze(ctx, params, cancel, progress):
         end_states = states[states.tick == int(r['end_tick'])] if r.get('end_tick') is not None else states.iloc[:0]
         end_alive = {str(x.get('player_id')): bool(x.get('is_alive')) for x in end_states.to_dict('records')}
         for pid in membership:
-            death = death_by_victim.get(pid)
+            death = next((e for e in deaths_live if str(e.get('user_steamid')) == pid), None)
             end_tick = int(r.get('end_tick') or r.get('live_tick') or 0)
             died = int(death['tick']) if death else end_tick
             alive_seconds = max(0.0, (died - int(r['live_tick'])) * dt)
             bump(pid, sides[pid], 'time_alive_seconds', alive_seconds)
             bump(pid, sides[pid], 'alive_rounds')
-            survived = end_alive.get(pid) if pid in end_alive else pid not in death_by_victim
+            survived = (end_alive.get(pid) if pid in end_alive else pid not in death_by_victim) and pid not in post_dead
             if survived:
                 bump(pid, sides[pid], 'survived_rounds')
 
@@ -334,8 +342,8 @@ def analyze(ctx, params, cancel, progress):
         alive = set(membership)
         last_seen = set()
         clutch_seen = set()
-        for tick in sorted({int(e['tick']) for e in deaths}):
-            batch = [e for e in deaths if int(e['tick']) == tick]
+        for tick in sorted({int(e['tick']) for e in deaths_live}):
+            batch = [e for e in deaths_live if int(e['tick']) == tick]
             for e in batch:
                 v = str(e.get('user_steamid'))
                 if v in alive:
@@ -415,8 +423,8 @@ def analyze(ctx, params, cancel, progress):
             }
             # KAST is computed below from the already-known per-round survival
             # and trade flags; fill a stable per-round proxy here.
-            values['kast'] = int(kills > 0 or assists > 0 or bool(end_alive.get(pid)) or False)
-            values['survived'] = int(bool(end_alive.get(pid)))
+            values['kast'] = int(kills > 0 or assists > 0 or (bool(end_alive.get(pid)) and pid not in post_dead))
+            values['survived'] = int(bool(end_alive.get(pid)) and pid not in post_dead)
             values['round_id'] = rid
             round_values.append(('round', rid, pid, values))
             evidence.append({'evidence_id': f'ability:{rid}:{pid}', 'round_id': rid, 'player_id': pid,
