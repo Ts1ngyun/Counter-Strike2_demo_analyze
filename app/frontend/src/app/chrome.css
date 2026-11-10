@@ -154,7 +154,7 @@
   .page { padding: 16px 14px 72px; }
   .mobile-tabs { display: grid; grid-template-columns: repeat(6, 1fr); position: fixed; inset: auto 0 0 0; z-index: 70; background: var(--sidebar-bg); border-top: 1px solid var(--band-line); }
   .mobile-tabs button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 58px; padding: 5px 2px; border: 0; border-top: 2px solid transparent; background: transparent; color: var(--band-muted); font-size: 10px; }
-  .mobile-tabs button[aria-current="page"] { color: var(--accent); border-top-color: var(--accent); }
+  .mobile-tabs button[aria-current="page"] { border-top-color: var(--accent); }
   .mobile-tabs .n { font: 600 9px/1 var(--font-label); }
   .page-head { padding: 18px 0 16px; }
   .page-title { font-size: clamp(38px, 12vw, 58px); }

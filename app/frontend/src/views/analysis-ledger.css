@@ -6,7 +6,7 @@
 .section-rail button:hover { color: var(--text); background: var(--surface-2); }
 .section-rail button.active { border-left-color: var(--accent); background: var(--surface-2); color: var(--text); font-weight: 700; }
 .section-rail button span { font: 600 10px/1 var(--font-label); letter-spacing: .1em; color: var(--faint); }
-.section-rail button.active span { color: var(--accent); }
+.section-rail button.active span { color: var(--accent-ink); }
 .rail-foot { display: flex; flex-direction: column; gap: 5px; margin-top: 24px; padding-top: 12px; border-top: 1px solid var(--border); font: 500 10px/1.5 var(--font-label); letter-spacing: .05em; color: var(--faint); }
 .ledger-main { min-width: 0; }
 
