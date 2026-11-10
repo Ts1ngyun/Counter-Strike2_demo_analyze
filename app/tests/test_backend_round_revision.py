@@ -73,6 +73,20 @@ def test_round_metrics_separate_and_sum():
     assert all('round_id' not in m['scope'] for m in r['metrics'])
     assert all(m['evidence_refs']==[f"{row['round_id']}:{row['player_id']}"] for row in rows for m in row['metrics'])
 
+def test_post_round_kill_counts_but_not_as_opening():
+    class Rounds(Context):
+        def rounds(self):return [dict(round_id='r001',complete=True,live_tick=100,end_tick=150,next_tick=200)]
+    states=[dict(player_id=pid,round_id='r001',tick=t,team_num=team,is_alive=True) for t in [100,150] for pid,team in [('1',2),('2',3),('3',3)]]
+    death=lambda i,tick,live,att,vic:dict(event_name='player_death',event_id=f'd:{i}',round_id='r001',tick=tick,in_live_round=live,attacker_steamid=att,user_steamid=vic,
+        attacker_team_num=2 if att=='1' else 3,user_team_num=2 if vic=='1' else 3,weapon='ak47',headshot=True)
+    events=[death(1,120,True,'1','2'),death(2,170,False,'1','3')]
+    r=analyze(Rounds({'events':pd.DataFrame(events),'player_states':pd.DataFrame(states)}),{'trade_seconds':5},None,lambda *a:None)
+    rows={x['player_id']:x['values'] for x in r['details']['round_stats']}
+    assert rows['1']['kills']==2 and rows['1']['hs_kills']==2 and rows['1']['opening_kills']==1
+    assert rows['3']['deaths']==1 and rows['3']['survived']==0 and rows['3'].get('opening_deaths',0)==0
+    assert [(m['player_id'],m['kills']) for m in r['details']['highlights']['multi_kills']]==[('1',2)]
+
+
 def test_round_stats_api_filters_and_old_result(monkeypatch):
     from fastapi.testclient import TestClient
     from backend import main
