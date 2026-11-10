@@ -91,7 +91,7 @@
   .map-mast-main h1 { font-size:34px; }
   .map-command-secondary { display:none; }
   .map-command-secondary.open { display:flex; }
-  .map-extra-toggle { display:inline-flex; align-self:flex-start; min-height:25px; padding:2px 8px; font-size:8.5px; border-color:var(--band-line); color:var(--band-muted); }
+  .map-extra-toggle { display:inline-flex; align-self:flex-start; min-height:25px; padding:2px 8px; font-size:8.5px; border-color:var(--border-strong); color:var(--text-2); }
   .map-workspace { grid-template-columns:1fr; }
   .map-canvas-wrap { width:min(100%, 680px); }
   .map-board-scroll { max-height:none; }

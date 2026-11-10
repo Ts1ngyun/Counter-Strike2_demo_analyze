@@ -4,6 +4,7 @@ import type {Metric, Obj} from '../app/format';
 import {coverageText, metricDisplay, qualityText} from '../app/format';
 import {glossaryCopy, metricCopy, metricName, type MetricCopy} from './dictionary';
 import {METRICS_EN} from './dictionary.en';
+import {metricTitle} from '../components/metrics';
 import './explain.css';
 import {tr} from '../i18n';
 import {useI18n} from '../i18n';
@@ -92,7 +93,7 @@ export default function Explain({metricId, term, definition, metric, title, comp
       ? {name: definition.title_en || definition.title || metricId, oneLine: definition.definition_en}
       : metricCopy(metricId, definition))
     : glossaryCopy(term || '', lang);
-  const resolvedTitle = title || (metricId ? (lang === 'en' && definition?.title_en ? definition.title_en : metricName(metricId, definition)) : copy.name);
+  const resolvedTitle = title || (metricId ? (lang === 'en' ? metricTitle({metric_id: metricId, definition}, 'en') : metricName(metricId, definition)) : copy.name);
   const display = metric ? metricDisplay(metric) : null;
 
   function place() {

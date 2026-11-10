@@ -410,7 +410,7 @@ def analyze(ctx, params, cancel, progress):
                 'traded': int(pid in traded_victims),
                 'first_contact_seconds': ((first_tick_by_player.get(pid) - int(r['live_tick'])) * dt
                                           if pid in first_tick_by_player else None),
-                'first_contact_order': next((v[3] for v in round_values if v[0] == 'first_order' and v[2] == pid), None),
+                'first_contact_order': next((v[3] for v in round_values if v[0] == 'first_order' and v[1] == rid and v[2] == pid), None),
                 'swing_computed': swing is not None,
             }
             # KAST is computed below from the already-known per-round survival
@@ -513,8 +513,11 @@ def analyze(ctx, params, cancel, progress):
                    unknown=opening_unknown)
         add_metric(metrics, c, pid, side, 'opening_kill_share', ratio(c['opening_kills'], c['opening_attempts']), 'ratio',
                    n=c['opening_kills'], d=c['opening_attempts'], evidence=refs, method='首杀 / 首杀尝试')
-        contact_values = [v[3] for v in round_values if v[0] == 'first_order' and v[2] == pid]
-        first_time_values = [v for v in round_values if v[0] == 'round' and v[2] == pid]
+        # Side scopes only use the rounds the player actually played on that side.
+        side_rounds = {v[1] for v in round_values if v[0] == 'round' and v[2] == pid
+                       and (side not in (2, 3) or v[3].get('team') == side)}
+        contact_values = [v[3] for v in round_values if v[0] == 'first_order' and v[2] == pid and v[1] in side_rounds]
+        first_time_values = [v for v in round_values if v[0] == 'round' and v[2] == pid and v[1] in side_rounds]
         add_metric(metrics, c, pid, side, 'first_contact_time_median', median([v[3].get('first_contact_seconds') for v in first_time_values if isinstance(v[3].get('first_contact_seconds'), (int, float))]),
                    unit='seconds', n=None, d=None, evidence=refs, aggregation='median',
                    unknown=c['first_contact_unknown'], method='从 freeze end 到该玩家首次参与对敌伤害/击杀的中位秒数')
