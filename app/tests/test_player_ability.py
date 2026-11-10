@@ -80,6 +80,26 @@ def test_side_counts_recompose_without_averaging():
     assert kill_diff['metric_id'] == 'kill_diff_per_round' and kill_diff['numerator'] == both['numerator'] - 0
 
 
+def test_first_contact_medians_follow_side_and_round():
+    ctx = fixture()
+    events = ctx.tables['events']
+    events.loc[(events.round_id == 'r002') & (events.event_name == 'player_hurt'), 'tick'] = 800
+    # A teammate fights first in r002, so player 1 is second there but first in r001.
+    extra = events[(events.round_id == 'r002') & (events.event_name == 'player_hurt')].copy()
+    extra[['tick', 'attacker_steamid', 'event_id']] = [750, '2', 'r002:750:player_hurt:2']
+    ctx.tables['events'] = pd.concat([events, extra], ignore_index=True)
+    result = analyze(ctx, {}, None, lambda *a: None)
+    value = lambda mid, team=None: next(m['value'] for m in result['metrics'] if m['metric_id'] == mid
+                                        and m['scope'].get('player_id') == '1' and m['scope'].get('team') == team)
+    assert value('first_contact_time_median', 2) == pytest.approx(0.5)
+    assert value('first_contact_time_median', 3) == pytest.approx(2.0)
+    assert value('first_contact_time_median') == pytest.approx(1.25)
+    rows = {e['round_id']: e['values'] for e in result['evidence'] if e.get('kind') == 'ability_round' and e['player_id'] == '1'}
+    assert rows['r001']['first_contact_order'] == value('first_contact_order_p50', 2)
+    assert rows['r002']['first_contact_order'] == value('first_contact_order_p50', 3)
+    assert rows['r001']['first_contact_order'] != rows['r002']['first_contact_order']
+
+
 def test_zero_denominator_is_unknown_not_zero():
     result = analyze(fixture(), {}, None, lambda *a: None)
     traded = pick(result, 'deaths_traded_share')
