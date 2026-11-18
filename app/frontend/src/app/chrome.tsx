@@ -20,66 +20,30 @@ export const NAV: {id: Tab; labelKey: string; n: string; hintKey: string; icon: 
   {id: 'jobs', labelKey: 'nav.jobs', n: '05', hintKey: 'nav.jobs.hint', icon: 'stack'},
 ];
 
-export function Sidebar({tab, onSelect, onSettings, localOnly = true}: {
+export function WorkspaceNav({tab, onSelect, onSettings}: {
   tab: Tab;
   onSelect: (tab: Tab) => void;
   onSettings: () => void;
-  localOnly?: boolean;
 }) {
   const {t} = useI18n();
-  return (
-    <aside className="sidebar" aria-label={t('analysis.leftNav')}>
-      <button type="button" className="brand" onClick={() => onSelect('overview')} aria-label={t('app.title')}>
-        <span className="brand-mark" aria-hidden="true"><span className="brand-glyph">CS</span></span>
-        <span className="brand-text"><strong>DEMO LAB</strong><span>MATCH LEDGER</span></span>
-      </button>
-      <nav aria-label={t('analysis.leftNav')}>
-        {NAV.map(item => (
-          <button key={item.id} type="button" className={'nav-item' + (tab === item.id ? ' selected' : '')}
-            aria-current={tab === item.id ? 'page' : undefined} onClick={() => onSelect(item.id)}>
-            <span className="n" aria-hidden="true">{item.n}</span>
-            <span className="nav-copy"><span className="nav-title">{t(item.labelKey)}</span><span className="nav-sub">{t(item.hintKey)}</span></span>
-            <span className="nav-icon" aria-hidden="true"><Icon name={item.icon} size={18} /></span>
-          </button>
-        ))}
-      </nav>
-      <div className="sidebar-foot">
-        {localOnly && <div className="local-note"><span className="live-dot" aria-hidden="true" /><div><strong>{t('app.local')}</strong><small>{t('app.localNote')}</small></div></div>}
-        <button type="button" className="sidebar-settings" onClick={onSettings} aria-label={t('common.settings')} aria-haspopup="dialog">
-          <Icon name="settings" size={18} /><span>{t('common.settings')}</span>
-        </button>
-      </div>
-    </aside>
-  );
-}
-
-export function TopBar({title, children, onSettings}: {title: React.ReactNode; children?: React.ReactNode; onSettings: () => void}) {
-  const {t} = useI18n();
-  return (
-    <header className="topbar">
-      <span className="mobile-brand" aria-hidden="true"><span className="brand-mark"><span className="brand-glyph">CS</span></span>DEMO LAB</span>
-      <div className="topbar-crumb"><b>CS2</b><i aria-hidden="true" /><span>MATCH LEDGER</span><i aria-hidden="true" /><span>{title}</span></div>
-      <div className="topbar-actions">{children}
-        <button type="button" className="icon-button settings-trigger" onClick={onSettings} aria-label={t('common.settings')} title={t('common.settings')} aria-haspopup="dialog">
-          <Icon name="settings" size={18} />
-        </button>
-      </div>
-    </header>
-  );
-}
-
-export function MobileTabs({tab, onSelect, onSettings}: {tab: Tab; onSelect: (tab: Tab) => void; onSettings: () => void}) {
-  const {t} = useI18n();
-  return (
-    <nav className="mobile-tabs" aria-label={t('analysis.leftNav')}>
-      {NAV.map(item => (
-        <button key={item.id} type="button" aria-current={tab === item.id ? 'page' : undefined} onClick={() => onSelect(item.id)}>
-          <span className="n" aria-hidden="true">{item.n}</span>{t(item.labelKey)}
-        </button>
-      ))}
-      <button type="button" onClick={onSettings} aria-label={t('common.settings')}><span className="n" aria-hidden="true"><Icon name="settings" size={14} /></span>{t('common.settings')}</button>
+  return <header className="station-bar">
+    <button type="button" className="station-brand" onClick={() => onSelect('overview')} aria-label={t('app.title')}>
+      <span aria-hidden="true">CS2</span> DEMO LAB
+    </button>
+    <nav aria-label={t('analysis.leftNav')}>
+      {NAV.map(item => <button key={item.id} type="button" aria-current={tab === item.id ? 'page' : undefined}
+        onClick={() => onSelect(item.id)}><Icon name={item.icon} size={17}/>{t(item.labelKey)}</button>)}
     </nav>
-  );
+    <button className="station-settings" type="button" onClick={onSettings} aria-haspopup="dialog"
+      aria-label={t('common.settings')}><Icon name="settings" size={18}/></button>
+  </header>;
+}
+
+export function TopBar({title, children}: {title: React.ReactNode; children?: React.ReactNode}) {
+  return <header className="topbar">
+    <strong className="station-context">{title}</strong>
+    <div className="topbar-actions">{children}</div>
+  </header>;
 }
 
 export type HeadFact = {value: React.ReactNode; unit?: string; label: string; note?: string};
@@ -125,7 +89,7 @@ export function SettingsDialog({open, prefs, onChange, onClose, onShowEntrance, 
   }, [open, formulas]);
   useEffect(() => { if (open) setTab('theme'); }, [open]);
   return (
-    <Modal open={open} onClose={onClose} title={t('settings.title')} eyebrow={t('settings.eyebrow')} label={t('settings.title')} side size="lg"
+    <Modal open={open} onClose={onClose} title={t('settings.title')} eyebrow={t('settings.eyebrow')} label={t('settings.title')} size="lg"
       footer={<div className="settings-footer"><button type="button" onClick={() => onChange({...defaults})}>{t('settings.restore')}</button><span className="muted">{t('settings.fontNote')}</span><button type="button" className="primary" onClick={onClose}>{t('settings.done')}</button></div>}>
       <div className="settings-shell">
         <nav className="settings-tabs" role="tablist" aria-label={t('settings.title')}>

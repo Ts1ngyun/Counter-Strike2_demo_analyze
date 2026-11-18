@@ -53,20 +53,19 @@ function clockStamp(timestamp?: number) {
 type OpenAnalysis = (options?: {player?: string; round?: string; scope?: 'match' | 'round'; module?: string}) => void;
 
 export default function Overview({
-  result, jobs, active, modules,
-  onSelectJob, onOpenAnalysis, onOpenReplay, onOpenJobs, onOpenProfiles, onOpenMaps,
+  result, jobs, jobsLoaded, active, modules,
+  onSelectJob, onOpenAnalysis, onOpenReplay, onOpenJobs,
   onCancel, onRetry, onOpenConfig, technicalDetails, importPanel, mapNames, mapFilter, onMapFilter,
 }: {
   result: Result | null;
   jobs: Job[];
+  jobsLoaded: boolean;
   active: string;
   modules: Obj[];
   onSelectJob: (id: string) => void;
   onOpenAnalysis: OpenAnalysis;
   onOpenReplay: () => void;
   onOpenJobs: () => void;
-  onOpenProfiles: () => void;
-  onOpenMaps: () => void;
   onCancel: () => void;
   onRetry: () => void;
   onOpenConfig: () => void;
@@ -129,30 +128,16 @@ export default function Overview({
   };
   const readyCount = jobs.filter(item => ['succeeded', 'partial'].includes(item.status)).length;
 
-  const archiveHead = (
-    <header className="archive-mast">
-      <div className="archive-mast-meta"><span className="index-no">01 / MATCH LIBRARY</span><span>{jobs.length} FILES · LOCAL</span></div>
-      <h1>{T('比赛卷宗','Match dossier')}<span>MATCH DOSSIER</span></h1>
-      <p>{T('把真实录像整理成可核对的档案：比分、阵容、回合、证据。相同内容只计一场。','Turn real demos into a checkable dossier: score, rosters, rounds and evidence. Identical content is one match.')}</p>
-      <div className="archive-figures">
-        <div><strong>{jobs.length}</strong><span>{T('比赛文件','Match files')}</span></div>
-        <div><strong>{readyCount}</strong><span>{T('可分析','Analysable')}</span></div>
-        <div><strong>{pending.length}</strong><span>{T('进行中','In progress')}</span></div>
-      </div>
-    </header>
-  );
-
-  const startRow = (
-    <section className="dossier-intake" aria-label={T('导入与快捷入口','Import and shortcuts')}>
-      <div className="intake-head"><span className="rule-code">INTAKE / 02</span><h2>{T('下一份录像','Next demo')}</h2><p>{T('导入 .dem，建立新的比赛卷宗。','Import a .dem and open a new match dossier.')}</p></div>
-      <div className="intake-actions">
-        <button type="button" className="primary" onClick={importInput}><Icon name="upload" size={15}/>{T('导入 .dem','Import .dem')}</button>
-        <button type="button" onClick={onOpenProfiles}>{T('档案','Archive')} <Icon name="arrow-right" size={13}/></button>
-        <button type="button" onClick={onOpenMaps}>{T('地图','Map')} <Icon name="arrow-right" size={13}/></button>
-      </div>
-      <div className="intake-foot"><span className="live-dot"/><span>{T('本地解析 · 不上传录像','Local parsing · no uploads')}</span></div>
-    </section>
-  );
+  const [view, setView] = useState<'library' | 'report'>('library');
+  const viewingReport = view === 'report' && !!result;
+  const heading = <header className="library-heading">
+    <div><h1>{T('比赛工作台','Match workspace')}</h1>
+      <p>{jobsLoaded ? readyCount : '—'} {T('场可复盘','ready for review')} · {jobsLoaded ? pending.length : '—'} {T('个任务进行中','jobs in progress')}</p></div>
+    <div className="workspace-switch">
+      <button aria-pressed={!viewingReport} onClick={() => setView('library')}>{T('比赛库','Library')}</button>
+      <button disabled={!result} aria-pressed={viewingReport} onClick={() => setView('report')}>{T('比赛报告','Match report')}</button>
+    </div>
+  </header>;
 
   const library = (
     <section className="library" aria-label={T('比赛库','Matches')}>
@@ -187,7 +172,8 @@ export default function Overview({
         )}
       </div>
 
-      {!filtered.length && (
+      {!jobsLoaded && <p role="status">{t('common.loading')}</p>}
+      {jobsLoaded && !filtered.length && (
         <EmptyState icon="archive" title={jobs.length ? T('没有匹配的比赛','No matching matches') : T('还没有导入比赛','No matches imported yet')}>
           <p>{jobs.length ? T('换一个关键词或状态筛选。','Try another keyword or status.') : T('拖入一个或多个 .dem 文件，分析完成后会出现在这里。','Drop one or more .dem files; finished analyses appear here.')}</p>
           {!jobs.length && <div className="empty-actions"><button type="button" className="primary" onClick={importInput}>{T('选择 .dem 文件','Choose .dem files')}</button></div>}
@@ -199,7 +185,7 @@ export default function Overview({
           <div className="library-group-head"><span>{date}</span><i/><span>{matches.length} {T('份','matches')}</span></div>
           <div className={'library-matches ' + layout}>
             {matches.map(item => (
-              <button type="button" className={'library-match' + (item.id === active ? ' active' : '')} key={item.id} aria-pressed={item.id === active} onClick={() => onSelectJob(item.id)}>
+              <button type="button" className={'library-match' + (item.id === active ? ' active' : '')} key={item.id} aria-pressed={item.id === active} onClick={() => { onSelectJob(item.id); setView('report'); }}>
                 <span className="match-no">{jobIndex(item.id)}</span>
                 <span className="match-code">{mapCode(item.map_name)}</span>
                 <span className="match-copy">
@@ -233,36 +219,17 @@ export default function Overview({
     </section>
   );
 
-  const rail = (
-    <aside className="dossier-index">
-      {archiveHead}
-      {startRow}
-      {importPanel}
-      {library}
-    </aside>
-  );
-
-  if (!result) return (
-    <div className="overview dossier-layout">
-      {rail}
-      <section className="dossier-empty">
-        <div className="empty-map-plate"><span>NO MATCH / 000</span><i/><i/><i/></div>
-        <span className="index-no">MATCH DOSSIER / STANDBY</span>
-        <h2>{T('选择一场比赛','Choose a match')}<br/>{T('展开完整卷宗','Open the dossier')}</h2>
-        <p>{T('比分、阵容、回合账本、指标与证据会在这里展开。所有内容来自真实录像。','Score, lineups, round ledger, metrics and evidence open here. Everything comes from a real demo.')}</p>
-        <div className="empty-actions">
-          <button type="button" className="primary" onClick={importInput}>{T('导入第一份录像','Import first demo')}</button>
-          <button type="button" onClick={onOpenJobs}>{T('查看任务队列','View jobs')}</button>
-        </div>
-      </section>
-    </div>
-  );
-
   const running = job && ['queued', 'running'].includes(job.status);
-
   return (
-    <div className="overview dossier-layout">
-      {rail}
+    <div className="library-workspace">
+      {heading}
+      <div hidden={viewingReport} className="library-browser">
+        <div className="intake-column">{importPanel}
+          <button onClick={onOpenJobs}>{T('查看任务队列','View job queue')} <Icon name="arrow-right" size={14}/></button>
+        </div>
+        {library}
+      </div>
+      {viewingReport && result &&
       <div className="dossier-main">
         <section className="match-report" key={active}>
           <div className="match-hero">
@@ -405,6 +372,7 @@ export default function Overview({
           </section>
         </section>
       </div>
+      }
     </div>
   );
 }

@@ -6,6 +6,7 @@ import './styles/lab.css';
 import './styles/redesign.css';
 import EntryApp from './entrance/EntryApp';
 import './styles/responsive.css';
+import './styles/station.css';
 
 const container = document.getElementById('root');
 if (!container) throw new Error('Missing #root container');

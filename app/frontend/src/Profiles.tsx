@@ -41,6 +41,7 @@ export default function Profiles({jobId, result, currentPlayer, onOpenJob, onRep
   const [revision, setRevision] = useState(0);
   const [showHidden, setShowHidden] = useState(false);
   const [snapshot, setSnapshot] = useState<Obj | null>(null);
+  const [archiveView, setArchiveView] = useState<'player' | 'records'>('player');
   const [showCreate, setShowCreate] = useState(false);
   const [saveFeedback, setSaveFeedback] = useState('');
   const [fetchedResult, setFetchedResult] = useState<Obj | null>(null);
@@ -108,7 +109,7 @@ export default function Profiles({jobId, result, currentPlayer, onOpenJob, onRep
     <header className="page-head">
       <div className="page-head-row">
         <div className="page-title-block"><span className="eyebrow"><span className="head-index">03</span>{t('profiles.eyebrow')}</span><h1 className="page-title">{t('profiles.title')}<span className="page-title-en">LOCAL PLAYER ARCHIVE</span></h1><p className="page-lede">{L('一个档案集容纳多个 SteamID；先选档案，再选玩家，表现、比赛和能力详情会围绕这个人展开。', 'One archive holds multiple SteamIDs. Choose an archive, then a player; performance, matches and abilities follow that person.', lang)}</p></div>
-        <div className="head-facts"><div className="head-fact"><b>{profiles.length}</b><span>{L('档案集', 'Archives', lang)}</span></div><div className="head-fact"><b>{archive?.distinct_demos || 0}</b><span>{L('比赛', 'Matches', lang)}</span></div><div className="head-fact"><b>{archive?.players?.length || 0}</b><span>SteamID</span></div></div>
+        <div className="head-facts"><div className="head-fact"><b>{profiles.length}</b><span>{L('档案集', 'Archives', lang)}</span></div><div className="head-fact"><b>{archive?.distinct_demos ?? '—'}</b><span>{L('比赛', 'Matches', lang)}</span></div><div className="head-fact"><b>{archive?.players?.length ?? '—'}</b><span>SteamID</span></div></div>
       </div>
     </header>
     {error && <div className="alert error" role="alert">{error}</div>}
@@ -135,11 +136,14 @@ export default function Profiles({jobId, result, currentPlayer, onOpenJob, onRep
 
       <section className="player-strip" aria-label={t('profiles.selectPlayer')}>
         <span>{t('profiles.selectPlayer')}</span>
-        <button type="button" className="ghost collect-shortcut" onClick={() => { setChosen(playerId ? [playerId] : []); const d = document.querySelector('.archive-collect') as HTMLDetailsElement | null; if (d) { d.open = true; d.scrollIntoView({block: 'start', behavior: 'auto'}); } }}><Icon name="plus" size={13} />{t('profiles.collect')}</button>
-        <div>{(archive.players || []).map((p: Obj) => <button key={p.player_id} type="button" aria-pressed={p.player_id === playerId} className={p.player_id === playerId ? 'active' : ''} onClick={() => { setPlayerId(p.player_id); setChosen([p.player_id]); setSnapshot(null); window.setTimeout(() => document.querySelector('.player-record')?.scrollIntoView({block: 'start', behavior: 'auto'}), 60); }}>{p.name}<small>{p.player_id}</small></button>)}</div>
+        <div>{(archive.players || []).map((p: Obj) => <button key={p.player_id} type="button" aria-pressed={p.player_id === playerId} className={p.player_id === playerId ? 'active' : ''} onClick={() => { setPlayerId(p.player_id); setChosen([p.player_id]); setSnapshot(null); setArchiveView('player'); }}>{p.name}<small>{p.player_id}</small></button>)}</div>
       </section>
 
-      <PlayerDashboard archive={archive} revision={revision} playerId={playerId} side={side} onSide={setSide} onOpenJob={onOpenJob} onRefresh={() => reloadArchive()} />
+      <div className="workspace-switch archive-switch">
+        <button aria-pressed={archiveView === 'player'} onClick={() => setArchiveView('player')}>{L('玩家趋势', 'Player trends', lang)}</button>
+        <button aria-pressed={archiveView === 'records'} onClick={() => setArchiveView('records')}>{L('收录与快照', 'Collection and snapshots', lang)}</button>
+      </div>
+      {archiveView === 'player' ? <PlayerDashboard archive={archive} revision={revision} playerId={playerId} side={side} onSide={setSide} onOpenJob={onOpenJob} onRefresh={() => reloadArchive()} /> : <>
 
       <div className="archive-actions">
         <details className="archive-collect">
@@ -166,6 +170,7 @@ export default function Profiles({jobId, result, currentPlayer, onOpenJob, onRep
         <div className="snapshot-meta"><span>{L('当前版本', 'current revision', lang)} #{snapshot.revision}</span><select value={snapshot.revision} onChange={e => run(async () => setSnapshot(await request('/' + selected + '/entries/' + snapshot.id + '?revision=' + e.target.value)))}>{snapshot.revisions?.map((r: Obj) => <option key={r.revision} value={r.revision}>{L('第', 'Revision', lang)} {r.revision} · {stamp(r.saved, lang)}</option>)}</select></div>
         <details><summary>{L('快照内容与历史', 'Snapshot content & history', lang)}</summary><pre>{JSON.stringify({source_job_id: snapshot.current_job_id, demo_hash: snapshot.snapshot?.demo_hash, modules: Object.fromEntries(Object.entries(snapshot.snapshot?.modules || {}).map(([k, v]: [string, any]) => [k, {status: v.status, metrics: v.metrics?.length, evidence: v.evidence?.length}]))}, null, 2)}</pre></details>
       </section>}
+      </>}
     </>}
   </div>;
 }

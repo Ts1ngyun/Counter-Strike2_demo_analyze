@@ -21,6 +21,7 @@ export default function BatchImport({config, jobs, hidden, onCreated, onConfig, 
   const controller = useRef<AbortController | null>(null);
   const mounted = useRef(true);
   const nextId = useRef(0);
+  const fileInput = useRef<HTMLInputElement>(null);
   const createdCallback = useRef(onCreated);
   createdCallback.current = onCreated;
   const lastPublish = useRef(0);
@@ -78,12 +79,11 @@ export default function BatchImport({config, jobs, hidden, onCreated, onConfig, 
       onDrop={event => { event.preventDefault(); setDrag(false); add(event.dataTransfer.files); }}>
       <div className="batch-intro">
         <span className="batch-icon"><Icon name="upload" size={17}/></span>
-        <div className="batch-intro-copy"><strong>{T('导入队列', 'Import queue')}</strong><p>{T('逐个上传 .dem；一个文件失败不会影响后面的文件。', 'Upload .dem files one by one; one failure does not stop the rest.')}</p></div>
+        <div className="batch-intro-copy"><strong>{T('导入录像', 'Import demos')}</strong><p>{T('拖入一个或多个 .dem 文件，在本机分析。', 'Drop one or more .dem files for local analysis.')}</p></div>
         <div className="batch-intro-actions">
           <button type="button" className="ghost" onClick={onConfig}>{T('分析配置', 'Run config')}</button>
-          <label className="button primary">{T('选择文件', 'Choose files')}
-            <input id="wb-import-input" aria-label={T('选择多个 Demo 文件', 'Choose multiple demo files')} type="file" multiple accept=".dem" hidden onChange={event => { if (event.target.files) add(event.target.files); event.target.value = ''; }}/>
-          </label>
+          <button type="button" className="primary" onClick={() => fileInput.current?.click()}>{T('选择录像', 'Choose demos')}</button>
+          <input ref={fileInput} id="wb-import-input" aria-label={T('选择多个 Demo 文件', 'Choose multiple demo files')} type="file" multiple accept=".dem" hidden onChange={event => { if (event.target.files) add(event.target.files); event.target.value = ''; }}/>
         </div>
       </div>
       <div className="batch-options">

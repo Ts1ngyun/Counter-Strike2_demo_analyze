@@ -1,0 +1,69 @@
+/* Global navigation stays separate from the selected match's controls. */
+.station-bar {
+  display: flex;
+  align-items: center;
+  gap: clamp(14px,3vw,56px);
+  padding: 0 clamp(14px,3vw,64px);
+  background: var(--sidebar-bg);
+  color: var(--band-text);
+}
+.station-bar button { border: 0; background: transparent; color: inherit; }
+.station-brand { display: flex; align-items: center; gap: 10px; padding: 0; font: 700 19px var(--font-label); white-space: nowrap; }
+.station-brand span { padding: 2px 7px; background: var(--accent); color: var(--button-accent-fg); }
+.station-bar nav { display: flex; align-self: stretch; overflow-x: auto; }
+.station-bar nav button { display: flex; gap: 8px; align-items: center; padding: 13px 17px; border-bottom: 3px solid transparent; white-space: nowrap; }
+.station-bar nav button[aria-current] { border-color: var(--accent); background: rgba(255,255,255,.1); }
+.station-settings { margin-left: auto; }
+.app-shell .app-body { margin: 0; width: 100%; }
+.app-shell .topbar { padding: 7px clamp(14px,3vw,64px); min-height: 50px; }
+.station-context { white-space: nowrap; }
+.topbar-actions .settings-trigger { display: none; }
+.app-shell .page { width: 100%; max-width: 2180px; margin: 0 auto; padding: clamp(14px,2vw,36px) clamp(14px,3vw,64px); }
+.library-heading { display: flex; align-items: end; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding-bottom: 18px; border-bottom: 2px solid var(--text); }
+.library-heading h1, .app-shell .page-title, .app-shell .jobs-mast-main h1, .app-shell .fallback-main h1 { font-size: clamp(26px,2.5vw,44px); line-height: 1.15; margin: 0; }
+.library-heading p { color: var(--muted); margin: 6px 0 0; }
+.workspace-switch { display: flex; gap: 4px; }
+.workspace-switch button[aria-pressed=true] { color: var(--button-accent-fg); background: var(--accent); }
+.library-browser { display: grid; grid-template-columns: minmax(240px,.72fr) minmax(0,2fr); gap: clamp(16px,2vw,40px); padding-top: 24px; align-items: start; }
+.library-browser .library { min-width: 0; }
+.library-workspace [hidden] { display: none; }
+.intake-column { display: grid; align-content: start; gap: 12px; }
+.library-workspace .dossier-main { margin-top: 20px; min-width: 0; }
+.app-shell :is(.jobs-mast-index,.fallback-index,.rule-code,.page-title-en,.page-title-block>.eyebrow,.route-rule,.hero-index) { display: none; }
+.app-shell :is(.fallback-mast,.jobs-mast) { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 20px; }
+.app-shell .jobs-mast-main { flex: 1 1 340px; }
+.app-shell .page-head { padding: 0 0 18px; }
+.app-shell .page-lede { font-size: 15px; margin-top: 7px; }
+.app-shell .hero-identity h1 { font-size: clamp(25px,2.7vw,48px); overflow-wrap: anywhere; }
+.app-shell :is(.team-picker button,.selection-copy strong,.archive-head h2,.player-name) { overflow-wrap: anywhere; }
+.app-shell :focus-visible { outline: 3px solid currentColor; outline-offset: 2px; }
+@media(max-width:800px) {
+  .station-bar { display: grid; grid-template-columns: 1fr auto; gap: 0; padding-top: 6px; }
+  .station-bar nav { grid-column: 1/-1; grid-row: 2; }
+  .station-bar nav button { padding: 10px; font-size: 14px; }
+  .station-settings { grid-column: 2; grid-row: 1; }
+  .app-shell .topbar { position: relative; flex-wrap: wrap; }
+  .app-shell .topbar-actions { justify-content: start; margin: 0; }
+  .library-browser { grid-template-columns: minmax(0,1fr); }
+}
+.archive-switch { margin: 18px 0; }
+.replay-notebook { border-block: 1px solid var(--border); }
+.replay-notebook > summary { padding: 12px; cursor: pointer; font-weight: 600; }
+.station-filters { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
+.station-filters label { display: grid; gap: 4px; min-width: 0; font-size: 13px; }
+.station-filters select { width: min(100%,24em); max-width: 100%; }
+.library-browser .batch-import { padding: clamp(14px,2vw,30px); border: 1px dashed var(--border-strong); background: var(--surface); }
+.library-browser .batch-intro { display: grid; grid-template-columns: auto minmax(0,1fr); border: 0; padding: 0; gap: 14px; }
+.library-browser .batch-intro-copy strong { font-size: 20px; }
+.library-browser .batch-intro-copy p { font-size: 14px; }
+.library-browser .batch-intro-actions { grid-column: 1/-1; display: flex; flex-wrap: wrap; justify-content: start; }
+.library-browser .library-head { justify-content: space-between; }
+.library-browser .batch-options { margin-top: 16px; }
+.app-shell .settings-shell { display: block; }
+.app-shell .settings-tabs { position: static; flex-flow: row wrap; gap: 5px; border-bottom: 1px solid var(--border); padding-bottom: 10px; margin-bottom: 16px; }
+@media(max-width:800px) {
+  .station-bar nav { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); }
+  .station-bar nav button { flex-direction: column; justify-content: start; gap: 4px; padding: 7px 2px; font-size: 12px; white-space: normal; line-height: 1.25; }
+}
+.station-bar { position: sticky; top: 0; z-index: 65; }
+.app-shell .topbar { position: relative; }

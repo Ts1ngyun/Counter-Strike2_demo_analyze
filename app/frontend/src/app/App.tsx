@@ -1,6 +1,6 @@
 import {useBackgroundLayer} from '../theme/Background';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {MobileTabs, ParamsDialog, SettingsDialog, Sidebar, TopBar, type Tab} from './chrome';
+import {ParamsDialog, SettingsDialog, WorkspaceNav, TopBar, type Tab} from './chrome';
 import {useAppearance} from '../theme/appearance';
 import {api, ApiError} from './api';
 import {Badge, Callout, EmptyState, Spinner} from '../ui/primitives';
@@ -59,7 +59,8 @@ export default function App({onShowEntrance}:{onShowEntrance?:()=>void}={}) {
   const [jobsLoaded, setJobsLoaded] = useState(false);
   const [autoPicked, setAutoPicked] = useState(false);
   const [active, setActive] = useState(() => query('job'));
-  const [result, setResult] = useState<Result | null>(null);
+  const [loadedResult, setResult] = useState<Result | null>(null);
+  const result = loadedResult?.job_id === active ? loadedResult : null;
   const [resultLoading, setResultLoading] = useState(false);
   const [section, setSection] = useState(() => mapSection(query('section') || query('module') || 'overview'));
   const [panel, setPanel] = useState(() => query('panel') || (query('view') === 'maps' ? 'spatial' : ''));
@@ -148,8 +149,10 @@ export default function App({onShowEntrance}:{onShowEntrance?:()=>void}={}) {
     const signature = (list: Job[]) => list.map(item => [item.id, item.status, item.stage, item.updated, item.error, item.map_name].join('|')).join('~');
     let lastSignature = '';
     let lastMatchSignature = '';
+    let polling = false;
     const load = () => {
-      if (document.hidden) return;
+      if (document.hidden || polling) return;
+      polling = true;
       Promise.all([api('/jobs'), api('/matches')]).then(([list, matchList]) => {
         if (cancelled) return;
         const nextMatchSignature = signature(matchList) + matchList.map((item: Job) => item.analysis_count).join(',');
@@ -157,7 +160,7 @@ export default function App({onShowEntrance}:{onShowEntrance?:()=>void}={}) {
         const nextSignature = signature(list);
         if (nextSignature !== lastSignature) { lastSignature = nextSignature; setJobs(list); }
         setJobsLoaded(true);
-      }).catch(catchError);
+      }).catch(input => { if (!cancelled) catchError(input); }).finally(() => { polling = false; });
     };
     load();
     const timer = window.setInterval(load, 3000);
@@ -364,10 +367,10 @@ export default function App({onShowEntrance}:{onShowEntrance?:()=>void}={}) {
   return (
     <div className="app-shell" data-workspace={tab}>
       <a className="skip-link" href="#main">{lang === 'zh' ? '跳到主要内容' : 'Skip to main content'}</a>
-      <Sidebar tab={tab} onSelect={setTab} onSettings={() => setShowSettings(true)} />
+      <WorkspaceNav tab={tab} onSelect={setTab} onSettings={() => setShowSettings(true)} />
       <div className="app-body">
-        <TopBar title={t(tab === 'overview' ? 'nav.matches' : 'nav.' + tab)} onSettings={() => setShowSettings(true)}>{topbarActions}</TopBar>
-        <main id="main" className="page"><div key={tab} className="route-rule" aria-hidden="true" />
+        <TopBar title={t(tab === 'overview' ? 'nav.matches' : 'nav.' + tab)}>{topbarActions}</TopBar>
+        <main id="main" className="page">
           {(error || notice) && <div className="page-alerts">
           {error && <Callout tone="danger" title={lang === 'zh' ? '操作没有完成' : 'The action did not complete'} action={<><button type="button" onClick={() => setError('')}>{t('common.close')}</button><button type="button" className="primary" onClick={() => window.location.reload()}>{t('common.retry')}</button></>}>{error}</Callout>}
           {notice && <Callout tone="ok" action={<button type="button" onClick={() => setNotice('')}>{t('common.close')}</button>}>{notice}</Callout>}
@@ -397,27 +400,18 @@ export default function App({onShowEntrance}:{onShowEntrance?:()=>void}={}) {
           {(
             <div hidden={tab !== 'overview'}>
             <Overview
-              result={result} jobs={visibleJobs} active={active} modules={modules}
+              result={result} jobs={libraryJobs} jobsLoaded={jobsLoaded} active={active} modules={modules}
               onSelectJob={setActive}
               onOpenAnalysis={openAnalysis}
               onOpenReplay={() => { setPanel('2d'); setTab('replay'); }}
               onOpenJobs={() => setTab('jobs')}
-              onOpenProfiles={() => setTab('profiles')}
-              onOpenMaps={() => { setPanel('spatial'); setTab('replay'); }}
               onCancel={() => cancelJob()} onRetry={() => retryJob()}
               onOpenConfig={openConfig}
               technicalDetails={prefs.technicalDetails}
               mapNames={mapNames} mapFilter={mapFilter} onMapFilter={changeMap}
-              importPanel={<BatchImport hidden={tab !== 'overview'} config={config()} jobs={jobs} onCancelJob={cancelJob} onRetryJob={id => retryJob(id)} onConfig={() => setShowParams(true)} onCreated={id => { setMapFilter(''); setActive(id); api('/jobs').then(setJobs).catch(catchError); }} />}
+              importPanel={<BatchImport hidden={tab !== 'overview'} config={config()} jobs={jobs} onCancelJob={cancelJob} onRetryJob={id => retryJob(id)} onConfig={() => setShowParams(true)} onCreated={onCreated} />}
             />
             </div>
-          )}
-
-          {tab === 'analysis' && !result && (
-            <header className="fallback-mast">
-              <div className="fallback-index"><span>02</span><small>MATCH LEDGER</small></div>
-              <div className="fallback-main"><span className="rule-code">PLAYER ANALYSIS / STANDBY</span><h1>{t('analysis.title')}</h1><p>{lang === 'zh' ? '选择一场已完成比赛，再从名单里选一名玩家；没有结果时不会生成示例指标。' : 'Choose a finished match, then a player. No sample numbers are invented.'}</p></div>
-            </header>
           )}
 
           {tab === 'analysis' && (
@@ -441,13 +435,6 @@ export default function App({onShowEntrance}:{onShowEntrance?:()=>void}={}) {
                 <p>{job ? (lang === 'zh' ? '任务需要先成功或部分完成，才能查看分析。' : 'The job must finish successfully or partially before analysis is available.') : (lang === 'zh' ? '先在比赛库选择一场已完成任务，或上传新的 demo。' : 'Choose a finished match in Matches, or import a new demo.')}</p>
               </EmptyState>
             )))
-          )}
-
-          {tab === 'replay' && !result && !resultLoading && (
-            <header className="fallback-mast">
-              <div className="fallback-index"><span>04</span><small>OFFLINE REPLAY</small></div>
-              <div className="fallback-main"><span className="rule-code">ROUND REPLAY / READY</span><h1>{t('replay.title')}</h1><p>{lang === 'zh' ? '按回合查看位置、事件与地图；没有结果时显示空状态。' : 'Review positions, events and the map by round; an empty state appears without a result.'}</p></div>
-            </header>
           )}
 
           {tab === 'replay' && (result ? (
@@ -486,7 +473,6 @@ export default function App({onShowEntrance}:{onShowEntrance?:()=>void}={}) {
           </footer>
         </main>
       </div>
-      <MobileTabs tab={tab} onSelect={setTab} onSettings={() => setShowSettings(true)} />
 
       <SettingsDialog open={showSettings} prefs={prefs} onChange={appearance.setPrefs} onClose={() => setShowSettings(false)} onShowEntrance={onShowEntrance} modules={modules} />
 

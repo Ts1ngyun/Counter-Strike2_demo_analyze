@@ -1,4 +1,4 @@
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {Badge, Callout, EmptyState, Field, Modal, Segmented, Spinner} from '../ui/primitives';
 import {metricName} from '../explain/dictionary';
 import {api} from '../app/api';
@@ -115,16 +115,26 @@ export default function Jobs({jobs, allJobs, active, result, onSelect, onCancel,
     }
   }
 
+  const inspectionRequest = useRef<AbortController | null>(null);
+  useEffect(() => {
+    setInspection(null);
+    setInspectionBusy(false);
+    return () => inspectionRequest.current?.abort();
+  }, [active, table, tick, section]);
+
   async function inspect() {
+    inspectionRequest.current?.abort();
+    const controller = new AbortController();
+    inspectionRequest.current = controller;
     setInspectionBusy(true); setError('');
     try {
       const query = new URLSearchParams({limit: '100'});
       if (tick) { query.set('start', tick); query.set('end', String(Number(tick) + 5)); }
-      setInspection(await api('/jobs/' + active + '/inspect/' + table + '?' + query.toString()));
+      setInspection(await api('/jobs/' + active + '/inspect/' + table + '?' + query.toString(), {signal: controller.signal}));
     } catch (error: any) {
-      setError(error.message || String(error));
+      if (!controller.signal.aborted) setError(error.message || String(error));
     } finally {
-      setInspectionBusy(false);
+      if (!controller.signal.aborted) setInspectionBusy(false);
     }
   }
 
@@ -137,7 +147,7 @@ export default function Jobs({jobs, allJobs, active, result, onSelect, onCancel,
     <div className="jobs-page">
       <header className="jobs-mast">
         <div className="jobs-mast-index"><span>06</span><small>SCHEDULER / PIPELINE</small></div>
-        <div className="jobs-mast-main"><span className="rule-code">LOCAL PIPELINE / BATCH OPERATIONS</span><h1>{T('调度流水线','Analysis pipeline')}</h1><p>{T('逐文件独立处理。跟进进度，处理异常，再把可用结果合并复盘。','Each file runs independently. Track progress, handle failures, then combine usable results.')}</p></div>
+        <div className="jobs-mast-main"><span className="rule-code">LOCAL PIPELINE / BATCH OPERATIONS</span><h1>{T('任务队列','Job queue')}</h1><p>{T('逐文件独立处理。跟进进度，处理异常，再把可用结果合并复盘。','Each file runs independently. Track progress, handle failures, then combine usable results.')}</p></div>
         <div className="jobs-mast-facts"><div><span>{T('全部任务','All jobs')}</span><strong>{allJobs.length}</strong></div><div><span>{T('进行中','Running')}</span><strong>{groupCounts.live}</strong></div><div><span>{T('需处理','Attention')}</span><strong>{groupCounts.attention}</strong></div></div>
       </header>
       <div className="page-toolbar">
