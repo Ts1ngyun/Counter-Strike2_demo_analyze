@@ -7,18 +7,12 @@ import React from "react";
 import { I18nProvider } from "./i18n";
 import "./styles/responsive.css";
 import "./styles/station.css";
+import "./console/detail.css";
 
 export default function DetailedTools() {
   return (
     <I18nProvider>
-      <a className="console-return" href="/">
-        ← CS2 / Demo Lab
-      </a>
-      <App
-        onShowEntrance={() => location.assign("/")}
-        onLaunchHandled={() => {}}
-        homeOpen={false}
-      />
+      <App />
     </I18nProvider>
   );
 }

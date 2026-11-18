@@ -26,18 +26,22 @@ export function WorkspaceNav({tab, onSelect, onSettings, onHome}: {
   onSelect: (tab: Tab) => void;
   onSettings: () => void;
 }) {
-  const {t} = useI18n();
-  return <header className="station-bar">
-    <button type="button" className="station-brand" onClick={onHome} aria-label={t('app.title')}>
-      <span aria-hidden="true">CS2</span> DEMO LAB
-    </button>
-    <nav aria-label={t('analysis.leftNav')}>
+  const {t, lang} = useI18n();
+  return <>
+    <header className="station-bar desk-tools-bar">
+      <button type="button" className="desk-tools-brand" onClick={onHome} aria-label={t('app.title')}>
+        <i aria-hidden="true">◩</i> CS2 / DEMO LAB
+      </button>
+      <span>v{version}</span>
+      <button type="button" className="desk-tools-settings" onClick={onSettings} aria-haspopup="dialog"
+        aria-label={t('common.settings')}><Icon name="settings" size={18}/></button>
+    </header>
+    <nav className="desk-tools-nav" aria-label={t('analysis.leftNav')}>
+      <button type="button" onClick={onHome}><Icon name="arrow-left" size={17}/>{t('nav.matches')}</button>
       {NAV.map(item => <button key={item.id} type="button" aria-current={tab === item.id ? 'page' : undefined}
-        onClick={() => onSelect(item.id)}><Icon name={item.icon} size={17}/>{t(item.labelKey)}</button>)}
+        onClick={() => onSelect(item.id)}><Icon name={item.icon} size={17}/>{item.id === 'overview' ? (lang === 'zh' ? '批量导入与报告' : 'Batch import & reports') : t(item.labelKey)}</button>)}
     </nav>
-    <button className="station-settings" type="button" onClick={onSettings} aria-haspopup="dialog"
-      aria-label={t('common.settings')}><Icon name="settings" size={18}/></button>
-  </header>;
+  </>;
 }
 
 export function TopBar({title, children}: {title: React.ReactNode; children?: React.ReactNode}) {

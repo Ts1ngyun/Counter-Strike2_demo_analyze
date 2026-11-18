@@ -1,0 +1,38 @@
+/* Keep the specialised analysis controls inside the same two-column workstation. */
+.app-shell:has(.desk-tools-bar) {
+  display:grid;
+  grid-template-columns:clamp(150px,15vw,222px) minmax(0,1fr);
+  grid-template-rows:auto 1fr;
+  align-content:start;
+}
+.app-shell .desk-tools-bar {
+  grid-column:1/-1;
+  min-height:60px;
+  display:flex;
+  align-items:center;
+  background:#1e2525;
+  color:#f0f1e9;
+  border-bottom:1px solid #3b4443;
+  padding:0 clamp(16px,3vw,46px);
+  gap:18px;
+}
+.desk-tools-brand {font:800 18px system-ui,sans-serif}
+.desk-tools-brand i {font-style:normal;color:#ffac58}
+.desk-tools-bar>span {font:12px monospace;color:#aab8b1}
+.desk-tools-settings {margin-left:auto}
+.desk-tools-nav {
+  display:flex;flex-direction:column;gap:6px;align-items:stretch;
+  background:#192020;color:#e2e8e2;padding:24px 10px;border-right:1px solid #3b4443;
+}
+.desk-tools-nav button {
+  display:flex;align-items:center;text-align:start;gap:10px;padding:10px;
+  color:inherit;background:transparent;border:1px solid transparent;border-radius:4px;
+}
+.desk-tools-nav button[aria-current] {color:#ffac58;background:#293332;box-shadow:inset 3px 0 #ffac58}
+.desk-tools-nav button:focus-visible {outline:2px solid #ffac58}
+.app-shell:has(.desk-tools-bar)>.app-body {min-width:0;margin:0}
+@media(max-width:840px) {
+  .app-shell:has(.desk-tools-bar){display:flex;flex-direction:column}
+  .desk-tools-nav{flex-direction:row;overflow-x:auto;max-width:100%;padding:4px 8px}
+  .desk-tools-nav button{white-space:nowrap;font-size:13px;padding:6px}
+}

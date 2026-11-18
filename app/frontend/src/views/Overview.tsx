@@ -66,14 +66,13 @@ function readLibrarySettings() {
 }
 
 export default function Overview({
-  result, jobs, jobsLoaded, active, modules, libraryVisit, reportLoading,
+  result, jobs, jobsLoaded, active, modules, reportLoading,
   onSelectJob, onOpenAnalysis, onOpenReplay, onOpenJobs,
   onCancel, onRetry, onOpenConfig, technicalDetails, importPanel, mapNames, mapFilter, onMapFilter,
 }: {
   result: Result | null;
   jobs: Job[];
   jobsLoaded: boolean;
-  libraryVisit: number;
   reportLoading: boolean;
   active: string;
   modules: Obj[];
@@ -156,7 +155,6 @@ export default function Overview({
   const readyCount = jobs.filter(item => ['succeeded', 'partial'].includes(item.status)).length;
 
   const [view, setView] = useState<'library' | 'report'>('library');
-  useEffect(() => { setView('library'); }, [libraryVisit]);
   const viewingReport = view === 'report' && !!result;
   const heading = <header className="library-heading">
     <div><h1>{T('比赛工作台','Match workspace')}</h1>

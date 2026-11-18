@@ -1,46 +1,43 @@
-// Run against an isolated local instance containing at least one analysed match.
+// Run against an isolated local instance with an analysed demo and replay samples.
 const assert = require('node:assert/strict');
 const {chromium} = require('playwright');
 
 async function verify() {
   const origin = process.env.REVIEW_TEST_ORIGIN;
-  assert.ok(origin && ['localhost','127.0.0.1'].includes(new URL(origin).hostname), 'Set REVIEW_TEST_ORIGIN to the local test server');
-  const browser = await chromium.launch({executablePath:process.env.REVIEW_CHROMIUM});
+  assert.ok(origin && ['localhost', '127.0.0.1'].includes(new URL(origin).hostname));
+  const browser = await chromium.launch({executablePath: process.env.REVIEW_CHROMIUM});
   try {
-    const page = await browser.newPage({viewport:{width:1366,height:768}});
+    const page = await browser.newPage({viewport: {width: 1366, height: 768}});
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
-    await page.addInitScript(() => localStorage.setItem('cs2.language.v1','en'));
-    await page.goto(origin + '/?intro=on');
-    await page.locator('.home-match').first().waitFor();
-    await page.locator('.home-actions button').last().click();
-    const favorite = page.locator('.save-match').first();
-    await favorite.click();
-    await page.getByRole('button',{name:'Saved only'}).click();
-    await page.reload();
-    await page.locator('.library-match').first().waitFor();
-    assert.equal(await favorite.getAttribute('aria-pressed'),'true');
-    assert.equal(await page.getByRole('button',{name:'Saved only'}).getAttribute('aria-pressed'),'true');
-    await page.getByRole('button',{name:'Reset filters'}).click();
-
-    await page.locator('.review-shortcuts button').first().click();
-    const search = page.getByRole('searchbox',{name:'Find section'});
-    await search.fill('aim');
-    assert.equal(await page.locator('.section-rail button').count(),1);
-    await search.press('Enter');
-    await search.press('Escape');
-    assert.ok(await page.locator('.section-rail button').count()>1);
-
-    await page.locator('.station-bar nav button').nth(3).click();
+    await page.addInitScript(() => localStorage.setItem('cs2.language.v1', 'en'));
+    await page.goto(origin);
+    await page.getByRole('button', {name: 'Review ↗'}).first().click();
+    await page.locator('tbody tr button').first().click();
+    await page.locator('.ops-player details').first().waitFor();
+    await page.getByRole('combobox', {name: 'Round', exact: true}).selectOption({index: 1});
+    await Promise.all([
+      page.waitForResponse(r => r.url().includes('round-stats') && r.url().includes('side=CT') && r.ok()),
+      page.getByRole('combobox', {name: 'Side', exact: true}).selectOption('CT'),
+    ]);
+    await page.getByRole('button', {name: 'Open replay'}).click();
+    await page.locator('.ops-radar i').first().waitFor();
+    await page.locator('.ops-evidence>button:enabled').first().click();
+    await page.locator('.ops-radar i').first().waitFor();
+    await page.getByRole('link', {name: 'Heatmaps, experimental 3D and bookmarks'}).click();
     await page.locator('.replay-tabs button').last().click();
     await page.locator('.replay-coordinate-preview').waitFor();
-    await page.waitForFunction(()=>new URLSearchParams(location.search).get('panel')==='3d');
-    const tick = new URL(page.url()).searchParams.get('tick');
-    await page.locator('.station-brand').click();
-    await page.getByRole('button',{name:'Resume review'}).click();
-    await page.locator('.replay-coordinate-preview').waitFor();
-    assert.equal(new URL(page.url()).searchParams.get('tick'),tick);
-    assert.deepEqual(errors,[]);
-  } finally { await browser.close(); }
+    await page.locator('.desk-tools-brand').click();
+    await page.getByRole('combobox', {name: 'Theme'}).selectOption('sand');
+    await page.setViewportSize({width: 390, height: 844});
+    await page.reload();
+    await page.getByRole('heading', {name: 'Demo library'}).waitFor();
+    assert.equal(await page.locator('.ops').getAttribute('data-palette'), 'sand');
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+  }
 }
+
 verify().catch(error => { console.error(error); process.exitCode = 1; });
