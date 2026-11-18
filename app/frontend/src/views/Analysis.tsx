@@ -208,6 +208,7 @@ export default function Analysis({
     const team = sideNum(side);
     return (basic?.metrics || []).filter((m: Metric) => m.metric_id === metric.metric_id && (team === null ? !m.scope.team : m.scope.team === team) && m.scope.player_id !== metric.scope.player_id).map((m: Metric) => m.value).filter((v: any): v is number => typeof v === 'number');
   };
+  const [chapterQuery,setChapterQuery] = useState('');
   const sections: {id: Section; label: string}[] = [
     {id:'overview', label:t('analysis.overview')}, {id:'abilities', label:t('analysis.abilities')},
     {id:'aim', label:t('analysis.aim')}, {id:'stop', label:t('analysis.stop')},
@@ -215,6 +216,7 @@ export default function Analysis({
     {id:'heatmap', label:t('analysis.heatmap')}, {id:'awards', label:t('analysis.awards')},
   ];
 
+  const visibleSections = sections.filter(s => (s.label+' '+s.id).toLowerCase().includes(chapterQuery.trim().toLowerCase()));
   const jumpSection = (id: string) => {
     onSection(id);
     refs.current[id]?.scrollIntoView({block: 'start', behavior: 'instant'});
@@ -222,7 +224,10 @@ export default function Analysis({
   return <div className="analysis-ledger">
     <div className="ledger-layout">
       <nav className="section-rail" aria-label={t('analysis.leftNav')}>
-        {sections.map((s, i) => <button key={s.id} type="button" aria-current={section === s.id ? 'true' : undefined} className={section === s.id ? 'active' : ''} onClick={() => jumpSection(s.id)}><span>{String(i+1).padStart(2,'0')}</span>{s.label}</button>)}
+        <input type="search" aria-label={L('查找分析章节','Find section',lang)} placeholder={L('查找章节','Find section',lang)} value={chapterQuery}
+          onChange={e=>setChapterQuery(e.target.value)} onKeyDown={e=>{if(e.key==='Enter' && visibleSections[0]) jumpSection(visibleSections[0].id); if(e.key==='Escape') setChapterQuery('');}}/>
+        {!visibleSections.length && <small>{L('没有匹配章节','No matching section',lang)}</small>}
+        {visibleSections.map(s => <button key={s.id} type="button" aria-current={section === s.id ? 'true' : undefined} className={section === s.id ? 'active' : ''} onClick={() => jumpSection(s.id)}><span>{String(sections.indexOf(s)+1).padStart(2,'0')}</span>{s.label}</button>)}
       </nav>
       <div className="ledger-main">
         <header className="ledger-hero">

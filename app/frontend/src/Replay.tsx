@@ -21,8 +21,8 @@ async function request(path: string, options?: RequestInit) {
 }
 const finite = (n: any): n is number => typeof n === 'number' && Number.isFinite(n);
 
-export function Replay({jobId, focus, panel, onPanel, onSelectPlayer, result, onOpenJob}: {
-  jobId: string; focus?: ReplayFocus; panel: string; onPanel: (panel: Panel) => void; onSelectPlayer?: (id: string) => void; result?: Result | null; onOpenJob?: (jobId: string, focus: ReplayFocus) => void;
+export function Replay({obscured, jobId, focus, panel, onPanel, onSelectPlayer, result, onOpenJob}: {
+  obscured?: boolean; jobId: string; focus?: ReplayFocus; panel: string; onPanel: (panel: Panel) => void; onSelectPlayer?: (id: string) => void; result?: Result | null; onOpenJob?: (jobId: string, focus: ReplayFocus) => void;
 }) {
   const {t, lang} = useI18n();
   const [retry, setRetry] = useState(0);
@@ -31,6 +31,7 @@ export function Replay({jobId, focus, panel, onPanel, onSelectPlayer, result, on
   const [round, setRound] = useState('');
   const [tick, setTick] = useState(0);
   const [playing, setPlaying] = useState(false);
+  useEffect(() => { if (obscured) setPlaying(false); }, [obscured]);
   const [speed, setSpeed] = useState(1);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);

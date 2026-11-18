@@ -7,10 +7,7 @@ import {Badge, Callout, EmptyState, Spinner} from '../ui/primitives';
 import Icon from '../ui/Icon';
 import Overview from '../views/Overview';
 import BatchImport from './BatchImport';
-import Analysis from '../views/Analysis';
-import Jobs from '../views/Jobs';
-import {Replay} from '../Replay';
-import Profiles from '../Profiles';
+import type {Launch} from '../entrance/Entrance';
 import {useI18n} from '../i18n';
 import type {Job, Obj, Result} from './format';
 import {tr} from '../i18n';
@@ -19,8 +16,10 @@ import '../styles/app.css';
 type ScopeMode = 'match' | 'round';
 type ReplayFocus = {tick: number; round_id?: string; player_id?: string; module?: string; evidence?: string; nonce: number; jobId: string};
 
-const MemoAnalysis = React.memo(Analysis);
-const MemoProfiles = React.memo(Profiles);
+const MemoAnalysis = React.memo(React.lazy(() => import('../views/Analysis')));
+const MemoProfiles = React.memo(React.lazy(() => import('../Profiles')));
+const Jobs = React.lazy(() => import('../views/Jobs'));
+const Replay = React.lazy(() => import('../Replay').then(m => ({default:m.Replay})));
 
 function query(name: string): string {
   try { return new URLSearchParams(window.location.search).get(name) || ''; } catch { return ''; }
@@ -38,7 +37,7 @@ function mapInitialTab(value: string): Tab {
   return 'overview';
 }
 
-export default function App({onShowEntrance}:{onShowEntrance?:()=>void}={}) {
+export default function App({onShowEntrance, launch, onLaunchHandled, homeOpen}:{onShowEntrance:()=>void; launch?:Launch; onLaunchHandled:()=>void; homeOpen:boolean}) {
   useBackgroundLayer();
   const appearance = useAppearance();
   const {prefs} = appearance;
@@ -86,6 +85,47 @@ export default function App({onShowEntrance}:{onShowEntrance?:()=>void}={}) {
   const [chosenJobs, setChosenJobs] = useState<string[]>([]);
   const [aggregate, setAggregate] = useState<Obj | null>(null);
 
+  const [importFiles, setImportFiles] = useState<File[]>();
+  useEffect(() => {
+    if (!launch) return;
+    setTab(launch.view);
+    if (launch.job) {
+      const resume = new URLSearchParams(launch.resumeQuery);
+      const player = resume.get('player') || '';
+      const round = resume.get('round') || '';
+      setMapFilter(''); setActive(launch.job); setPlayer(player); setRound(round);
+      setSection(mapSection(resume.get('section') || 'overview'));
+      setScopeMode(resume.get('scope') === 'round' ? 'round' : 'match');
+      setPanel(['spatial','3d'].includes(resume.get('panel') || '') ? resume.get('panel')! : '2d');
+      const tick = Number(resume.get('tick'));
+      setReplayFocus(launch.view === 'replay' && resume.has('tick') && Number.isFinite(tick)
+        ? {tick, round_id:round || undefined, player_id:player || undefined, jobId:launch.job, nonce:++replayNonce.current}
+        : undefined);
+    }
+    if (launch.files) setImportFiles(launch.files);
+    onLaunchHandled();
+    document.getElementById('main')?.focus({preventScroll:true});
+  }, [launch, onLaunchHandled, setTab]);
+
+  const [libraryVisit, setLibraryVisit] = useState(0);
+  useEffect(() => {
+    if (launch?.view === 'overview') setLibraryVisit(v=>v+1);
+  }, [launch]);
+  const rememberReview = useCallback(() => {
+    if (!result || (tab !== 'analysis' && tab !== 'replay')) return;
+    const route = new URLSearchParams(location.search);
+    const query = route.get('view') === tab && route.get('job') === active ? route.toString() : '';
+    try { localStorage.setItem('demo-lab.last-review', JSON.stringify({hash:result.demo.demo_hash, job:active, view:tab, query})); } catch {}
+  }, [result,active,tab]);
+  useEffect(() => {
+    rememberReview();
+    window.addEventListener('pagehide', rememberReview);
+    return () => { window.removeEventListener('pagehide', rememberReview); rememberReview(); };
+  }, [rememberReview]);
+  const showHome = () => { rememberReview(); onShowEntrance(); };
+  const refreshInventory = useRef<() => void>(() => {});
+  const homeRef = useRef(homeOpen);
+  homeRef.current = homeOpen;
   const jobRef = useRef<Job | undefined>(undefined);
   const job = useMemo(() => {
     const next = jobs.find(item => item.id === active);
@@ -99,8 +139,6 @@ export default function App({onShowEntrance}:{onShowEntrance?:()=>void}={}) {
   const mapNames = Array.from(new Set<string>(jobs.map(item => item.map_name).filter((name): name is string => Boolean(name))));
   const libraryJobs = mapFilter ? matches.filter(item => item.map_name === mapFilter) : matches;
   const visibleJobs = tab === 'jobs' ? (mapFilter ? jobs.filter(item => item.map_name === mapFilter) : jobs) : libraryJobs;
-  const readyJobs = matches.filter(item => ['succeeded', 'partial'].includes(item.status));
-  const pendingJobs = jobs.filter(item => ['queued', 'running'].includes(item.status));
 
   useEffect(() => {
     const closeMenus = (event: PointerEvent) => {
@@ -150,22 +188,37 @@ export default function App({onShowEntrance}:{onShowEntrance?:()=>void}={}) {
     let lastSignature = '';
     let lastMatchSignature = '';
     let polling = false;
+    let requested = false;
+    let interval = 3000;
+    let timer: number;
+    const controller = new AbortController();
     const load = () => {
-      if (document.hidden || polling) return;
+      clearTimeout(timer);
+      if (document.hidden || homeRef.current) return;
+      if (polling) { requested = true; return; }
       polling = true;
-      Promise.all([api('/jobs'), api('/matches')]).then(([list, matchList]) => {
+      Promise.all([api('/jobs',{signal:controller.signal}), api('/matches',{signal:controller.signal})]).then(([list, matchList]) => {
         if (cancelled) return;
         const nextMatchSignature = signature(matchList) + matchList.map((item: Job) => item.analysis_count).join(',');
         if (nextMatchSignature !== lastMatchSignature) { lastMatchSignature = nextMatchSignature; setMatches(matchList); }
         const nextSignature = signature(list);
         if (nextSignature !== lastSignature) { lastSignature = nextSignature; setJobs(list); }
+        interval = list.some((j:Job) => j.status === 'queued' || j.status === 'running') ? 3000 : 15000;
         setJobsLoaded(true);
-      }).catch(input => { if (!cancelled) catchError(input); }).finally(() => { polling = false; });
+      }).catch(input => { if (!cancelled) catchError(input); }).finally(() => {
+        polling = false;
+        if (!cancelled && !document.hidden && !homeRef.current) timer = window.setTimeout(load, requested ? 0 : interval);
+        requested = false;
+      });
     };
-    load();
-    const timer = window.setInterval(load, 3000);
-    return () => { cancelled = true; window.clearInterval(timer); };
+    refreshInventory.current = load;
+    document.addEventListener('visibilitychange', load);
+    return () => {
+      cancelled = true; controller.abort(); clearTimeout(timer);
+      document.removeEventListener('visibilitychange', load);
+    };
   }, []);
+  useEffect(() => { if (!homeOpen) refreshInventory.current(); }, [homeOpen]);
 
   useEffect(() => {
     if (autoPicked || !jobsLoaded) return;
@@ -257,7 +310,7 @@ export default function App({onShowEntrance}:{onShowEntrance?:()=>void}={}) {
     try {
       await api('/jobs/' + id + '/cancel', {method: 'POST'});
       setNotice(tr('已请求取消任务。已完成的模块结果可能仍会保留。', 'Cancel requested. Results from finished modules may remain.'));
-      setJobs(await api('/jobs'));
+      refreshInventory.current();
     } catch (input) { catchError(input); }
   }, [active]);
 
@@ -272,7 +325,7 @@ export default function App({onShowEntrance}:{onShowEntrance?:()=>void}={}) {
       setShowParams(false);
       setScopeMode('match');
       setNotice(tr('已创建重算任务；满足版本与字段条件的事实与模块缓存会复用。', 'Re-analysis created; matching fact and module caches will be reused.'));
-      setJobs(await api('/jobs'));
+      refreshInventory.current();
       setTab('analysis');
     } catch (input) { catchError(input); }
   }, [active, selectedModules, params, steamIds]);
@@ -311,7 +364,7 @@ export default function App({onShowEntrance}:{onShowEntrance?:()=>void}={}) {
   const openConfig = useCallback(() => setShowParams(true), []);
 
   const onRerun = useCallback(() => { void retryJob(active, true); }, [retryJob, active]);
-  const onCreated = useCallback((id: string) => { setMapFilter(''); setActive(id); api('/jobs').then(setJobs).catch(catchError); }, []);
+  const onCreated = useCallback((id: string) => { setMapFilter(''); setActive(id); refreshInventory.current(); }, []);
   const openJobFromProfile = useCallback((id: string, playerId: string) => { setMapFilter(''); setActive(id); if (playerId) setPlayer(playerId); setTab('analysis'); }, []);
   const openReplayFromProfile = useCallback((jobId: string, focus: {tick: number; round_id?: string; player_id?: string}) => openReplay(focus, jobId), [openReplay]);
 
@@ -367,10 +420,10 @@ export default function App({onShowEntrance}:{onShowEntrance?:()=>void}={}) {
   return (
     <div className="app-shell" data-workspace={tab}>
       <a className="skip-link" href="#main">{lang === 'zh' ? '跳到主要内容' : 'Skip to main content'}</a>
-      <WorkspaceNav tab={tab} onSelect={setTab} onSettings={() => setShowSettings(true)} />
+      <WorkspaceNav onHome={showHome} tab={tab} onSelect={setTab} onSettings={() => setShowSettings(true)} />
       <div className="app-body">
         <TopBar title={t(tab === 'overview' ? 'nav.matches' : 'nav.' + tab)}>{topbarActions}</TopBar>
-        <main id="main" className="page">
+        <main tabIndex={-1} id="main" className="page">
           {(error || notice) && <div className="page-alerts">
           {error && <Callout tone="danger" title={lang === 'zh' ? '操作没有完成' : 'The action did not complete'} action={<><button type="button" onClick={() => setError('')}>{t('common.close')}</button><button type="button" className="primary" onClick={() => window.location.reload()}>{t('common.retry')}</button></>}>{error}</Callout>}
           {notice && <Callout tone="ok" action={<button type="button" onClick={() => setNotice('')}>{t('common.close')}</button>}>{notice}</Callout>}
@@ -395,12 +448,12 @@ export default function App({onShowEntrance}:{onShowEntrance?:()=>void}={}) {
             </section>
           )}
 
-          {resultLoading && <div className="page-loading" role="status" aria-live="polite"><Spinner label={t('common.loading')} /></div>}
+          {resultLoading && tab !== 'overview' && <div className="page-loading" role="status" aria-live="polite"><Spinner label={t('common.loading')} /></div>}
 
           {(
             <div hidden={tab !== 'overview'}>
             <Overview
-              result={result} jobs={libraryJobs} jobsLoaded={jobsLoaded} active={active} modules={modules}
+              reportLoading={resultLoading} libraryVisit={libraryVisit} result={result} jobs={libraryJobs} jobsLoaded={jobsLoaded} active={active} modules={modules}
               onSelectJob={setActive}
               onOpenAnalysis={openAnalysis}
               onOpenReplay={() => { setPanel('2d'); setTab('replay'); }}
@@ -409,11 +462,12 @@ export default function App({onShowEntrance}:{onShowEntrance?:()=>void}={}) {
               onOpenConfig={openConfig}
               technicalDetails={prefs.technicalDetails}
               mapNames={mapNames} mapFilter={mapFilter} onMapFilter={changeMap}
-              importPanel={<BatchImport hidden={tab !== 'overview'} config={config()} jobs={jobs} onCancelJob={cancelJob} onRetryJob={id => retryJob(id)} onConfig={() => setShowParams(true)} onCreated={onCreated} />}
+              importPanel={<BatchImport hidden={tab !== 'overview'} config={config()} jobs={jobs} onCancelJob={cancelJob} onRetryJob={id => retryJob(id)} onConfig={() => setShowParams(true)} onCreated={onCreated} importFiles={importFiles} onFilesHandled={() => setImportFiles(undefined)} />}
             />
             </div>
           )}
 
+          <React.Suspense fallback={<Spinner label={t('common.loading')} />}>
           {tab === 'analysis' && (
             result && !resultLoading && modules.length ? (
               <MemoAnalysis
@@ -438,7 +492,7 @@ export default function App({onShowEntrance}:{onShowEntrance?:()=>void}={}) {
           )}
 
           {tab === 'replay' && (result ? (
-            <Replay key={active} jobId={active} result={result} focus={replayFocus?.jobId === active ? replayFocus : undefined} panel={panel || '2d'} onPanel={setPanel} onSelectPlayer={setPlayer} onOpenJob={(id, focus) => openReplay(focus, id)} />
+            <Replay obscured={homeOpen} key={active} jobId={active} result={result} focus={replayFocus?.jobId === active ? replayFocus : undefined} panel={panel || '2d'} onPanel={setPanel} onSelectPlayer={setPlayer} onOpenJob={(id, focus) => openReplay(focus, id)} />
           ) : (!resultLoading && (
             <EmptyState icon="play" title={lang === 'zh' ? '先选择一场已完成比赛' : 'Choose a finished match first'} actions={<button type="button" onClick={() => setTab('overview')}>{t('nav.matches')}</button>}>
               <p>{lang === 'zh' ? '先打开一场已完成的比赛，再回到回放。' : 'Open a finished match, then return to replay.'}</p>
@@ -464,8 +518,9 @@ export default function App({onShowEntrance}:{onShowEntrance?:()=>void}={}) {
             />
           )}
 
+          </React.Suspense>
           <footer className="app-footer">
-            {onShowEntrance && <button type="button" className="ghost" onClick={onShowEntrance}>{lang === 'zh' ? '重看启动页' : 'Replay entrance'}</button>}
+            <button type="button" className="ghost" onClick={showHome}>{lang === 'zh' ? '返回主页' : 'Home'}</button>
             <a href="/fonts/harmonyos/LICENSE.txt" target="_blank" rel="noreferrer">HarmonyOS Sans · OFL</a>
             <a href="/fonts/saira/OFL.txt" target="_blank" rel="noreferrer">Saira · OFL</a>
             <span className="footer-push">CS2 Demo Lab · {t('app.local')}</span>
@@ -474,7 +529,7 @@ export default function App({onShowEntrance}:{onShowEntrance?:()=>void}={}) {
         </main>
       </div>
 
-      <SettingsDialog open={showSettings} prefs={prefs} onChange={appearance.setPrefs} onClose={() => setShowSettings(false)} onShowEntrance={onShowEntrance} modules={modules} />
+      <SettingsDialog open={showSettings} prefs={prefs} onChange={appearance.setPrefs} onClose={() => setShowSettings(false)} onShowEntrance={showHome} modules={modules} />
 
       <ParamsDialog open={showParams} onClose={() => setShowParams(false)} modules={modules}
         selectedModules={selectedModules} onToggle={toggleModule} params={params} onParams={setParams}

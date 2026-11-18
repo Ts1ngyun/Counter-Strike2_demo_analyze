@@ -67,3 +67,16 @@
 }
 .station-bar { position: sticky; top: 0; z-index: 65; }
 .app-shell .topbar { position: relative; }
+.library-file-row { display:flex; min-width:0; }
+.library-file-row .library-match { flex:1; min-width:0; grid-template-columns:34px minmax(0,1fr) auto auto 14px; }
+.save-match { align-self:stretch; font-size:22px; }
+.save-match[aria-pressed=true],.library-tools button[aria-pressed=true] { background:var(--accent); color:var(--button-accent-fg); }
+.review-shortcuts { border-block:1px solid var(--border); padding:16px 2px; }
+.review-shortcuts > span { font-size:13px; color:var(--muted); }
+.review-shortcuts h2,.review-shortcuts p { margin:5px 0 10px; }
+.review-shortcuts div,.library-tools { display:flex; flex-wrap:wrap; gap:6px; }
+.section-rail input { min-width:0; width:100%; }
+@media(max-width:800px) {
+.library-file-row .library-match { grid-template-columns:26px minmax(0,1fr) auto; }
+.section-rail input { flex:0 0 115px; }
+}

@@ -20,14 +20,15 @@ export const NAV: {id: Tab; labelKey: string; n: string; hintKey: string; icon: 
   {id: 'jobs', labelKey: 'nav.jobs', n: '05', hintKey: 'nav.jobs.hint', icon: 'stack'},
 ];
 
-export function WorkspaceNav({tab, onSelect, onSettings}: {
+export function WorkspaceNav({tab, onSelect, onSettings, onHome}: {
+  onHome: () => void;
   tab: Tab;
   onSelect: (tab: Tab) => void;
   onSettings: () => void;
 }) {
   const {t} = useI18n();
   return <header className="station-bar">
-    <button type="button" className="station-brand" onClick={() => onSelect('overview')} aria-label={t('app.title')}>
+    <button type="button" className="station-brand" onClick={onHome} aria-label={t('app.title')}>
       <span aria-hidden="true">CS2</span> DEMO LAB
     </button>
     <nav aria-label={t('analysis.leftNav')}>
@@ -158,7 +159,7 @@ export function SettingsDialog({open, prefs, onChange, onClose, onShowEntrance, 
           <details className="about-details"><summary>{t('common.source')} · Rating 3.0 references</summary>
             <p><a href="https://www.hltv.org/news/42485/introducing-rating-30" target="_blank" rel="noreferrer">Introducing Rating 3.0</a> · <a href="https://www.hltv.org/news/43047/rating-30-adjustments-go-live" target="_blank" rel="noreferrer">Adjustments</a> · <a href="https://www.hltv.org/news/45596/rating-30-receives-small-accuracy-improvements" target="_blank" rel="noreferrer">Accuracy improvements</a></p>
           </details>
-          {onShowEntrance && <button type="button" className="ghost" onClick={onShowEntrance}>{lang === 'zh' ? '重看启动页' : 'Replay entrance'}</button>}
+          {onShowEntrance && <button type="button" className="ghost" onClick={() => {onClose(); onShowEntrance();}}>{lang === 'zh' ? '返回主页' : 'Home'}</button>}
         </section>}
       </div>
     </Modal>
