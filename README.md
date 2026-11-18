@@ -1,6 +1,8 @@
 # CS2 Demo Evidence Lab
 
-**1.2.0** · Windows x64 release with prebuilt Web UI; requires Python 3.12 x64. Apple Silicon Mac is a development host only. See [Mac development](app/docs/MAC_DEVELOPMENT.md).
+**1.3.0** · Windows x64 release with prebuilt Web UI; requires Python 3.12 x64. Apple Silicon Mac is a development host only. See [Mac development](app/docs/MAC_DEVELOPMENT.md).
+
+In the 1.3.0 development build, use **Library → Choose folder** to remember a local demo directory. On startup the app scans its subfolders for new and changed .dem files. Disconnecting the folder keeps imported matches. Download the published [1.2.0 Windows release](https://github.com/Ts1ngyun/Counter-Strike2_demo_analyze/releases/tag/v1.2.0).
 **An offline workspace for Counter-Strike 2 demo analysis and match review.**
 
 English · [简体中文](README.zh-CN.md)

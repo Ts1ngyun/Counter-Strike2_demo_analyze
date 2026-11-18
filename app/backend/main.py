@@ -12,15 +12,20 @@ from .core.pipeline import validated_config
 from .core.context import AnalysisContext,TABLES
 from .services.results import load_result
 from .services.formulas import FORMULAS
+from .services.demo_directory import DemoDirectory
+from subprocess import SubprocessError
 from .version import APP_VERSION
 from .services.match_eligibility import knife_only
 
 @asynccontextmanager
 async def lifespan(app):
     scheduler=jobs.Scheduler();scheduler.start();app.state.scheduler=scheduler
+    app.state.library = DemoDirectory(DATA)
+    app.state.library.start()
     try:
         yield
     finally:
+        app.state.library.close()
         scheduler.close()
 app=FastAPI(title='CS2 Demo Evidence Lab',version=APP_VERSION,lifespan=lifespan)
 
@@ -56,10 +61,36 @@ def public_job(j):
         if summary.exists():out.update(read_json(summary))
     return out
 
+@app.get('/api/demo-directory')
+def directory_status():
+    return app.state.library.status()
+
+@app.post('/api/demo-directory/choose')
+def choose_demo_directory():
+    try:
+        app.state.library.choose()
+    except (OSError, ValueError, SubprocessError) as error:
+        raise HTTPException(400, str(error)) from error
+    return app.state.library.status()
+
+@app.post('/api/demo-directory/disconnect')
+def disconnect_demo_directory():
+    try:
+        app.state.library.disconnect()
+    except ValueError as error:
+        raise HTTPException(409, str(error)) from error
+    return app.state.library.status()
+
+@app.post('/api/demo-directory/refresh')
+def refresh_demo_directory():
+    app.state.library.start()
+    return app.state.library.status()
+
 @app.get('/api/health')
 def health():return {'ok':True,'local_only':True,'version':APP_VERSION}
 @app.post('/api/shutdown')
 def shutdown():
+    app.state.library.close()
     app.state.scheduler.close()
     threading.Timer(.3,lambda:os._exit(0)).start()
     return {'stopped':True}
@@ -256,6 +287,8 @@ def delete_upload(digest:str):
     path=DATA/'uploads'/(digest+'.dem');path.unlink(missing_ok=True);return {'deleted_app_copy':True,'facts_retained':True}
 
 from .routers.profiles import router as profiles_router
+from .routers.review import router as review_router
+app.include_router(review_router)
 app.include_router(profiles_router)
 from .routers.replay import router as replay_router
 from .routers.combat import router as combat_router

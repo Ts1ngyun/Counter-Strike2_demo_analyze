@@ -9,7 +9,7 @@ import './batch-import.css';
 type Config = {modules: string[]; parameters: object; players: string[]};
 type Item = {id: number; file: File; config: Config; policy: 'reuse' | 'reanalyze'; state: 'waiting' | 'uploading' | 'done' | 'failed' | 'cancelled'; progress: number; error?: string; jobId?: string; reused?: boolean};
 
-export default function BatchImport({importFiles, onFilesHandled, config, jobs, hidden, onCreated, onConfig, onCancelJob, onRetryJob}: {importFiles?: File[]; onFilesHandled: () => void; config: Config; jobs: Job[]; hidden?: boolean; onCreated: (id: string) => void; onConfig: () => void; onCancelJob: (id: string) => void; onRetryJob: (id: string) => void}) {
+export default function BatchImport({config, jobs, hidden, onCreated, onConfig, onCancelJob, onRetryJob}: {config: Config; jobs: Job[]; hidden?: boolean; onCreated: (id: string) => void; onConfig: () => void; onCancelJob: (id: string) => void; onRetryJob: (id: string) => void}) {
   const {lang} = useI18n();
   const T = (zh: string, en: string) => lang === 'zh' ? zh : en;
   const [items, setItems] = useState<Item[]>([]);
@@ -64,12 +64,7 @@ export default function BatchImport({importFiles, onFilesHandled, config, jobs, 
     queue.current.push(...valid.map(file => ({id: ++nextId.current, file, config: JSON.parse(JSON.stringify(config)), policy: reanalyze ? 'reanalyze' as const : 'reuse' as const, state: 'waiting' as const, progress: 0})));
     publish(true); void drain();
   }
-  useEffect(() => {
-    if (importFiles?.length && config.modules.length) {
-      add(importFiles);
-      onFilesHandled();
-    }
-  }, [importFiles, config.modules.length]);
+
 
   function cancel(item: Item) {
     if (item.state === 'uploading') controller.current?.abort();

@@ -7,7 +7,6 @@ import {Badge, Callout, EmptyState, Spinner} from '../ui/primitives';
 import Icon from '../ui/Icon';
 import Overview from '../views/Overview';
 import BatchImport from './BatchImport';
-import type {Launch} from '../entrance/Entrance';
 import {useI18n} from '../i18n';
 import type {Job, Obj, Result} from './format';
 import {tr} from '../i18n';
@@ -37,7 +36,7 @@ function mapInitialTab(value: string): Tab {
   return 'overview';
 }
 
-export default function App({onShowEntrance, launch, onLaunchHandled, homeOpen}:{onShowEntrance:()=>void; launch?:Launch; onLaunchHandled:()=>void; homeOpen:boolean}) {
+export default function App() {
   useBackgroundLayer();
   const appearance = useAppearance();
   const {prefs} = appearance;
@@ -85,47 +84,9 @@ export default function App({onShowEntrance, launch, onLaunchHandled, homeOpen}:
   const [chosenJobs, setChosenJobs] = useState<string[]>([]);
   const [aggregate, setAggregate] = useState<Obj | null>(null);
 
-  const [importFiles, setImportFiles] = useState<File[]>();
-  useEffect(() => {
-    if (!launch) return;
-    setTab(launch.view);
-    if (launch.job) {
-      const resume = new URLSearchParams(launch.resumeQuery);
-      const player = resume.get('player') || '';
-      const round = resume.get('round') || '';
-      setMapFilter(''); setActive(launch.job); setPlayer(player); setRound(round);
-      setSection(mapSection(resume.get('section') || 'overview'));
-      setScopeMode(resume.get('scope') === 'round' ? 'round' : 'match');
-      setPanel(['spatial','3d'].includes(resume.get('panel') || '') ? resume.get('panel')! : '2d');
-      const tick = Number(resume.get('tick'));
-      setReplayFocus(launch.view === 'replay' && resume.has('tick') && Number.isFinite(tick)
-        ? {tick, round_id:round || undefined, player_id:player || undefined, jobId:launch.job, nonce:++replayNonce.current}
-        : undefined);
-    }
-    if (launch.files) setImportFiles(launch.files);
-    onLaunchHandled();
-    document.getElementById('main')?.focus({preventScroll:true});
-  }, [launch, onLaunchHandled, setTab]);
-
-  const [libraryVisit, setLibraryVisit] = useState(0);
-  useEffect(() => {
-    if (launch?.view === 'overview') setLibraryVisit(v=>v+1);
-  }, [launch]);
-  const rememberReview = useCallback(() => {
-    if (!result || (tab !== 'analysis' && tab !== 'replay')) return;
-    const route = new URLSearchParams(location.search);
-    const query = route.get('view') === tab && route.get('job') === active ? route.toString() : '';
-    try { localStorage.setItem('demo-lab.last-review', JSON.stringify({hash:result.demo.demo_hash, job:active, view:tab, query})); } catch {}
-  }, [result,active,tab]);
-  useEffect(() => {
-    rememberReview();
-    window.addEventListener('pagehide', rememberReview);
-    return () => { window.removeEventListener('pagehide', rememberReview); rememberReview(); };
-  }, [rememberReview]);
-  const showHome = () => { rememberReview(); onShowEntrance(); };
+  const showHome = () => location.assign('/');
   const refreshInventory = useRef<() => void>(() => {});
-  const homeRef = useRef(homeOpen);
-  homeRef.current = homeOpen;
+
   const jobRef = useRef<Job | undefined>(undefined);
   const job = useMemo(() => {
     const next = jobs.find(item => item.id === active);
@@ -194,7 +155,7 @@ export default function App({onShowEntrance, launch, onLaunchHandled, homeOpen}:
     const controller = new AbortController();
     const load = () => {
       clearTimeout(timer);
-      if (document.hidden || homeRef.current) return;
+      if (document.hidden) return;
       if (polling) { requested = true; return; }
       polling = true;
       Promise.all([api('/jobs',{signal:controller.signal}), api('/matches',{signal:controller.signal})]).then(([list, matchList]) => {
@@ -207,18 +168,19 @@ export default function App({onShowEntrance, launch, onLaunchHandled, homeOpen}:
         setJobsLoaded(true);
       }).catch(input => { if (!cancelled) catchError(input); }).finally(() => {
         polling = false;
-        if (!cancelled && !document.hidden && !homeRef.current) timer = window.setTimeout(load, requested ? 0 : interval);
+        if (!cancelled && !document.hidden) timer = window.setTimeout(load, requested ? 0 : interval);
         requested = false;
       });
     };
     refreshInventory.current = load;
+    load();
     document.addEventListener('visibilitychange', load);
     return () => {
       cancelled = true; controller.abort(); clearTimeout(timer);
       document.removeEventListener('visibilitychange', load);
     };
   }, []);
-  useEffect(() => { if (!homeOpen) refreshInventory.current(); }, [homeOpen]);
+
 
   useEffect(() => {
     if (autoPicked || !jobsLoaded) return;
@@ -453,7 +415,7 @@ export default function App({onShowEntrance, launch, onLaunchHandled, homeOpen}:
           {(
             <div hidden={tab !== 'overview'}>
             <Overview
-              reportLoading={resultLoading} libraryVisit={libraryVisit} result={result} jobs={libraryJobs} jobsLoaded={jobsLoaded} active={active} modules={modules}
+              reportLoading={resultLoading} result={result} jobs={libraryJobs} jobsLoaded={jobsLoaded} active={active} modules={modules}
               onSelectJob={setActive}
               onOpenAnalysis={openAnalysis}
               onOpenReplay={() => { setPanel('2d'); setTab('replay'); }}
@@ -462,7 +424,7 @@ export default function App({onShowEntrance, launch, onLaunchHandled, homeOpen}:
               onOpenConfig={openConfig}
               technicalDetails={prefs.technicalDetails}
               mapNames={mapNames} mapFilter={mapFilter} onMapFilter={changeMap}
-              importPanel={<BatchImport hidden={tab !== 'overview'} config={config()} jobs={jobs} onCancelJob={cancelJob} onRetryJob={id => retryJob(id)} onConfig={() => setShowParams(true)} onCreated={onCreated} importFiles={importFiles} onFilesHandled={() => setImportFiles(undefined)} />}
+              importPanel={<BatchImport hidden={tab !== 'overview'} config={config()} jobs={jobs} onCancelJob={cancelJob} onRetryJob={id => retryJob(id)} onConfig={() => setShowParams(true)} onCreated={onCreated} />}
             />
             </div>
           )}
@@ -492,7 +454,7 @@ export default function App({onShowEntrance, launch, onLaunchHandled, homeOpen}:
           )}
 
           {tab === 'replay' && (result ? (
-            <Replay obscured={homeOpen} key={active} jobId={active} result={result} focus={replayFocus?.jobId === active ? replayFocus : undefined} panel={panel || '2d'} onPanel={setPanel} onSelectPlayer={setPlayer} onOpenJob={(id, focus) => openReplay(focus, id)} />
+            <Replay key={active} jobId={active} result={result} focus={replayFocus?.jobId === active ? replayFocus : undefined} panel={panel || '2d'} onPanel={setPanel} onSelectPlayer={setPlayer} onOpenJob={(id, focus) => openReplay(focus, id)} />
           ) : (!resultLoading && (
             <EmptyState icon="play" title={lang === 'zh' ? '先选择一场已完成比赛' : 'Choose a finished match first'} actions={<button type="button" onClick={() => setTab('overview')}>{t('nav.matches')}</button>}>
               <p>{lang === 'zh' ? '先打开一场已完成的比赛，再回到回放。' : 'Open a finished match, then return to replay.'}</p>
