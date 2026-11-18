@@ -21,15 +21,17 @@ async function request(path: string, options?: RequestInit) {
 }
 const finite = (n: any): n is number => typeof n === 'number' && Number.isFinite(n);
 
-export function Replay({jobId, focus, panel, onPanel, onSelectPlayer, result, onOpenJob}: {
-  jobId: string; focus?: ReplayFocus; panel: string; onPanel: (panel: Panel) => void; onSelectPlayer?: (id: string) => void; result?: Result | null; onOpenJob?: (jobId: string, focus: ReplayFocus) => void;
+export function Replay({obscured, jobId, focus, panel, onPanel, onSelectPlayer, result, onOpenJob}: {
+  obscured?: boolean; jobId: string; focus?: ReplayFocus; panel: string; onPanel: (panel: Panel) => void; onSelectPlayer?: (id: string) => void; result?: Result | null; onOpenJob?: (jobId: string, focus: ReplayFocus) => void;
 }) {
   const {t, lang} = useI18n();
+  const [retry, setRetry] = useState(0);
   const [meta, setMeta] = useState<Obj | null>(null);
   const [data, setData] = useState<Obj | null>(null);
   const [round, setRound] = useState('');
   const [tick, setTick] = useState(0);
   const [playing, setPlaying] = useState(false);
+  useEffect(() => { if (obscured) setPlaying(false); }, [obscured]);
   const [speed, setSpeed] = useState(1);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -58,6 +60,8 @@ export function Replay({jobId, focus, panel, onPanel, onSelectPlayer, result, on
   const [evidencePlayer, setEvidencePlayer] = useState(focus?.player_id || '');
   const [evidenceRound, setEvidenceRound] = useState(focus?.round_id || '');
   const [evidenceJudge, setEvidenceJudge] = useState('');
+  const [evidenceLoading, setEvidenceLoading] = useState(false);
+  const detailRequest = useRef<AbortController | null>(null);
   const [evidenceError, setEvidenceError] = useState('');
   const [evidenceDetail, setEvidenceDetail] = useState<Obj | null>(null);
   const pendingTick = useRef<number | null>(null);
@@ -88,7 +92,7 @@ export function Replay({jobId, focus, panel, onPanel, onSelectPlayer, result, on
       } catch { setCalibration(null); }
     }).catch(e => { if (!cancelled) setError(e.message); });
     return () => { cancelled = true; };
-  }, [jobId]);
+  }, [jobId, retry]);
 
   useEffect(() => {
     if (!meta || !focus) return;
@@ -188,19 +192,22 @@ export function Replay({jobId, focus, panel, onPanel, onSelectPlayer, result, on
     if (evidencePlayer) q.set('player', evidencePlayer);
     if (evidenceRound) q.set('round_id', evidenceRound);
     if (evidenceJudge) q.set('judgement', evidenceJudge);
-    setEvidenceError('');
+    setEvidenceError(''); setEvidenceRows([]); setEvidenceTotal(0); setEvidenceLoading(true);
     request(`/jobs/${encodeURIComponent(jobId)}/evidence/${encodeURIComponent(evidenceModule)}?${q}`, {signal: controller.signal})
       .then(d => { setEvidenceRows(d.rows || []); setEvidenceTotal(d.total || 0); })
-      .catch(e => { if (e.name !== 'AbortError') { setEvidenceRows([]); setEvidenceTotal(0); setEvidenceError(e.message); } });
+      .catch(e => { if (e.name !== 'AbortError') { setEvidenceRows([]); setEvidenceTotal(0); setEvidenceError(e.message); } }).finally(() => { if (!controller.signal.aborted) setEvidenceLoading(false); });
     return () => controller.abort();
   }, [evidenceOpen, jobId, evidenceModule, evidencePage, evidencePlayer, evidenceRound, evidenceJudge]);
 
   useEffect(() => {
     if (!focus?.evidence || !focus.module) return;
+    const controller = new AbortController();
+    detailRequest.current = controller;
     setEvidenceOpen(true); setEvidenceModule(focus.module);
-    request(`/jobs/${encodeURIComponent(jobId)}/evidence-item/${encodeURIComponent(focus.module)}/${encodeURIComponent(focus.evidence)}`)
-      .then(d => { setEvidenceDetail(d); setEvidenceRows([d.evidence]); setEvidenceTotal(1); if (d.context?.round_id) { pendingTick.current = Number.isFinite(d.context.tick) ? d.context.tick : null; setRound(d.context.round_id); } if (Number.isFinite(d.context?.tick)) { setTick(d.context.tick); setPlaying(false); } })
-      .catch(e => setEvidenceError(e.message));
+    request(`/jobs/${encodeURIComponent(jobId)}/evidence-item/${encodeURIComponent(focus.module)}/${encodeURIComponent(focus.evidence)}`, {signal: controller.signal})
+      .then(d => { setEvidenceDetail(d); if (d.context?.round_id) { pendingTick.current = Number.isFinite(d.context.tick) ? d.context.tick : null; setRound(d.context.round_id); } if (Number.isFinite(d.context?.tick)) { setTick(d.context.tick); setPlaying(false); } })
+      .catch(e => { if (!controller.signal.aborted) setEvidenceError(e.message); });
+    return () => controller.abort();
   }, [focus?.evidence, focus?.module, jobId]);
 
   // Older results lack newer modules; offering them would open an empty panel.
@@ -209,36 +216,41 @@ export function Replay({jobId, focus, panel, onPanel, onSelectPlayer, result, on
     if (evidenceModules.length && !evidenceModules.some((m: Obj) => m.id === evidenceModule)) setEvidenceModule(evidenceModules[0].id);
   }, [modules, result, evidenceModule]);
 
+  const clearEvidenceSelection = () => {
+    detailRequest.current?.abort();
+    setEvidenceDetail(null);
+    setEvidencePage(0);
+  };
   const evidencePanel = <details className="replay-evidence" open={evidenceOpen} onToggle={e => setEvidenceOpen((e.currentTarget as HTMLDetailsElement).open)}>
     <summary><span>{t('replay.evidence')}</span><small>{t('replay.evidenceHint')}</small></summary>
     <div className="evidence-toolbar">
-      <label><span>{L('模块','Module',lang)}</span><select value={evidenceModule} onChange={e => { setEvidenceModule(e.target.value); setEvidencePage(0); setEvidenceDetail(null); }}>{(evidenceModules.length ? evidenceModules : [{id:'player_ability',title:'Ability'}]).map((m: Obj) => <option key={m.id} value={m.id}>{m.title_en || m.title || m.id}</option>)}</select></label>
-      <label><span>{t('common.player')}</span><select value={evidencePlayer} onChange={e => { setEvidencePlayer(e.target.value); setEvidencePage(0); }}><option value="">{t('common.all')}</option>{(meta?.players || []).map((p: Obj) => <option key={p.player_id} value={p.player_id}>{p.name}</option>)}</select></label>
-      <label><span>{t('common.round')}</span><select value={evidenceRound} onChange={e => { setEvidenceRound(e.target.value); setEvidencePage(0); }}><option value="">{t('common.all')}</option>{(meta?.rounds || []).map((r: Obj) => <option key={r.round_id} value={r.round_id}>{roundCode(r)}</option>)}</select></label>
-      <label><span>{L('判定','Judgement',lang)}</span><select value={evidenceJudge} onChange={e => { setEvidenceJudge(e.target.value); setEvidencePage(0); }}><option value="">{t('common.all')}</option>{['observed','descriptive','estimated','ready','moving','unknown','excluded'].map(v => <option key={v} value={v}>{v}</option>)}</select></label>
-      <span className="evidence-count">{evidenceTotal} {L('条','rows',lang)}</span>
+      <label><span>{L('模块','Module',lang)}</span><select value={evidenceModule} onChange={e => { setEvidenceModule(e.target.value); clearEvidenceSelection(); }}>{(evidenceModules.length ? evidenceModules : [{id:'player_ability',title:'Ability'}]).map((m: Obj) => <option key={m.id} value={m.id}>{(lang === 'en' ? m.title_en : m.title) || m.id}</option>)}</select></label>
+      <label><span>{t('common.player')}</span><select value={evidencePlayer} onChange={e => { setEvidencePlayer(e.target.value); clearEvidenceSelection(); }}><option value="">{t('common.all')}</option>{(meta?.players || []).map((p: Obj) => <option key={p.player_id} value={p.player_id}>{p.name}</option>)}</select></label>
+      <label><span>{t('common.round')}</span><select value={evidenceRound} onChange={e => { setEvidenceRound(e.target.value); clearEvidenceSelection(); }}><option value="">{t('common.all')}</option>{(meta?.rounds || []).map((r: Obj) => <option key={r.round_id} value={r.round_id}>{roundCode(r)}</option>)}</select></label>
+      <label><span>{L('判定','Judgement',lang)}</span><select value={evidenceJudge} onChange={e => { setEvidenceJudge(e.target.value); clearEvidenceSelection(); }}><option value="">{t('common.all')}</option>{['observed','descriptive','estimated','ready','moving','unknown','excluded'].map(v => <option key={v} value={v}>{v}</option>)}</select></label>
+      <span className="evidence-count">{evidenceLoading ? '…' : evidenceTotal} {L('条','rows',lang)}</span>
     </div>
     {evidenceError && <p className="alert error" role="alert">{evidenceError}</p>}
     <div className="evidence-list">{evidenceRows.map((row: Obj) => <div key={row.evidence_id} className={'evidence-row' + (evidenceDetail?.evidence?.evidence_id === row.evidence_id ? ' active' : '')}>
       <button type="button" className="evidence-main" onClick={() => { setEvidenceDetail({evidence: row, context: {round_id: row.round_id, tick: row.tick, player_id: row.player_id, team: row.team}}); if (row.round_id) { pendingTick.current = Number.isFinite(row.tick) ? row.tick : null; setRound(row.round_id); if (Number.isFinite(row.tick)) setTick(row.tick); } else if (Number.isFinite(row.tick)) jump(row.tick); }}><code>{roundTag(meta?.rounds, row.round_id)} · {row.tick}</code><span>{row.player_name || row.player_id || '—'} · {row.kind || row.event_name || ''}</span><small>{serverText(row.reason) || row.judgement || ''}</small></button>
       <button type="button" className="link" onClick={() => { onPanel('2d'); if (row.round_id) { pendingTick.current = Number.isFinite(row.tick) ? row.tick : null; setRound(row.round_id); if (Number.isFinite(row.tick)) setTick(row.tick); } else jump(row.tick); }}>{t('replay.openEvidence')}</button>
-    </div>)}{!evidenceRows.length && !evidenceError && <p className="muted">{t('replay.noEvidence')}</p>}</div>
+    </div>)}{evidenceLoading && <p role="status">{t('common.loading')}</p>}{!evidenceLoading && !evidenceRows.length && !evidenceError && <p className="muted">{t('replay.noEvidence')}</p>}</div>
     {evidenceTotal > 30 && <div className="evidence-pager"><button type="button" disabled={evidencePage === 0} onClick={() => setEvidencePage(v => Math.max(0, v - 1))}>←</button><span>{evidencePage + 1} / {Math.ceil(evidenceTotal / 30)}</span><button type="button" disabled={(evidencePage + 1) * 30 >= evidenceTotal} onClick={() => setEvidencePage(v => v + 1)}>→</button></div>}
     {evidenceDetail?.evidence && <div className="evidence-detail"><div className="evidence-detail-head"><strong>{evidenceDetail.evidence.kind || evidenceDetail.evidence.event_name || evidenceDetail.module_id}</strong><button type="button" className="ghost" onClick={() => setEvidenceDetail(null)}>{t('common.close')}</button></div><p>{serverText(evidenceDetail.evidence.reason)}</p><pre>{JSON.stringify(evidenceDetail.evidence, null, 2)}</pre></div>}
   </details>;
 
   return <section className="replay-workspace">
-    <header className="page-head replay-head"><div className="page-head-row"><div className="page-title-block"><span className="eyebrow"><span className="head-index">04</span>{t('replay.eyebrow')}</span><h1 className="page-title">{t('replay.title')}<span className="page-title-en">ROUND REPLAY</span></h1><p className="page-lede">{L('按回合查看位置、事件与地图；播放、定位和玩家状态都在这里。', 'Review positions, events and the map by round; playback, seeking and player state stay together.', lang)}</p></div><div className="head-facts"><div className="head-fact"><b>{meta?.map_name || '—'}</b><span>{t('common.map')}</span></div><div className="head-fact"><b>{meta?.rounds?.length || 0}</b><span>{t('common.rounds')}</span></div><div className="head-fact"><b>{meta?.players?.length || 0}</b><span>{t('common.players')}</span></div></div></div></header>
+    <header className="page-head replay-head"><div className="page-head-row"><div className="page-title-block"><span className="eyebrow"><span className="head-index">04</span>{t('replay.eyebrow')}</span><h1 className="page-title">{t('replay.title')}<span className="page-title-en">ROUND REPLAY</span></h1><p className="page-lede">{L('按回合查看位置、事件与地图；播放、定位和玩家状态都在这里。', 'Review positions, events and the map by round; playback, seeking and player state stay together.', lang)}</p></div><div className="head-facts"><div className="head-fact"><b>{meta?.map_name || '—'}</b><span>{t('common.map')}</span></div><div className="head-fact"><b>{meta?.rounds?.length ?? '—'}</b><span>{t('common.rounds')}</span></div><div className="head-fact"><b>{meta?.players?.length ?? '—'}</b><span>{t('common.players')}</span></div></div></div></header>
     <nav className="replay-tabs" aria-label={t('replay.panel')}>
       <button type="button" aria-pressed={panel === '2d'} className={panel === '2d' ? 'active' : ''} onClick={() => onPanel('2d')}>{t('replay.2d')}</button>
-      <button type="button" aria-pressed={panel === 'spatial'} className={panel === 'spatial' ? 'active' : ''} onClick={() => onPanel('spatial')}>{t('replay.spatial')}</button>
+      <button type="button" aria-pressed={panel === 'spatial'} className={panel === 'spatial' ? 'active' : ''} onClick={() => { setPlaying(false); onPanel('spatial'); }}>{t('replay.spatial')}</button>
       <button type="button" aria-pressed={panel === '3d'} className={panel === '3d' ? 'active' : ''} onClick={() => { setDrawActive(false); setDrawing(false); onPanel('3d'); }}>{t('replay.3d')}<small className="replay-na">{L('实验', 'Experimental', lang)}</small></button>
       <span className="replay-tab-note">{panel === '3d' ? L('坐标预览', 'Coordinate preview', lang) : L('证据按需展开', 'Evidence on demand', lang)}</span>
     </nav>
-    {error && <div role="alert" className="alert error">{error}</div>}
+    {error && <div role="alert" className="alert error">{error} <button onClick={() => setRetry(v => v + 1)}>{t('common.retry')}</button></div>}
     {message && <div role="status" className="notice">{message}<button type="button" onClick={() => setMessage('')}>{t('common.close')}</button></div>}
     {panel === 'spatial' ? <div className="replay-spatial"><MapAnalysis jobId={jobId} result={result || null} onReplay={(f, j) => { if (j && j !== jobId && onOpenJob) { onOpenJob(j, {tick: f.tick, round_id: f.round_id, player_id: f.player_id}); return; } onPanel('2d'); if (f.round_id) setRound(f.round_id); if (finite(f.tick)) { setTick(f.tick); setPlaying(false); } if (f.player_id) setSelected(f.player_id); }} /></div> : <>
-      {!meta ? <p className="muted"><Icon name="refresh" size={14} /> {L('正在读取回放信息…', 'Loading replay…', lang)}</p> : <>
+      {!meta ? !error && <p className="muted"><Icon name="refresh" size={14} /> {L('正在读取回放信息…', 'Loading replay…', lang)}</p> : <>
         <div className="replay-controls">
           <label>{L('回放回合','Round',lang)}<select value={round} onChange={e => { pendingTick.current = null; setRound(e.target.value); setFloor('all'); }}>{meta.rounds.map((r: Obj) => <option key={r.round_id} value={r.round_id}>{roundCode(r)} · {r.winner_clan || L('胜队未知','winner unknown',lang)}{r.winner_side ? ' · ' + r.winner_side : ''}</option>)}</select></label>
           <label>{L('关注玩家','Player',lang)}<select value={selected} onChange={e => { setSelected(e.target.value); onSelectPlayer?.(e.target.value); }}><option value="">{L('全部玩家','All players',lang)}</option>{meta.players.map((p: Obj) => <option key={p.player_id} value={p.player_id}>{p.name}</option>)}</select></label>
@@ -274,11 +286,13 @@ export function Replay({jobId, focus, panel, onPanel, onSelectPlayer, result, on
           {panel !== '3d' && <div className="replay-roster"><h3>{L('此刻玩家状态','Players now',lang)}</h3>{players.map((p: Obj) => <button key={p.player_id} type="button" className={(selected === p.player_id ? 'selected ' : '') + (p.is_alive === false ? 'dead' : '')} onClick={() => { setSelected(p.player_id); onSelectPlayer?.(p.player_id); }}><span><i className={p.team_num === 2 ? 't' : 'ct'} />{p.name}<b>{p.health ?? '—'} HP</b></span><small>{p.active_weapon_name || L('武器未知','weapon unknown',lang)} · Z {finite(p.Z) ? p.Z.toFixed(0) : L('未知','unknown',lang)}</small></button>)}{!players.length && <p>{L('当前 tick 无可用玩家状态。','No player states at this tick.',lang)}</p>}</div>}
         </div>
         {panel !== '3d' && <>
+        {evidencePanel}
+        <details className="replay-notebook"><summary>{L('回合事件与片段收藏', 'Round events and saved clips', lang)}</summary>
         <div className="replay-bottom">
           <section className="panel replay-events"><div className="row"><h3>{t('replay.events')}</h3><label>{L('事件类型','Event type',lang)}<select value={eventFilter} onChange={e => setEventFilter(e.target.value)}><option value="">{L('全部事件','All events',lang)}</option>{(meta.event_types || []).map((x: string) => <option key={x} value={x}>{x}</option>)}</select></label></div><details className="replay-event-details"><summary>{L('展开事件明细','Expand event details',lang)}</summary><div className="replay-events-list">{events.map((e: Obj) => <button key={e.event_id} className={e.tick === tick ? 'selected' : ''} onClick={() => jump(e.tick)}><code>{e.tick}</code><span>{describe(e)}</span></button>)}{!events.length && <p className="muted">{L('此范围没有该类型事件。','No events in this range.',lang)}</p>}</div></details></section>
           <section className="panel replay-notes"><h3>{L('收藏当前片段','Save current clip',lang)}</h3><label>{L('片段标题','Clip title',lang)}<input maxLength={160} value={title} onChange={e => setTitle(e.target.value)} placeholder={L('例如：B 点补枪时机','e.g. B-site trade timing',lang)} /></label><label>{L('复盘备注','Note',lang)}<textarea maxLength={4000} value={note} onChange={e => setNote(e.target.value)} placeholder={L('发生了什么？下次想怎样调整？','What happened? What will you change?',lang)} /></label><div className="replay-note-actions"><button type="button" aria-pressed={drawing} onClick={() => { setDrawing(v => !v); setPlaying(false); }}>{drawing ? L('结束画线','Stop drawing',lang) : L('在地图上画线','Draw on map',lang)}</button><button type="button" disabled={!lines.length} onClick={() => setLines(v => v.slice(0, -1))}>{L('撤销一条','Undo stroke',lang)}</button><button type="button" disabled={!data} onClick={saveBookmark}>{L('保存片段与备注','Save clip',lang)}</button></div><small>{L('保存当前 tick、玩家、回合和绘图；相同 demo 的重跑任务共享书签。','Saves tick, player, round and drawing; jobs from the same demo share bookmarks.',lang)}</small><div className="replay-bookmarks">{bookmarks.map((b: Obj) => <div key={b.id}><button type="button" onClick={() => gotoBookmark(b)}><strong>{b.title}</strong><small>{roundTag(meta?.rounds, b.round_id)} · tick {b.tick} · {b.note || L('无备注','no note',lang)}</small></button><button type="button" onClick={() => removeBookmark(b.id)} aria-label={L('移除书签','Remove bookmark',lang) + ' ' + b.title}>{L('移除','Remove',lang)}</button></div>)}</div>{trash.length > 0 && <details><summary>{L('已移除的书签','Removed bookmarks',lang)} ({trash.length})</summary>{trash.map(b => <div className="replay-trash" key={b.id}><span>{b.title}</span><button type="button" onClick={() => restoreBookmark(b.id)}>{L('恢复','Restore',lang)}</button></div>)}</details>}</section>
         </div>
-        {evidencePanel}
+        </details>
         <details className="panel replay-calibration"><summary>{L('本地底图导入、校准与回放说明','Local map import, calibration and replay notes',lang)}</summary><p>{L('导入俯视雷达图，并填写图片四边对应的世界坐标。只支持无旋转、X 向右 / Y 向上的底图；图片留白也必须计入范围。校准只保存在此浏览器，书签保存在应用数据目录。','Import a top-down radar image and fill the world bounds of its four edges. No rotation; X right / Y up. Calibration stays in this browser; bookmarks stay in app data.',lang)}</p><label>{L('导入底图','Import image',lang)}<input type="file" accept="image/png,image/jpeg,image/webp" onChange={e => { const f = e.target.files?.[0]; if (f) importImage(f); }} /></label>{calibration && <><div className="replay-controls">{(['xMin','xMax','yMin','yMax'] as const).map(k => <label key={k}>{({xMin:'图片左边 X',xMax:'图片右边 X',yMin:'图片下边 Y',yMax:'图片上边 Y'} as Obj)[k]}<input type="number" value={calibration[k]} onChange={e => setCalibration({...calibration, [k]: Number(e.target.value)})} /></label>)}<label>{L('上下层 Z 分界（可选）','Z split (optional)',lang)}<input type="number" value={calibration.splitZ ?? ''} onChange={e => setCalibration({...calibration, splitZ: e.target.value === '' ? undefined : Number(e.target.value)})} /></label></div><button type="button" onClick={saveCalibration}>{L('保存本地校准','Save calibration',lang)}</button></>}{meta.limitations?.map((s: string) => <p className="muted" key={s}>{serverText(s)}</p>)}</details>
         </>}
       </>}

@@ -1,4 +1,4 @@
-import React, {useMemo, useState} from 'react';
+import React, {useEffect, useMemo, useState} from 'react';
 import Icon from '../ui/Icon';
 import {Badge, Callout, EmptyState, Segmented} from '../ui/primitives';
 import Explain from '../explain/MetricExplain';
@@ -52,21 +52,35 @@ function clockStamp(timestamp?: number) {
 
 type OpenAnalysis = (options?: {player?: string; round?: string; scope?: 'match' | 'round'; module?: string}) => void;
 
+function readLibrarySettings() {
+  try {
+    const data = JSON.parse(localStorage.getItem('demo-lab.library.v1') || '{}');
+    return {
+      search: typeof data.search === 'string' ? String(data.search) : '',
+      status: ['all','ready','partial','pending','failed','cancelled'].includes(data.status) ? String(data.status) : 'all',
+      oldest: data.oldest === true,
+      savedOnly: data.savedOnly === true,
+      saved: Array.isArray(data.saved) ? data.saved.filter((x:unknown):x is string => typeof x === 'string') as string[] : [],
+    };
+  } catch { return {search:'',status:'all',oldest:false,savedOnly:false,saved:[] as string[]}; }
+}
+
 export default function Overview({
-  result, jobs, active, modules,
-  onSelectJob, onOpenAnalysis, onOpenReplay, onOpenJobs, onOpenProfiles, onOpenMaps,
+  result, jobs, jobsLoaded, active, modules, libraryVisit, reportLoading,
+  onSelectJob, onOpenAnalysis, onOpenReplay, onOpenJobs,
   onCancel, onRetry, onOpenConfig, technicalDetails, importPanel, mapNames, mapFilter, onMapFilter,
 }: {
   result: Result | null;
   jobs: Job[];
+  jobsLoaded: boolean;
+  libraryVisit: number;
+  reportLoading: boolean;
   active: string;
   modules: Obj[];
   onSelectJob: (id: string) => void;
   onOpenAnalysis: OpenAnalysis;
   onOpenReplay: () => void;
   onOpenJobs: () => void;
-  onOpenProfiles: () => void;
-  onOpenMaps: () => void;
   onCancel: () => void;
   onRetry: () => void;
   onOpenConfig: () => void;
@@ -80,11 +94,16 @@ export default function Overview({
   const T = (zh: string, en: string) => L(zh, en, lang);
   const mapLabel = (name?: string | null) => prettyMap(name) || T('地图待识别','Map unknown');
   const [layout, setLayout] = useState<'list' | 'cards'>('list');
-  const [search, setSearch] = useState('');
-  const [status, setStatus] = useState('all');
+  const [filters, setFilters] = useState(readLibrarySettings);
+  const {search,status,oldest,savedOnly,saved} = filters;
+  useEffect(() => { try { localStorage.setItem('demo-lab.library.v1',JSON.stringify(filters)); } catch {} }, [filters]);
+  const savedKeys = useMemo(() => new Set(saved), [saved]);
+  function toggleSaved(id: string) {
+    setFilters(f => ({...f, saved:f.saved.includes(id) ? f.saved.filter(key=>key!==id) : [...f.saved,id]}));
+  }
   const [showExcluded, setShowExcluded] = useState(false);
   const job = jobs.find(item => item.id === active);
-  const orderedJobs = useMemo(() => [...jobs].sort((a, b) => (b.created || 0) - (a.created || 0)), [jobs]);
+  const orderedJobs = useMemo(() => [...jobs].sort((a, b) => oldest ? a.created-b.created : b.created-a.created), [jobs,oldest]);
 
   const teams = useMemo(() => {
     if (!result) return [] as {team: number; name: string; score: number}[];
@@ -115,44 +134,38 @@ export default function Overview({
   const mapName = result?.demo?.header?.map_name || '';
   const radars = mapName ? '/maps/' + mapName + '.png' : '';
 
-  const filtered = orderedJobs.filter(item => (!search || (item.filename + ' ' + (item.map_name || '')).toLowerCase().includes(search.toLowerCase())) && (status === 'all' || (status === 'ready' ? ['succeeded', 'partial'].includes(item.status) : ['queued', 'running'].includes(item.status))));
+  const words = search.toLowerCase().trim().split(/\s+/).filter(Boolean);
+  const filtered = orderedJobs.filter(item => {
+    const text = [item.filename,item.map_name,item.id].join(' ').toLowerCase();
+    if (!words.every(word => text.includes(word)) || (savedOnly && !savedKeys.has(item.demo_hash || item.id))) return false;
+    if (status === 'ready') return ['succeeded','partial'].includes(item.status);
+    if (status === 'pending') return ['queued','running'].includes(item.status);
+    return status === 'all' || item.status === status;
+  });
   const groups = new Map<string, Job[]>();
   for (const item of filtered) {
     const date = dayStamp(item.created);
-    groups.set(date, [...(groups.get(date) || []), item]);
+    const group = groups.get(date);
+    if (group) group.push(item); else groups.set(date,[item]);
   }
   const pending = orderedJobs.filter(item => ['queued', 'running'].includes(item.status));
-  const jobIndex = (id: string) => String(orderedJobs.findIndex(item => item.id === id) + 1).padStart(3, '0');
   const importInput = () => {
     const input = document.getElementById('wb-import-input') as HTMLInputElement | null;
     input?.click();
   };
   const readyCount = jobs.filter(item => ['succeeded', 'partial'].includes(item.status)).length;
 
-  const archiveHead = (
-    <header className="archive-mast">
-      <div className="archive-mast-meta"><span className="index-no">01 / MATCH LIBRARY</span><span>{jobs.length} FILES · LOCAL</span></div>
-      <h1>{T('比赛卷宗','Match dossier')}<span>MATCH DOSSIER</span></h1>
-      <p>{T('把真实录像整理成可核对的档案：比分、阵容、回合、证据。相同内容只计一场。','Turn real demos into a checkable dossier: score, rosters, rounds and evidence. Identical content is one match.')}</p>
-      <div className="archive-figures">
-        <div><strong>{jobs.length}</strong><span>{T('比赛文件','Match files')}</span></div>
-        <div><strong>{readyCount}</strong><span>{T('可分析','Analysable')}</span></div>
-        <div><strong>{pending.length}</strong><span>{T('进行中','In progress')}</span></div>
-      </div>
-    </header>
-  );
-
-  const startRow = (
-    <section className="dossier-intake" aria-label={T('导入与快捷入口','Import and shortcuts')}>
-      <div className="intake-head"><span className="rule-code">INTAKE / 02</span><h2>{T('下一份录像','Next demo')}</h2><p>{T('导入 .dem，建立新的比赛卷宗。','Import a .dem and open a new match dossier.')}</p></div>
-      <div className="intake-actions">
-        <button type="button" className="primary" onClick={importInput}><Icon name="upload" size={15}/>{T('导入 .dem','Import .dem')}</button>
-        <button type="button" onClick={onOpenProfiles}>{T('档案','Archive')} <Icon name="arrow-right" size={13}/></button>
-        <button type="button" onClick={onOpenMaps}>{T('地图','Map')} <Icon name="arrow-right" size={13}/></button>
-      </div>
-      <div className="intake-foot"><span className="live-dot"/><span>{T('本地解析 · 不上传录像','Local parsing · no uploads')}</span></div>
-    </section>
-  );
+  const [view, setView] = useState<'library' | 'report'>('library');
+  useEffect(() => { setView('library'); }, [libraryVisit]);
+  const viewingReport = view === 'report' && !!result;
+  const heading = <header className="library-heading">
+    <div><h1>{T('比赛工作台','Match workspace')}</h1>
+      <p>{jobsLoaded ? readyCount : '—'} {T('场可复盘','ready for review')} · {jobsLoaded ? pending.length : '—'} {T('个任务进行中','jobs in progress')}</p></div>
+    <div className="workspace-switch">
+      <button aria-pressed={!viewingReport} onClick={() => setView('library')}>{T('比赛库','Library')}</button>
+      <button disabled={!result} aria-busy={reportLoading} aria-pressed={viewingReport} onClick={() => setView('report')}>{reportLoading ? t('common.loading') : T('比赛报告','Match report')}</button>
+    </div>
+  </header>;
 
   const library = (
     <section className="library" aria-label={T('比赛库','Matches')}>
@@ -166,16 +179,22 @@ export default function Overview({
       <div className="library-tools">
         <label className="search-box">
           <Icon name="search" size={13} />
-          <input aria-label={T('搜索比赛','Search matches')} placeholder={T('搜索文件名或地图','Search filename or map')} value={search} onChange={event => setSearch(event.target.value)} />
+          <input aria-label={T('搜索比赛','Search matches')} placeholder={T('搜索文件名或地图','Search filename or map')} value={search} onChange={event => setFilters({...filters, search:event.target.value})} />
         </label>
         <label className="status-filter">
           <span className="sr-only">{T('筛选比赛状态','Filter match status')}</span>
-          <select aria-label={T('筛选比赛状态','Filter match status')} value={status} onChange={event => setStatus(event.target.value)}>
+          <select aria-label={T('筛选比赛状态','Filter match status')} value={status} onChange={event => setFilters({...filters, status:event.target.value})}>
             <option value="all">{T('全部','All')}</option>
             <option value="ready">{T('完成','Ready')}</option>
+            {['partial','failed','cancelled'].map(value=><option key={value} value={value}>{t('status.'+value)}</option>)}
             <option value="pending">{T('进行中','In progress')}</option>
           </select>
         </label>
+        <select aria-label={T('比赛顺序','Match order')} value={oldest?'asc':'desc'} onChange={e=>setFilters({...filters,oldest:e.target.value==='asc'})}>
+          <option value="desc">{T('最新优先','Newest first')}</option><option value="asc">{T('最早优先','Oldest first')}</option>
+        </select>
+        <button type="button" aria-pressed={savedOnly} onClick={()=>setFilters({...filters,savedOnly:!savedOnly})}>{T('只看收藏','Saved only')}</button>
+        {(search || status!=='all' || savedOnly || oldest || mapFilter) && <button type="button" onClick={()=>{setFilters({...filters, search:'',status:'all',savedOnly:false,oldest:false});onMapFilter?.('')}}>{T('重置筛选','Reset filters')}</button>}
         {mapNames && mapNames.length > 1 && onMapFilter && (
           <label className="status-filter library-map-filter">
             <span className="sr-only">{T('按地图筛选比赛','Filter by map')}</span>
@@ -187,7 +206,8 @@ export default function Overview({
         )}
       </div>
 
-      {!filtered.length && (
+      {!jobsLoaded && <p role="status">{t('common.loading')}</p>}
+      {jobsLoaded && !filtered.length && (
         <EmptyState icon="archive" title={jobs.length ? T('没有匹配的比赛','No matching matches') : T('还没有导入比赛','No matches imported yet')}>
           <p>{jobs.length ? T('换一个关键词或状态筛选。','Try another keyword or status.') : T('拖入一个或多个 .dem 文件，分析完成后会出现在这里。','Drop one or more .dem files; finished analyses appear here.')}</p>
           {!jobs.length && <div className="empty-actions"><button type="button" className="primary" onClick={importInput}>{T('选择 .dem 文件','Choose .dem files')}</button></div>}
@@ -199,8 +219,9 @@ export default function Overview({
           <div className="library-group-head"><span>{date}</span><i/><span>{matches.length} {T('份','matches')}</span></div>
           <div className={'library-matches ' + layout}>
             {matches.map(item => (
-              <button type="button" className={'library-match' + (item.id === active ? ' active' : '')} key={item.id} aria-pressed={item.id === active} onClick={() => onSelectJob(item.id)}>
-                <span className="match-no">{jobIndex(item.id)}</span>
+              <div className="library-file-row" key={item.id}>
+              <button type="button" className={'library-match' + (item.id === active ? ' active' : '')} key={item.id} aria-pressed={item.id === active} onClick={() => { onSelectJob(item.id); setView('report'); }}>
+
                 <span className="match-code">{mapCode(item.map_name)}</span>
                 <span className="match-copy">
                   <strong>{mapLabel(item.map_name)}<span className="match-time">{clockStamp(item.created)}</span></strong>
@@ -210,6 +231,9 @@ export default function Overview({
                 <Badge status={item.status} />
                 <Icon name="arrow-right" size={13} />
               </button>
+              <button type="button" className="save-match" aria-label={(savedKeys.has(item.demo_hash || item.id)?T('取消收藏','Unsave'):T('收藏','Save'))+' '+item.filename}
+                aria-pressed={savedKeys.has(item.demo_hash || item.id)} onClick={()=>toggleSaved(item.demo_hash || item.id)}>{savedKeys.has(item.demo_hash || item.id)?'★':'☆'}</button>
+              </div>
             ))}
           </div>
         </section>
@@ -233,36 +257,22 @@ export default function Overview({
     </section>
   );
 
-  const rail = (
-    <aside className="dossier-index">
-      {archiveHead}
-      {startRow}
-      {importPanel}
-      {library}
-    </aside>
-  );
-
-  if (!result) return (
-    <div className="overview dossier-layout">
-      {rail}
-      <section className="dossier-empty">
-        <div className="empty-map-plate"><span>NO MATCH / 000</span><i/><i/><i/></div>
-        <span className="index-no">MATCH DOSSIER / STANDBY</span>
-        <h2>{T('选择一场比赛','Choose a match')}<br/>{T('展开完整卷宗','Open the dossier')}</h2>
-        <p>{T('比分、阵容、回合账本、指标与证据会在这里展开。所有内容来自真实录像。','Score, lineups, round ledger, metrics and evidence open here. Everything comes from a real demo.')}</p>
-        <div className="empty-actions">
-          <button type="button" className="primary" onClick={importInput}>{T('导入第一份录像','Import first demo')}</button>
-          <button type="button" onClick={onOpenJobs}>{T('查看任务队列','View jobs')}</button>
-        </div>
-      </section>
-    </div>
-  );
-
   const running = job && ['queued', 'running'].includes(job.status);
-
   return (
-    <div className="overview dossier-layout">
-      {rail}
+    <div className="library-workspace">
+      {heading}
+      <div hidden={viewingReport} className="library-browser">
+        <div className="intake-column">{importPanel}
+          {result && <section className="review-shortcuts">
+            <span>{T('当前比赛','Current match')}</span><h2>{mapLabel(mapName)}</h2>
+            <p>{players.length} {T('名玩家','players')} · {includedRounds.length} {T('个正式回合','counted rounds')}</p>
+            <div><button onClick={()=>onOpenAnalysis({scope:'match'})}>{T('分析玩家','Analyse players')}</button><button onClick={onOpenReplay}>{T('查看回放','Open replay')}</button></div>
+          </section>}
+          <button onClick={onOpenJobs}>{T('查看任务队列','View job queue')} <Icon name="arrow-right" size={14}/></button>
+        </div>
+        {library}
+      </div>
+      {viewingReport && result &&
       <div className="dossier-main">
         <section className="match-report" key={active}>
           <div className="match-hero">
@@ -405,6 +415,7 @@ export default function Overview({
           </section>
         </section>
       </div>
+      }
     </div>
   );
 }

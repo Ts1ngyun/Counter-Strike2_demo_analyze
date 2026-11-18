@@ -1,17 +1,35 @@
-import React, {useCallback, useEffect, useState} from 'react';
-import App from '../app/App';
-import Entrance from './Entrance';
-import {I18nProvider} from '../i18n';
+import React, {useEffect, useState} from 'react';
+import Entrance, {type Launch} from './Entrance';
+import {I18nProvider, useI18n} from '../i18n';
 
-/** The workspace stays mounted after first entry, including during a cover replay. */
-export default function EntryApp(){
-  const [open,setOpen]=useState(()=>new URLSearchParams(location.search).get('intro')!=='off');
-  const [started,setStarted]=useState(!open);
-  const enter=useCallback(()=>{setStarted(true);setOpen(false)},[]);
-  useEffect(()=>{
-    if(open){window.scrollTo(0,0);return;}
-    const id=requestAnimationFrame(()=>{const main=document.getElementById('main');if(main){main.tabIndex=-1;main.focus({preventScroll:true})}window.scrollTo(0,0)});
-    return()=>cancelAnimationFrame(id);
-  },[open]);
-  return <I18nProvider>{started&&<div hidden={open} inert={open}><App onShowEntrance={()=>setOpen(true)}/></div>}{open&&<Entrance onEnter={enter}/>}</I18nProvider>;
+type WorkspaceComponent = typeof import('../app/App')['default'];
+
+function initialHome() {
+  const query = new URLSearchParams(location.search);
+  if (query.has('view') || query.has('job')) return false;
+  if (query.has('intro')) return query.get('intro') === 'on';
+  try { return localStorage.getItem('demo-lab.start-workspace') !== 'yes'; } catch { return true; }
 }
+
+function Entry() {
+  const {t} = useI18n();
+  const [home, setHome] = useState(initialHome);
+  const [Workspace, setWorkspace] = useState<WorkspaceComponent>();
+  const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState(0);
+  const [launch, setLaunch] = useState<Launch>();
+  useEffect(() => {
+    if (home || Workspace) return;
+    let live = true;
+    import('../app/App').then(module => { if (live) setWorkspace(() => module.default); })
+      .catch(e => { if (live) setError(String(e)); });
+    return () => { live = false; };
+  }, [home, Workspace, attempt]);
+  function enter(target: Launch) { setLaunch(target); setHome(false); }
+  return <>
+    {Workspace && <div hidden={home} inert={home}><Workspace launch={launch} onLaunchHandled={() => setLaunch(undefined)} onShowEntrance={() => setHome(true)} homeOpen={home}/></div>}
+    {!Workspace && !home && (error ? <p role="alert">{error} <button onClick={()=>{setError('');setAttempt(v=>v+1)}}>{t('common.retry')}</button></p> : <p role="status">{t('common.loading')}</p>)}
+    {home && <Entrance onEnter={enter}/>}
+  </>;
+}
+export default function EntryApp() { return <I18nProvider><Entry/></I18nProvider>; }

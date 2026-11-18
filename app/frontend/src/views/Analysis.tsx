@@ -132,7 +132,7 @@ export default function Analysis({
     const list = NAV_SECTIONS.map(id => refs.current[id]).filter(Boolean) as HTMLElement[];
     if (!list.length) return;
     const rail = list[0].closest('.ledger-layout')?.querySelector<HTMLElement>('.section-rail');
-    const header = document.querySelector('.topbar');
+    const header = document.querySelector('.station-bar');
     const positionRail = () => {
       if (rail && header) rail.style.top = `${header.getBoundingClientRect().height + 8}px`;
     };
@@ -196,15 +196,6 @@ export default function Analysis({
     return CORE.map(id => simple(basic, id, side, String(current))).filter(Boolean) as Metric[];
   }, [basic, side, scopeMode, roundData, current]);
 
-  useEffect(() => {
-    const button = document.querySelector('.player-picker button.active') as HTMLElement | null;
-    const row = button?.parentElement;
-    if (button && row) {
-      const left = button.offsetLeft - Math.max(0, (row.clientWidth - button.offsetWidth) / 2);
-      row.scrollTo({left: Math.max(0, left), behavior: 'auto'});
-    }
-  }, [current, playerInfo?.name]);
-
   const openEvidence = (moduleId: string, metric: Metric) => {
     const evidence = metric.evidence_refs?.[0];
     onReplay({tick: 0, round_id: metric.scope.round_id, player_id: String(current), module: moduleId, evidence}, active);
@@ -217,6 +208,7 @@ export default function Analysis({
     const team = sideNum(side);
     return (basic?.metrics || []).filter((m: Metric) => m.metric_id === metric.metric_id && (team === null ? !m.scope.team : m.scope.team === team) && m.scope.player_id !== metric.scope.player_id).map((m: Metric) => m.value).filter((v: any): v is number => typeof v === 'number');
   };
+  const [chapterQuery,setChapterQuery] = useState('');
   const sections: {id: Section; label: string}[] = [
     {id:'overview', label:t('analysis.overview')}, {id:'abilities', label:t('analysis.abilities')},
     {id:'aim', label:t('analysis.aim')}, {id:'stop', label:t('analysis.stop')},
@@ -224,6 +216,7 @@ export default function Analysis({
     {id:'heatmap', label:t('analysis.heatmap')}, {id:'awards', label:t('analysis.awards')},
   ];
 
+  const visibleSections = sections.filter(s => (s.label+' '+s.id).toLowerCase().includes(chapterQuery.trim().toLowerCase()));
   const jumpSection = (id: string) => {
     onSection(id);
     refs.current[id]?.scrollIntoView({block: 'start', behavior: 'instant'});
@@ -231,7 +224,10 @@ export default function Analysis({
   return <div className="analysis-ledger">
     <div className="ledger-layout">
       <nav className="section-rail" aria-label={t('analysis.leftNav')}>
-        {sections.map((s, i) => <button key={s.id} type="button" aria-current={section === s.id ? 'true' : undefined} className={section === s.id ? 'active' : ''} onClick={() => jumpSection(s.id)}><span>{String(i+1).padStart(2,'0')}</span>{s.label}</button>)}
+        <input type="search" aria-label={L('查找分析章节','Find section',lang)} placeholder={L('查找章节','Find section',lang)} value={chapterQuery}
+          onChange={e=>setChapterQuery(e.target.value)} onKeyDown={e=>{if(e.key==='Enter' && visibleSections[0]) jumpSection(visibleSections[0].id); if(e.key==='Escape') setChapterQuery('');}}/>
+        {!visibleSections.length && <small>{L('没有匹配章节','No matching section',lang)}</small>}
+        {visibleSections.map(s => <button key={s.id} type="button" aria-current={section === s.id ? 'true' : undefined} className={section === s.id ? 'active' : ''} onClick={() => jumpSection(s.id)}><span>{String(sections.indexOf(s)+1).padStart(2,'0')}</span>{s.label}</button>)}
       </nav>
       <div className="ledger-main">
         <header className="ledger-hero">
@@ -241,7 +237,7 @@ export default function Analysis({
               <h1>{playerInfo?.name || t('analysis.pickPlayer')}<span>{playerTeam?.name || L('队伍未知','team unknown',lang)}</span></h1>
               <p>{selectedRound ? <RoundLabel round={selectedRound} lang={lang} /> : (L('全部正式回合','All official rounds',lang))} · {L('按实际阵营','actual side',lang)}</p>
               <div className="hero-actions">
-                <label className="hero-round"><span>{t('analysis.roundScope')}</span><select value={round} onChange={e => selectRound(e.target.value)}><option value="">{t('analysis.allRounds')}</option>{roundOptions.map(r => <option key={r.id} value={r.id}>{r.label}</option>)}</select></label>
+
                 <button type="button" className="ghost" onClick={onOpenConfig}><Icon name="sliders" size={14} />{lang === 'zh' ? '分析配置' : 'Run config'}</button>
               </div>
             </div>
@@ -253,12 +249,17 @@ export default function Analysis({
             </div>
             <RatingBadge rating={ratingMetric?.value} swing={swingMetric?.value} lang={lang} />
           </div>
-          <div className="player-picker" aria-label={t('common.players')}>
-            {groups.map(group => <div className="team-picker" key={group.team}><span>{group.name}</span><div>{group.players.map(p => <button key={p.player_id} type="button" aria-pressed={String(p.player_id) === String(current)} className={String(p.player_id) === String(current) ? 'active' : ''} onClick={() => onPlayer(String(p.player_id))}>{p.name}</button>)}</div></div>)}
-          </div>
         </header>
 
-        <div className="ledger-controls">
+        <div className="ledger-controls station-filters">
+          <label>{t('common.players')}
+            <select value={current} onChange={event => onPlayer(event.target.value)}>
+              {groups.map(group => <optgroup key={group.team} label={group.name}>
+                {group.players.map(p => <option key={p.player_id} value={p.player_id}>{p.name}</option>)}
+              </optgroup>)}
+            </select>
+          </label>
+                <label className="hero-round"><span>{t('analysis.roundScope')}</span><select value={round} onChange={e => selectRound(e.target.value)}><option value="">{t('analysis.allRounds')}</option>{roundOptions.map(r => <option key={r.id} value={r.id}>{r.label}</option>)}</select></label>
           <SideSwitch side={side} onChange={setSide} lang={lang} />
           <span className="side-note" title={t('analysis.sideBasis')}>{side === 'both' ? L('双方合计。','Combined sides.',lang) : L('仅显示该阵营的回合。','Only rounds on this side.',lang)}</span>
         </div>
