@@ -1,4 +1,4 @@
-> **1.1.1**：Windows Release 内置前端，运行需 Python 3.12 x64；源码开发需 Node.js 24。外层 START.cmd / STOP.cmd 启停。Mac 仅用于开发。
+> **1.2.0**：Windows Release 内置前端，运行需 Python 3.12 x64；源码开发需 Node.js 24。外层 START.cmd / STOP.cmd 启停。Mac 仅用于开发。
 
 # CS2 Demo Evidence Lab
 
