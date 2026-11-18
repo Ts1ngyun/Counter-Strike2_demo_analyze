@@ -22,7 +22,7 @@ def test_private_or_generated_files_excluded(relative):
 
 
 def test_release_identity_and_required_files():
-    assert APP_VERSION=='1.2.0'
+    assert APP_VERSION=='1.3.0'
     assert health()['version']==app.version==APP_VERSION
     frontend = packager.APP / 'frontend'
     package = json.loads((frontend / 'package.json').read_text(encoding='utf-8'))

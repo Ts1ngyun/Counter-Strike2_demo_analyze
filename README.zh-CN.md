@@ -1,6 +1,8 @@
 # CS2 Demo Evidence Lab
 
-**1.2.0** · Windows x64 运行包内置 Web UI，需 Python 3.12 x64。Mac M 系列仅作为开发环境，见 [Mac 开发工作流](app/docs/MAC_DEVELOPMENT.md)。
+**1.3.0** · Windows x64 运行包内置 Web UI，需 Python 3.12 x64。Mac M 系列仅作为开发环境，见 [Mac 开发工作流](app/docs/MAC_DEVELOPMENT.md)。
+
+1.3.0 开发版支持在「录像库 → 选择文件夹」指定本地录像目录，自动检查所有子目录。新增和变更的 .dem 会进入分析队列；断开目录会保留已导入的比赛。正式运行包见 [1.2.0 Release](https://github.com/Ts1ngyun/Counter-Strike2_demo_analyze/releases/tag/v1.2.0)。
 **用于 Counter-Strike 2 demo 分析与比赛复盘的离线工作台。**
 
 [English](README.md) · 简体中文

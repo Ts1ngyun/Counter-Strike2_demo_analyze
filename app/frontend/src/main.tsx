@@ -1,13 +1,18 @@
-import React from 'react';
-import {createRoot} from 'react-dom/client';
-import './theme/tokens.css';
-import './styles/base.css';
-import './styles/lab.css';
-import './styles/redesign.css';
-import EntryApp from './entrance/EntryApp';
-import './styles/responsive.css';
-import './styles/station.css';
+import React, { lazy, Suspense } from "react";
+import { createRoot } from "react-dom/client";
+import Console from "./console/Console";
 
-const container = document.getElementById('root');
-if (!container) throw new Error('Missing #root container');
-createRoot(container).render(<EntryApp />);
+const Tools = lazy(() => import("./DetailedTools"));
+const query = new URLSearchParams(location.search);
+const detail =
+  ["view", "job", "module", "intro"].some((key) => query.has(key)) &&
+  !query.has("desk");
+createRoot(document.getElementById("root")!).render(
+  detail ? (
+    <Suspense fallback={<p>Loading…</p>}>
+      <Tools />
+    </Suspense>
+  ) : (
+    <Console />
+  ),
+);

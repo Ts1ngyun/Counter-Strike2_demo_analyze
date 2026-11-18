@@ -1,0 +1,84 @@
+name: Windows x64 acceptance
+on:
+  pull_request:
+    paths: ['app/**', '.github/workflows/windows-acceptance.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  acceptance:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Check the published Windows runtime
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'release-test'
+          gh release download v1.2.0 --dir $dir --pattern '*windows-x64.zip*'
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $zip = Get-ChildItem $dir -Filter '*.zip'
+          $expected = (Get-Content "$($zip.FullName).sha256").Split(' ')[0]
+          if ((Get-FileHash $zip.FullName).Hash -ne $expected) { throw 'Checksum mismatch' }
+          Expand-Archive $zip.FullName (Join-Path $dir 'runtime')
+          Push-Location (Join-Path $dir 'runtime/app')
+          try {
+            & .\setup.ps1
+            & .\start.ps1
+            try {
+              if ((Invoke-RestMethod http://127.0.0.1:8765/api/health).version -ne '1.2.0') { throw 'Wrong release' }
+              Invoke-WebRequest http://127.0.0.1:8765/ | Out-Null
+            } finally { & .\stop.ps1 }
+          } finally { Pop-Location }
+      - name: Build and exercise development version
+        shell: pwsh
+        working-directory: app
+        run: |
+          & .\setup.ps1 -RebuildFrontend
+          & .\.venv\Scripts\python.exe -m pytest -q tests/test_demo_directory.py tests/test_review_projection.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & .\start.ps1
+          try {
+            Invoke-RestMethod -Method Post http://127.0.0.1:8765/api/demo-directory/refresh | Out-Null
+            if ((Invoke-RestMethod http://127.0.0.1:8765/api/health).version -ne (Get-Content VERSION)) { throw 'Wrong development version' }
+          } finally { & .\stop.ps1 }
+      - name: Import a reference demo on reopen and verify its replay and archive
+        shell: pwsh
+        working-directory: app
+        run: |
+          $env:CS2_SAMPLE_DIR = Join-Path $env:RUNNER_TEMP 'reference demos'
+          New-Item -ItemType Directory -Path $env:CS2_SAMPLE_DIR | Out-Null
+          & .\.venv\Scripts\python.exe -c "import os; from backend.services.demo_directory import DemoDirectory; from backend.core.common import DATA; svc=DemoDirectory(DATA); svc.start(os.environ['CS2_SAMPLE_DIR']); svc.worker.join(); svc.close()"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $demo = Join-Path $env:CS2_SAMPLE_DIR 'mirage.dem'
+          curl.exe --fail --location --retry 2 --output $demo https://raw.githubusercontent.com/LaihoE/demoparser/aafa6079f5c53efa036189b5e6fe0aa350523d87/src/parser/test_demo.dem
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if ((Get-FileHash $demo).Hash -ne '84a1a4191302bdd2a3bbb5a727842093744b1fb1a228aeec630369e44b622cb2') { throw 'Unexpected sample digest' }
+          & .\start.ps1
+          try {
+            $api = 'http://127.0.0.1:8765/api'
+            $deadline = (Get-Date).AddMinutes(8)
+            do {
+              Start-Sleep 2
+              $jobs = @(Invoke-RestMethod "$api/jobs" | ForEach-Object { $_ })
+              $job = $jobs | Select-Object -First 1
+            } while ((-not $job -or $job.status -in 'running','queued') -and (Get-Date) -lt $deadline)
+            if ($job.status -notin 'succeeded','partial') { throw "Import failed: $($job | ConvertTo-Json -Compress)" }
+            $report = Invoke-RestMethod "$api/jobs/$($job.id)/review"
+            $round = $report.rounds | Where-Object complete | Select-Object -First 1
+            $frames = Invoke-RestMethod "$api/jobs/$($job.id)/replay/frames?round_id=$($round.round_id)"
+            if (-not $frames.states) { throw 'No replay samples' }
+            $archive = Invoke-RestMethod -Method Post -ContentType application/json -Uri "$api/profiles" -Body '{"name":"CI"}'
+            $entry = @{job_id=$job.id; player_ids=@($report.players[0].player_id)} | ConvertTo-Json
+            $saved = Invoke-RestMethod -Method Post -ContentType application/json -Uri "$api/profiles/$($archive.id)/entries" -Body $entry
+            if (-not $saved.entries) { throw 'Archive save failed' }
+          } finally { & .\stop.ps1 }
