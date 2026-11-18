@@ -3,6 +3,7 @@ from backend.core import jobs
 from backend import main
 import asyncio
 import io
+import sqlite3
 import pytest
 from starlette.datastructures import UploadFile
 
@@ -32,10 +33,26 @@ def test_backfill_retains_job_links(tmp_path, monkeypatch):
     monkeypatch.setattr(jobs, 'DATA', tmp_path)
     job = jobs.create('b'*64, 'match.dem', tmp_path/'match.dem', {})
     with jobs.connect() as con:
-        con.execute('DELETE FROM match_jobs')
-        con.execute('DELETE FROM matches')
+        con.executescript('''
+            DROP TRIGGER register_match;
+            DROP TABLE match_jobs;
+            DROP TABLE matches;
+            PRAGMA user_version = 0;
+        ''')
+    # Before the match library existed, the row lived only in jobs.
+    (tmp_path/'migrations'/'before-match-index.sqlite').unlink()
     assert jobs.list_matches()[0]['id'] == job['id']
     assert jobs.get(job['id'])['filename'] == 'match.dem'
+    backup = tmp_path/'migrations'/'before-match-index.sqlite'
+    con = sqlite3.connect(backup)
+    try:
+        assert con.execute('SELECT id FROM jobs').fetchone() == (job['id'],)
+    finally:
+        con.close()
+    # Normal lookups should work while another connection holds a WAL writer lock.
+    with jobs.connect() as con:
+        con.execute('BEGIN IMMEDIATE')
+        assert jobs.get(job['id'])['id'] == job['id']
 
 
 def test_interrupted_upload_leaves_no_match_and_can_retry(tmp_path, monkeypatch):

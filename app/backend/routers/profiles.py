@@ -170,7 +170,7 @@ def save_players(profile_id: str, body: SaveInput):
     return store_snapshots(profile_id, body.job_id, snapshots)
 
 
-def store_snapshots(profile_id, job_id, snapshots):
+def store_snapshots(profile_id, job_id, snapshots, *, expected_entry=None):
     outcome = []
     with connect() as con:
         require_profile(con, profile_id)
@@ -180,6 +180,10 @@ def store_snapshots(profile_id, job_id, snapshots):
             signature = fingerprint(stable)
             previous = con.execute('SELECT * FROM entries WHERE profile_id=? AND demo_hash=? AND player_id=?',
                                    (profile_id, snapshot['demo_hash'], pid)).fetchone()
+            if expected_entry is not None:
+                keys = ('id', 'revision', 'job_id', 'hidden')
+                if previous is None or any(previous[key] != expected_entry[key] for key in keys):
+                    raise HTTPException(409, '存档条目已更改，请重试')
             now = time.time()
             if previous and previous['signature'] == signature:
                 con.execute('UPDATE entries SET hidden=0,job_id=? WHERE id=?', (job_id, previous['id']))
@@ -291,9 +295,13 @@ def get_profile(profile_id: str, player_id: str | None = None, map_name: str | N
     with connect() as con:
         profile = require_profile(con, profile_id)
         # Migrate older archives lazily, one snapshot at a time.
-        for row in con.execute("SELECT id FROM entries WHERE profile_id=? AND (summary IS NULL OR json_type(summary, '$.knife_only') IS NULL)", (profile_id,)).fetchall():
-            old = con.execute('SELECT snapshot FROM entries WHERE id=?', (row['id'],)).fetchone()
-            con.execute('UPDATE entries SET summary=? WHERE id=?', (dumps(compact_summary(json.loads(old['snapshot']))),row['id']))
+        pending = con.execute("SELECT id FROM entries WHERE profile_id=? "
+                              "AND (summary IS NULL OR json_type(summary, '$.knife_only') IS NULL)", (profile_id,))
+        for row in pending.fetchall():
+            old = con.execute('SELECT revision,snapshot FROM entries WHERE id=?', (row['id'],)).fetchone()
+            summary = dumps(compact_summary(json.loads(old['snapshot'])))
+            con.execute('UPDATE entries SET summary=? WHERE id=? AND revision=?',
+                        (summary, row['id'], old['revision']))
         rows = con.execute('SELECT id,profile_id,demo_hash,player_id,job_id,saved,revision,hidden,summary FROM entries WHERE profile_id=?'+('' if include_hidden else ' AND hidden=0')+' ORDER BY saved', (profile_id,)).fetchall()
     active = [r for r in rows if not r['hidden']]
     payload = summarize(active, map_name, player_id)
@@ -473,4 +481,5 @@ def refresh_entry(profile_id: str, entry_id: str):
     if not improved:
         raise HTTPException(409, candidate.get('reason') or spatial.get('reason') or '没有可补全的新数据；请重新分析')
     # Recover whichever facts still exist without erasing a previously ready component.
-    return store_snapshots(profile_id, entry['job_id'], [(entry['player_id'], refreshed)])
+    return store_snapshots(profile_id, entry['job_id'], [(entry['player_id'], refreshed)],
+                           expected_entry=entry)

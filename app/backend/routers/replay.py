@@ -55,12 +55,18 @@ def replay_meta(jid: str):
         '默认世界坐标图不包含墙体、遮挡或楼层校准。可导入本地底图和世界坐标范围。',
         '仅展示事实中已有的炸弹/投掷事件；没有弹体轨迹时不推测飞行路线。']})
 
+def _round_bounds(rnd):
+    lo = int(rnd['start_tick'])
+    hi = int(rnd['next_tick']) - 1 if rnd.get('next_tick') else int(rnd.get('end_tick') or lo)
+    return lo, hi
+
+
 @router.get('/jobs/{jid}/replay/frames')
 def replay_frames(jid: str, round_id: str, start: int|None=None, end: int|None=None,
                   step: int=Query(8,ge=1,le=128)):
     r, root = _result(jid); rnd = _round(r,round_id)
     # Include time after round_end: post-round kills count in the statistics.
-    lo=int(rnd['start_tick']); hi=int(rnd['next_tick'])-1 if rnd.get('next_tick') else int(rnd.get('end_tick') or lo)
+    lo, hi = _round_bounds(rnd)
     start=max(lo, start if start is not None else lo); end=min(hi,end if end is not None else hi)
     if start>end: raise HTTPException(422,'时间范围无效')
     # Bound both time span and response. Adaptive sampling keeps an entire round <= 1601 frames.
@@ -109,9 +115,10 @@ def bookmarks(jid: str):
 @router.post('/jobs/{jid}/replay/bookmarks')
 def add_bookmark(jid: str, body: Bookmark):
     r,_=_result(jid); rnd=_round(r,body.round_id)
-    if not int(rnd['start_tick'])<=body.tick<=int(rnd.get('end_tick') or rnd.get('next_tick')):
+    lo, hi = _round_bounds(rnd)
+    if not lo <= body.tick <= hi:
         raise HTTPException(422,'书签 tick 不在所选回合')
-    if body.end_tick is not None and not body.tick<=body.end_tick<=int(rnd.get('end_tick') or rnd.get('next_tick')):
+    if body.end_tick is not None and not body.tick <= body.end_tick <= hi:
         raise HTTPException(422,'片段结束 tick 无效')
     if body.player_id and body.player_id not in {str(x['player_id']) for x in r['players']}:
         raise HTTPException(422,'玩家不在此 demo 中')

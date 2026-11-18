@@ -168,3 +168,24 @@ def test_ability_archive_keeps_groups_and_both_excludes_sides(client, monkeypatc
     assert both['formulas'] == {'test': 'preserved'}
     assert [m['value'] for m in both['groups'][0]['metrics']] == [1]
     assert [m['value'] for m in client.get(endpoint+'?side=T').json()['groups'][0]['metrics']] == [2]
+
+
+def test_archive_refresh_conflicts_with_newer_saved_revision(client, monkeypatch, tmp_path):
+    profile = make_profile(client)
+    entry_id = save(client, profile).json()['entries'][0]['id']
+    entry_url = f'/api/profiles/{profile}/entries/{entry_id}'
+    monkeypatch.setattr(profiles.jobs, 'DATA', tmp_path)
+
+    def load_while_saving(_):
+        newer = fixture_result(n=3, d=4)
+        snapshot = profiles.player_snapshot(newer, '111')
+        profiles.store_snapshots(profile, 'new-analysis', [('111', snapshot)])
+        return fixture_result()
+
+    monkeypatch.setattr(profiles, 'load_result', load_while_saving)
+    monkeypatch.setattr(profiles, 'build_snapshot', lambda *_: {'status': 'ready', 'new': True})
+    assert client.post(entry_url + '/refresh').status_code == 409
+    entry = client.get(entry_url).json()
+    assert entry['revision'] == 2
+    assert entry['current_job_id'] == 'new-analysis'
+    assert entry['snapshot']['modules']['stop_shooting']['metrics'][0]['value'] == .75

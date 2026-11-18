@@ -18,8 +18,10 @@ from .services.match_eligibility import knife_only
 @asynccontextmanager
 async def lifespan(app):
     scheduler=jobs.Scheduler();scheduler.start();app.state.scheduler=scheduler
-    yield
-    scheduler.close()
+    try:
+        yield
+    finally:
+        scheduler.close()
 app=FastAPI(title='CS2 Demo Evidence Lab',version=APP_VERSION,lifespan=lifespan)
 
 @app.middleware('http')

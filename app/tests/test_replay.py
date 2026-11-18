@@ -61,3 +61,14 @@ def test_reject_fact_path_escape(replay_client,monkeypatch,tmp_path):
     client,path,r=replay_client;r['facts_path']=str(path.parent/'outside')
     (path/'result.json').write_text(json.dumps(r))
     assert client.get('/api/jobs/job/replay/meta').status_code==400
+
+
+def test_bookmark_uses_post_round_playback_bounds(replay_client):
+    client, path, result = replay_client
+    result['rounds'][0]['next_tick'] = 221
+    (path/'result.json').write_text(json.dumps(result))
+    base = '/api/jobs/job/replay/bookmarks'
+    bookmark = {'round_id': 'r001', 'tick': 201, 'end_tick': 220}
+    assert client.post(base, json=bookmark).status_code == 200
+    assert client.post(base, json={**bookmark, 'end_tick': 221}).status_code == 422
+    assert client.post(base, json={**bookmark, 'tick': 221, 'end_tick': None}).status_code == 422
