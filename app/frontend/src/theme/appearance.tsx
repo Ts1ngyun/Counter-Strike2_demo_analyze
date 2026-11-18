@@ -5,6 +5,7 @@ export type Density = 'comfortable' | 'compact';
 export type MotionMode = 'system' | 'reduce';
 
 export type Preferences = {
+  layout: 'continuous' | 'modular';
   themeStyle: ThemeStyle;
   motion: MotionMode;
   density: Density;
@@ -24,6 +25,7 @@ export const THEMES: {id: ThemeStyle; nameKey: string; hintKey: string; light: s
 ];
 
 export const defaults: Preferences = {
+  layout: 'continuous',
   themeStyle: 'signal',
   motion: 'system',
   density: 'comfortable',
@@ -44,6 +46,7 @@ function cleanPreferences(source: any, fallbackTheme: ThemeStyle): Preferences {
   for (const key of ['fullCoverage', 'sampleDetails', 'methodNotes', 'qualityLabels', 'technicalDetails', 'moduleStatus'] as const) {
     if (typeof source?.[key] === 'boolean') clean[key] = source[key];
   }
+  if (source?.layout === 'modular') clean.layout = 'modular';
   if (['comfortable', 'compact'].includes(source?.density)) clean.density = source.density;
   if (['system', 'reduce'].includes(source?.motion)) clean.motion = source.motion;
   if (['signal', 'midnight', 'sepia', 'frost'].includes(source?.themeStyle)) clean.themeStyle = source.themeStyle;
@@ -64,7 +67,7 @@ function migrateV2(source: any): ThemeStyle {
   return 'sepia';
 }
 
-function initialPreferences(): Preferences {
+export function initialPreferences(): Preferences {
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey) || 'null');
     if (saved) {

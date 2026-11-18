@@ -71,10 +71,10 @@ function ModuleGrid({module, ids, side, playerId, lang, onEvidence, emptyText}: 
 }
 
 export default function Analysis({
-  result, job, active, modules, section, onSection, player, onPlayer, round, onRound,
+  restoreInitialSection=true, result, job, active, modules, section, onSection, player, onPlayer, round, onRound,
   scopeMode, onScope, prefs, onOpenConfig, onReplay, onRerun,
 }: {
-  result: Result; job?: Job; active: string; modules: Obj[];
+  restoreInitialSection?:boolean; result: Result; job?: Job; active: string; modules: Obj[];
   section: string; onSection: (section: string) => void;
   player: string; onPlayer: (id: string) => void;
   round: string; onRound: (id: string) => void;
@@ -127,7 +127,7 @@ export default function Analysis({
   }, [active, round, scopeMode]);
 
   const refs = useRef<Record<string, HTMLElement | null>>({});
-  const initialSection = useRef(section);
+  const initialSection = useRef(restoreInitialSection ? section : 'overview');
   useEffect(() => {
     const list = NAV_SECTIONS.map(id => refs.current[id]).filter(Boolean) as HTMLElement[];
     if (!list.length) return;

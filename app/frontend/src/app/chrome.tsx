@@ -99,6 +99,14 @@ export function SettingsDialog({open, prefs, onChange, onClose, onShowEntrance, 
           ))}
         </nav>
 
+        <div className="settings-layout-choice">
+          <span className="field-label">{lang === 'zh' ? '工作区布局' : 'Workspace layout'}</span>
+            <Segmented label={lang === 'zh' ? '工作区布局' : 'Workspace layout'} value={prefs.layout}
+              options={[{value:'continuous',label:lang === 'zh' ? '一页式 · 连续滚动' : 'Single page · scroll'},
+                        {value:'modular',label:lang === 'zh' ? '模块式 · 点击切换' : 'Modules · tabs'}]}
+              onChange={layout => onChange({...prefs, layout:layout as Preferences['layout']})}/>
+
+        </div>
         {tab === 'theme' && <section className="settings-section">
           <div className="settings-heading"><div><h3>{t('settings.themeTitle')}</h3><p>{t('settings.themeHint')}</p></div></div>
           <div className="theme-grid">

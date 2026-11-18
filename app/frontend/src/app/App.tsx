@@ -1,3 +1,5 @@
+import {StoryChapter, StoryNav, correspondingModule, scrollToStory, useOnScreen} from '../story/StoryLayout';
+import {StoryOpening, RoundLedger, MethodIndex, RecordLabel, ReviewNotes, StoryEnd} from '../story/StoryContent';
 import {useBackgroundLayer} from '../theme/Background';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {ParamsDialog, SettingsDialog, WorkspaceNav, TopBar, type Tab} from './chrome';
@@ -41,17 +43,20 @@ export default function App({onShowEntrance, launch, onLaunchHandled, homeOpen}:
   useBackgroundLayer();
   const appearance = useAppearance();
   const {prefs} = appearance;
+  const continuous = prefs.layout === 'continuous';
+  const replayVisible = useOnScreen('story-replay', continuous);
   const {t, lang} = useI18n();
   const [tab, setTabState] = useState<Tab>(() => mapInitialTab(query('view')));
   const setTab = useCallback((next: Tab) => {
     setTabState(next);
+    if (continuous) scrollToStory(next);
     if (next === 'replay') {
       try {
         const u = new URLSearchParams(window.location.search);
         if (u.get('view') === 'maps') u.set('panel', u.get('panel') || 'spatial');
       } catch {}
     }
-  }, []);
+  }, [continuous]);
   const [modules, setModules] = useState<Obj[]>([]);
   const [jobs, setJobs] = useState<Job[]>([]);
   const [matches, setMatches] = useState<Job[]>([]);
@@ -167,8 +172,16 @@ export default function App({onShowEntrance, launch, onLaunchHandled, homeOpen}:
   }, [tab, t]);
 
   useEffect(() => {
-    window.scrollTo({top: 0, left: 0, behavior: 'instant'});
-  }, [tab]);
+    if (!continuous) window.scrollTo({top: 0, left: 0, behavior: 'instant'});
+  }, [tab, continuous]);
+  const initialDestination = useRef(query('view') ? mapInitialTab(query('view')) : '');
+  useEffect(() => {
+    if (continuous && initialDestination.current) {
+      const detail = initialDestination.current === 'analysis' && section !== 'overview' ? 'section-'+section : undefined;
+      scrollToStory(initialDestination.current, detail);
+    }
+    initialDestination.current = '';
+  }, [continuous]);
 
   function catchError(input: any) {
     if (input instanceof ApiError) setError(input.message);
@@ -328,7 +341,7 @@ export default function App({onShowEntrance, launch, onLaunchHandled, homeOpen}:
       refreshInventory.current();
       setTab('analysis');
     } catch (input) { catchError(input); }
-  }, [active, selectedModules, params, steamIds]);
+  }, [active, selectedModules, params, steamIds, setTab]);
 
   function toggleModule(id: string, enabled: boolean) {
     setSelectedModules(previous => enabled ? Array.from(new Set([...previous, id])) : previous.filter(item => item !== id));
@@ -346,8 +359,9 @@ export default function App({onShowEntrance, launch, onLaunchHandled, homeOpen}:
       setScopeMode(options.scope);
     }
     setTab('analysis');
-    window.scrollTo({top: 0, behavior: 'auto'});
-  }, [setTab]);
+    if (continuous && (options?.section || options?.module)) scrollToStory('analysis','section-'+mapSection(options.section || options.module || 'overview'));
+    if (!continuous) window.scrollTo({top: 0, behavior: 'auto'});
+  }, [setTab, continuous]);
 
   const selectSection = useCallback((id: string) => {
     setSection(id);
@@ -365,7 +379,7 @@ export default function App({onShowEntrance, launch, onLaunchHandled, homeOpen}:
 
   const onRerun = useCallback(() => { void retryJob(active, true); }, [retryJob, active]);
   const onCreated = useCallback((id: string) => { setMapFilter(''); setActive(id); refreshInventory.current(); }, []);
-  const openJobFromProfile = useCallback((id: string, playerId: string) => { setMapFilter(''); setActive(id); if (playerId) setPlayer(playerId); setTab('analysis'); }, []);
+  const openJobFromProfile = useCallback((id: string, playerId: string) => { setMapFilter(''); setActive(id); if (playerId) setPlayer(playerId); setTab('analysis'); }, [setTab]);
   const openReplayFromProfile = useCallback((jobId: string, focus: {tick: number; round_id?: string; player_id?: string}) => openReplay(focus, jobId), [openReplay]);
 
   const topbarActions = (
@@ -418,12 +432,15 @@ export default function App({onShowEntrance, launch, onLaunchHandled, homeOpen}:
   );
 
   return (
-    <div className="app-shell" data-workspace={tab}>
+    <div className={"app-shell" + (continuous ? " story-shell" : "")} data-workspace={tab}>
       <a className="skip-link" href="#main">{lang === 'zh' ? '跳到主要内容' : 'Skip to main content'}</a>
-      <WorkspaceNav onHome={showHome} tab={tab} onSelect={setTab} onSettings={() => setShowSettings(true)} />
+      {continuous ? <StoryNav onSettings={() => setShowSettings(true)} onJump={setTab}/>
+        : <WorkspaceNav onHome={showHome} tab={tab} onSelect={setTab} onSettings={() => setShowSettings(true)} />}
       <div className="app-body">
         <TopBar title={t(tab === 'overview' ? 'nav.matches' : 'nav.' + tab)}>{topbarActions}</TopBar>
         <main tabIndex={-1} id="main" className="page">
+          {continuous && <StoryOpening jobs={matches} loaded={jobsLoaded} result={result} active={active}
+            onSelect={setActive} onAnalysis={openAnalysis} onLibrary={()=>setTab('overview')}/>}
           {(error || notice) && <div className="page-alerts">
           {error && <Callout tone="danger" title={lang === 'zh' ? '操作没有完成' : 'The action did not complete'} action={<><button type="button" onClick={() => setError('')}>{t('common.close')}</button><button type="button" className="primary" onClick={() => window.location.reload()}>{t('common.retry')}</button></>}>{error}</Callout>}
           {notice && <Callout tone="ok" action={<button type="button" onClick={() => setNotice('')}>{t('common.close')}</button>}>{notice}</Callout>}
@@ -451,9 +468,9 @@ export default function App({onShowEntrance, launch, onLaunchHandled, homeOpen}:
           {resultLoading && tab !== 'overview' && <div className="page-loading" role="status" aria-live="polite"><Spinner label={t('common.loading')} /></div>}
 
           {(
-            <div hidden={tab !== 'overview'}>
+            <StoryChapter id="overview" continuous={continuous} hidden={!continuous && tab !== 'overview'} eager>
             <Overview
-              reportLoading={resultLoading} libraryVisit={libraryVisit} result={result} jobs={libraryJobs} jobsLoaded={jobsLoaded} active={active} modules={modules}
+              continuous={continuous} reportLoading={resultLoading} libraryVisit={libraryVisit} result={result} jobs={libraryJobs} jobsLoaded={jobsLoaded} active={active} modules={modules}
               onSelectJob={setActive}
               onOpenAnalysis={openAnalysis}
               onOpenReplay={() => { setPanel('2d'); setTab('replay'); }}
@@ -462,14 +479,15 @@ export default function App({onShowEntrance, launch, onLaunchHandled, homeOpen}:
               onOpenConfig={openConfig}
               technicalDetails={prefs.technicalDetails}
               mapNames={mapNames} mapFilter={mapFilter} onMapFilter={changeMap}
-              importPanel={<BatchImport hidden={tab !== 'overview'} config={config()} jobs={jobs} onCancelJob={cancelJob} onRetryJob={id => retryJob(id)} onConfig={() => setShowParams(true)} onCreated={onCreated} importFiles={importFiles} onFilesHandled={() => setImportFiles(undefined)} />}
+              importPanel={<BatchImport hidden={!continuous && tab !== 'overview'} config={config()} jobs={jobs} onCancelJob={cancelJob} onRetryJob={id => retryJob(id)} onConfig={() => setShowParams(true)} onCreated={onCreated} importFiles={importFiles} onFilesHandled={() => setImportFiles(undefined)} />}
             />
-            </div>
+            </StoryChapter>
           )}
-
+          {continuous && <RoundLedger result={result} onRound={rid=>openAnalysis({round:rid})}/>}
+          {continuous && <MethodIndex modules={modules} result={result}/>}
           <React.Suspense fallback={<Spinner label={t('common.loading')} />}>
-          {tab === 'analysis' && (
-            result && !resultLoading && modules.length ? (
+          {(continuous || tab === 'analysis') && <StoryChapter id="analysis" continuous={continuous}>
+            {result && !resultLoading && modules.length ? (
               <MemoAnalysis
                 key={active}
                 result={result} job={job} active={active} modules={modules}
@@ -477,7 +495,7 @@ export default function App({onShowEntrance, launch, onLaunchHandled, homeOpen}:
                 player={player} onPlayer={setPlayer}
                 round={round} onRound={setRound}
                 scopeMode={scopeMode} onScope={setScopeMode}
-                prefs={prefs}
+                restoreInitialSection={!continuous} prefs={prefs}
                 onOpenConfig={openConfig}
                 onReplay={openReplay}
                 onRerun={onRerun}
@@ -489,23 +507,24 @@ export default function App({onShowEntrance, launch, onLaunchHandled, homeOpen}:
                 <p>{job ? (lang === 'zh' ? '任务需要先成功或部分完成，才能查看分析。' : 'The job must finish successfully or partially before analysis is available.') : (lang === 'zh' ? '先在比赛库选择一场已完成任务，或上传新的 demo。' : 'Choose a finished match in Matches, or import a new demo.')}</p>
               </EmptyState>
             )))
-          )}
+          }</StoryChapter>}
 
-          {tab === 'replay' && (result ? (
-            <Replay obscured={homeOpen} key={active} jobId={active} result={result} focus={replayFocus?.jobId === active ? replayFocus : undefined} panel={panel || '2d'} onPanel={setPanel} onSelectPlayer={setPlayer} onOpenJob={(id, focus) => openReplay(focus, id)} />
+          {(continuous || tab === 'replay') && <StoryChapter id="replay" continuous={continuous}>{result ? (
+            <Replay syncRoute={!continuous || (tab === 'replay' && replayVisible)} obscured={homeOpen || (continuous && !replayVisible)} key={active} jobId={active} result={result} focus={replayFocus?.jobId === active ? replayFocus : undefined} panel={panel || '2d'} onPanel={setPanel} onSelectPlayer={setPlayer} onOpenJob={(id, focus) => openReplay(focus, id)} />
           ) : (!resultLoading && (
             <EmptyState icon="play" title={lang === 'zh' ? '先选择一场已完成比赛' : 'Choose a finished match first'} actions={<button type="button" onClick={() => setTab('overview')}>{t('nav.matches')}</button>}>
               <p>{lang === 'zh' ? '先打开一场已完成的比赛，再回到回放。' : 'Open a finished match, then return to replay.'}</p>
             </EmptyState>
-          )))}
+          ))}</StoryChapter>}
 
-          {tab === 'profiles' && (
+          {continuous && <RecordLabel result={result}/>}
+          {(continuous || tab === 'profiles') && <StoryChapter id="profiles" continuous={continuous}>
             <MemoProfiles showFullCoverage={prefs.fullCoverage} technicalDetails={prefs.technicalDetails} jobId={active} result={result} currentPlayer={player}
               onOpenJob={openJobFromProfile}
               onReplay={openReplayFromProfile} />
-          )}
+          </StoryChapter>}
 
-          {tab === 'jobs' && (
+          {(continuous || tab === 'jobs') && <StoryChapter id="jobs" continuous={continuous}>
             <Jobs
               jobs={visibleJobs} allJobs={jobs} active={active} result={result}
               onSelect={setActive}
@@ -516,9 +535,10 @@ export default function App({onShowEntrance, launch, onLaunchHandled, homeOpen}:
               aggregate={aggregate} setAggregate={setAggregate}
               fullCoverage={prefs.fullCoverage} technicalDetails={prefs.technicalDetails}
             />
-          )}
+          </StoryChapter>}
 
           </React.Suspense>
+          {continuous && <><ReviewNotes job={job} result={result}/><StoryEnd/></>}
           <footer className="app-footer">
             <button type="button" className="ghost" onClick={showHome}>{lang === 'zh' ? '返回主页' : 'Home'}</button>
             <a href="/fonts/harmonyos/LICENSE.txt" target="_blank" rel="noreferrer">HarmonyOS Sans · OFL</a>
@@ -529,7 +549,13 @@ export default function App({onShowEntrance, launch, onLaunchHandled, homeOpen}:
         </main>
       </div>
 
-      <SettingsDialog open={showSettings} prefs={prefs} onChange={appearance.setPrefs} onClose={() => setShowSettings(false)} onShowEntrance={showHome} modules={modules} />
+      <SettingsDialog open={showSettings} prefs={prefs} onChange={next=>{
+        if (next.layout !== prefs.layout) {
+          if (continuous) setTabState(correspondingModule());
+          else scrollToStory(tab);
+        }
+        appearance.setPrefs(next);
+      }} onClose={() => setShowSettings(false)} onShowEntrance={showHome} modules={modules} />
 
       <ParamsDialog open={showParams} onClose={() => setShowParams(false)} modules={modules}
         selectedModules={selectedModules} onToggle={toggleModule} params={params} onParams={setParams}

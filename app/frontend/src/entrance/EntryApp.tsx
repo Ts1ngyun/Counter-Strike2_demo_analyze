@@ -1,3 +1,4 @@
+import {initialPreferences} from '../theme/appearance';
 import React, {useEffect, useState} from 'react';
 import Entrance, {type Launch} from './Entrance';
 import {I18nProvider, useI18n} from '../i18n';
@@ -8,7 +9,8 @@ function initialHome() {
   const query = new URLSearchParams(location.search);
   if (query.has('view') || query.has('job')) return false;
   if (query.has('intro')) return query.get('intro') === 'on';
-  try { return localStorage.getItem('demo-lab.start-workspace') !== 'yes'; } catch { return true; }
+  if (initialPreferences().layout === 'continuous') return false;
+  try { return localStorage.getItem('demo-lab.start-workspace') === 'no'; } catch { return false; }
 }
 
 function Entry() {

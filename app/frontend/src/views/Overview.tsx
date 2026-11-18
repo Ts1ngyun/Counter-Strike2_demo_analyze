@@ -66,13 +66,14 @@ function readLibrarySettings() {
 }
 
 export default function Overview({
-  result, jobs, jobsLoaded, active, modules, libraryVisit, reportLoading,
+  continuous=false, result, jobs, jobsLoaded, active, modules, libraryVisit, reportLoading,
   onSelectJob, onOpenAnalysis, onOpenReplay, onOpenJobs,
   onCancel, onRetry, onOpenConfig, technicalDetails, importPanel, mapNames, mapFilter, onMapFilter,
 }: {
   result: Result | null;
   jobs: Job[];
   jobsLoaded: boolean;
+  continuous?: boolean;
   libraryVisit: number;
   reportLoading: boolean;
   active: string;
@@ -161,10 +162,10 @@ export default function Overview({
   const heading = <header className="library-heading">
     <div><h1>{T('比赛工作台','Match workspace')}</h1>
       <p>{jobsLoaded ? readyCount : '—'} {T('场可复盘','ready for review')} · {jobsLoaded ? pending.length : '—'} {T('个任务进行中','jobs in progress')}</p></div>
-    <div className="workspace-switch">
+    {!continuous && <div className="workspace-switch">
       <button aria-pressed={!viewingReport} onClick={() => setView('library')}>{T('比赛库','Library')}</button>
       <button disabled={!result} aria-busy={reportLoading} aria-pressed={viewingReport} onClick={() => setView('report')}>{reportLoading ? t('common.loading') : T('比赛报告','Match report')}</button>
-    </div>
+    </div>}
   </header>;
 
   const library = (
@@ -261,7 +262,7 @@ export default function Overview({
   return (
     <div className="library-workspace">
       {heading}
-      <div hidden={viewingReport} className="library-browser">
+      <div hidden={!continuous && viewingReport} className="library-browser">
         <div className="intake-column">{importPanel}
           {result && <section className="review-shortcuts">
             <span>{T('当前比赛','Current match')}</span><h2>{mapLabel(mapName)}</h2>
@@ -272,7 +273,7 @@ export default function Overview({
         </div>
         {library}
       </div>
-      {viewingReport && result &&
+      {(continuous || viewingReport) && result &&
       <div className="dossier-main">
         <section className="match-report" key={active}>
           <div className="match-hero">

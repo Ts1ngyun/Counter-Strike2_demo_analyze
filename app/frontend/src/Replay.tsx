@@ -21,8 +21,8 @@ async function request(path: string, options?: RequestInit) {
 }
 const finite = (n: any): n is number => typeof n === 'number' && Number.isFinite(n);
 
-export function Replay({obscured, jobId, focus, panel, onPanel, onSelectPlayer, result, onOpenJob}: {
-  obscured?: boolean; jobId: string; focus?: ReplayFocus; panel: string; onPanel: (panel: Panel) => void; onSelectPlayer?: (id: string) => void; result?: Result | null; onOpenJob?: (jobId: string, focus: ReplayFocus) => void;
+export function Replay({syncRoute=true, obscured, jobId, focus, panel, onPanel, onSelectPlayer, result, onOpenJob}: {
+  syncRoute?: boolean; obscured?: boolean; jobId: string; focus?: ReplayFocus; panel: string; onPanel: (panel: Panel) => void; onSelectPlayer?: (id: string) => void; result?: Result | null; onOpenJob?: (jobId: string, focus: ReplayFocus) => void;
 }) {
   const {t, lang} = useI18n();
   const [retry, setRetry] = useState(0);
@@ -103,7 +103,7 @@ export function Replay({obscured, jobId, focus, panel, onPanel, onSelectPlayer, 
   }, [focus, meta]);
 
   useEffect(() => {
-    if (!meta) return;
+    if (!meta || !syncRoute) return;
     try {
       const u = new URLSearchParams(window.location.search);
       for (const key of ['section', 'scope', 'module', 'evidence']) u.delete(key);
@@ -115,7 +115,7 @@ export function Replay({obscured, jobId, focus, panel, onPanel, onSelectPlayer, 
       if (panel && panel !== '2d') u.set('panel', panel); else u.delete('panel');
       window.history.replaceState(null, '', window.location.pathname + (u.toString() ? '?' + u.toString() : ''));
     } catch {}
-  }, [meta, jobId, tick, round, selected, panel, focus]);
+  }, [meta, jobId, tick, round, selected, panel, focus, syncRoute]);
 
   useEffect(() => {
     if (!round) return;

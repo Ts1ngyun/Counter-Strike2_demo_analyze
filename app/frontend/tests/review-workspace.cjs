@@ -10,7 +10,10 @@ async function verify() {
     const page = await browser.newPage({viewport:{width:1366,height:768}});
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
-    await page.addInitScript(() => localStorage.setItem('cs2.language.v1','en'));
+    await page.addInitScript(() => {
+      localStorage.setItem('cs2.language.v1','en');
+      localStorage.setItem('demo-lab.appearance.v3',JSON.stringify({layout:'modular'}));
+    });
     await page.goto(origin + '/?intro=on');
     await page.locator('.home-match').first().waitFor();
     await page.locator('.home-actions button').last().click();
