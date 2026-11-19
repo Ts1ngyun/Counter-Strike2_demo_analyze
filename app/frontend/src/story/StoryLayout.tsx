@@ -65,8 +65,23 @@ function currentChapter() {
   );
   return seen.at(-1)?.[0] || "base";
 }
-export function correspondingModule(): Tab {
-  switch (currentChapter()) {
+export function correspondingModule(active: Tab): Tab {
+  const activeRect = document.getElementById('story-' + active)?.getBoundingClientRect();
+  if (activeRect && activeRect.top < innerHeight && activeRect.bottom > 52) return active;
+  // The reading marker can still be in the preceding chapter while the user
+  // is already working on the map or timeline below it.
+  let visibleChapter = currentChapter();
+  let largest = 0;
+  for (const [id] of sections) {
+    const rect = document.getElementById('story-' + id)?.getBoundingClientRect();
+    if (!rect) continue;
+    const visible = Math.min(innerHeight, rect.bottom) - Math.max(0, rect.top);
+    if (visible > largest) {
+      largest = visible;
+      visibleChapter = id;
+    }
+  }
+  switch (visibleChapter) {
     case "analysis":
     case "methods":
     case "rounds":
@@ -108,25 +123,33 @@ export function StoryNav({
   const { lang, t } = useI18n();
   const [current, setCurrent] = useState("base");
   useEffect(() => {
-    let frame = 0;
+    const chapters = sections.map(([id]) => document.getElementById("story-" + id));
+    let offsets: number[] = [];
+    const update = () => {
+      const marker = scrollY + Math.min(innerHeight * 0.35, 210);
+      let index = offsets.length - 1;
+      while (index > 0 && offsets[index] > marker) index--;
+      setCurrent(sections[Math.max(0, index)][0]);
+    };
     const measure = () => {
-      frame = 0;
-      setCurrent(currentChapter());
+      offsets = chapters.map(el => el ? el.getBoundingClientRect().top + scrollY : Infinity);
+      update();
     };
-    const onScroll = () => {
-      if (!frame) frame = requestAnimationFrame(measure);
-    };
-    window.addEventListener("scroll", onScroll, { passive: true });
-    const ro = new ResizeObserver(onScroll);
-    ro.observe(document.body);
+    const observer = new ResizeObserver(measure);
+    chapters.forEach(el => el && observer.observe(el));
+    observer.observe(document.body);
     measure();
+    window.addEventListener("scroll", update, {passive:true});
     return () => {
       cancelJump?.();
-      cancelAnimationFrame(frame);
-      ro.disconnect();
-      window.removeEventListener("scroll", onScroll);
+      observer.disconnect();
+      window.removeEventListener("scroll", update);
     };
   }, []);
+  function jump(id: string) {
+    if (["overview", "analysis", "replay", "profiles", "jobs"].includes(id)) onJump(id as Tab);
+    else scrollToStory(id);
+  }
   return (
     <aside className="survey-rail">
       <button
@@ -136,18 +159,15 @@ export function StoryNav({
       >
         CS<span>/</span>2
       </button>
+      <select className="compact-navigation" value={current} aria-label={lang === 'zh' ? '长页章节' : 'Page chapters'} onChange={e=>jump(e.target.value)}>
+        {sections.map(([id, cn, en])=><option key={id} value={id}>{lang === 'zh' ? cn : en}</option>)}
+      </select>
       <nav aria-label={lang === "zh" ? "长页章节" : "Page chapters"}>
         {sections.map(([id, cn, en, icon]) => (
           <button
             key={id}
             aria-current={current === id ? "location" : undefined}
-            onClick={() =>
-              ["overview", "analysis", "replay", "profiles", "jobs"].includes(
-                id,
-              )
-                ? onJump(id as Tab)
-                : scrollToStory(id)
-            }
+            onClick={() => jump(id)}
           >
             <Icon name={icon as IconName} size={16} />
             <span>{lang === "zh" ? cn : en}</span>
@@ -181,10 +201,14 @@ export function StoryChapter({
 }) {
   const { t, lang } = useI18n();
   const ref = useRef<HTMLElement>(null);
-  const [visited, setVisited] = useState(false);
+  const [visited, setVisited] = useState(!continuous && !hidden);
   useEffect(() => {
     const el = ref.current;
-    if (!el || !continuous || eager || visited) return;
+    if (visited || eager || hidden || !el) return;
+    if (!continuous) {
+      setVisited(true);
+      return;
+    }
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (entry.isIntersecting) {
@@ -196,7 +220,7 @@ export function StoryChapter({
     );
     observer.observe(el);
     return () => observer.disconnect();
-  }, [continuous, eager, visited]);
+  }, [continuous, eager, visited, hidden]);
   const item = sections.find(([key]) => key === id)!;
   return (
     <section
@@ -207,7 +231,7 @@ export function StoryChapter({
       className={continuous ? "survey-tool" : "module-slot"}
     >
       <React.Suspense fallback={<Spinner label={t("common.loading")} />}>
-        {!continuous || visited || eager ? (
+        {(!continuous && !hidden) || visited || eager ? (
           children
         ) : (
           <div className="survey-placeholder">

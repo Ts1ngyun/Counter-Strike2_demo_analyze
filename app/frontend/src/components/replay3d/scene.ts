@@ -1,0 +1,88 @@
+import type {Obj} from '../../app/format';
+
+export type Point = {x: number; y: number; z: number};
+export type ScenePlayer = {
+  id: string;
+  name: string;
+  position: Point;
+  team: 2 | 3;
+  alive: boolean | null;
+  yaw: number | null;
+  pitch: number | null;
+  duck: number | null;
+  hp: number | null;
+  weapon: string | null;
+};
+export type Bounds = {min: Point; max: Point};
+export type Scene = {
+  map: {name: string; patch: string | null};
+  bounds: Bounds;
+  roundId: string;
+  tick: number;
+  sampleTick: number | null;
+  tickSeconds: number | null;
+  players: ScenePlayer[];
+};
+export type CameraMode = 'overview' | 'follow' | 'pov';
+export const finite = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
+const numberOrNull = (n: unknown) => finite(n) ? n : null;
+
+export function replayScene(meta: Obj, roundId: string, tick: number, sampleTick: number | null, rows: Obj[]): Scene {
+  const seen = new Set<string>();
+  const players: ScenePlayer[] = [];
+  for (const row of rows) {
+    const {X, Y, Z, team_num, player_id, is_alive} = row;
+    if (!player_id || !finite(X) || !finite(Y) || !finite(Z) || (team_num !== 2 && team_num !== 3)) continue;
+    const id = String(player_id);
+    if (seen.has(id)) continue;
+    seen.add(id);
+    players.push({
+      id, name: String(row.name || id), position: {x: X, y: Y, z: Z}, team: team_num,
+      alive: typeof is_alive === 'boolean' ? is_alive : null,
+      yaw: numberOrNull(row.yaw), pitch: numberOrNull(row.pitch), duck: numberOrNull(row.duck_amount),
+      hp: numberOrNull(row.health), weapon: typeof row.active_weapon_name === 'string' ? row.active_weapon_name : null,
+    });
+  }
+  const b = meta.bounds;
+  const bounds = b && [b.x_min,b.x_max,b.y_min,b.y_max,b.z_min,b.z_max].every(finite)
+    && b.x_min <= b.x_max && b.y_min <= b.y_max && b.z_min <= b.z_max
+    ? {min: {x: b.x_min, y: b.y_min, z: b.z_min}, max: {x: b.x_max, y: b.y_max, z: b.z_max}}
+    : {min: {x: -2400, y: -2400, z: -100}, max: {x: 2400, y: 2400, z: 100}};
+  return {roundId, tick, sampleTick, tickSeconds: numberOrNull(meta.tick_seconds), map: {name: meta.map_name || '', patch: meta.patch_version || null}, bounds, players};
+}
+
+export type SpatialEvent = {position: Point; color: number; source: 'event' | 'subject'; key: string};
+export function spatialEvents(events: Obj[], tick: number): SpatialEvent[] {
+  const marks: SpatialEvent[] = [];
+  for (const e of events) {
+    if (!finite(e.tick) || e.tick > tick) continue;
+    const own = [e.x, e.y, e.z].every(finite);
+    const position = own ? {x: e.x, y: e.y, z: e.z} : e.subject_position;
+    if (!position || ![position.x, position.y, position.z].every(finite)) continue;
+    const color = e.event_name === 'player_death' ? 0xff7268 :
+      e.event_name === 'smokegrenade_detonate' ? 0x91d2cc :
+      e.event_name === 'flashbang_detonate' ? 0xfff2ae : 0xffad53;
+    marks.push({key: String(e.event_id), position, source: own ? 'event' : 'subject', color});
+  }
+  return marks;
+}
+
+export type ProjectileTrack = {
+  entity_id: number;
+  grenade_type: string;
+  thrower_id: string | null;
+  samples: [number, number, number, number][];
+};
+export type ProjectileData = {status: 'ready' | 'unavailable'; reason?: string; tracks: ProjectileTrack[]};
+export function tailSamples(track: ProjectileTrack, tick: number, windowTicks: number) {
+  const a = track.samples;
+  if (!a.length || tick < a[0][0] || tick > a[a.length - 1][0]) return [];
+  let lo = 0, hi = a.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (a[mid][0] <= tick) lo = mid + 1; else hi = mid;
+  }
+  let first = lo - 1;
+  while (first > 0 && a[first - 1][0] >= tick - windowTicks) first--;
+  return a.slice(first, lo);
+}

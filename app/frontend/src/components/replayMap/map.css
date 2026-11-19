@@ -1,0 +1,8 @@
+.replay-map-layer { min-width: 0; font-size: .8rem; }
+.replay-map-layer details { border-top: 1px solid var(--border, #43474b); }
+.replay-map-layer summary { cursor: pointer; padding: .6rem .2rem; }
+.replay-map-meta { margin-inline-start: .75rem; opacity: .75; font-variant-numeric: tabular-nums; }
+.replay-map-options { display: flex; flex-wrap: wrap; align-items: end; gap: .55rem .85rem; padding: .4rem 0; }
+.replay-map-options label { display: grid; gap: .2rem; min-width: 0; }
+.replay-map-options input, .replay-map-options select { max-width: 100%; }
+.replay-map-layer p { margin: .35rem 0; line-height: 1.5; }

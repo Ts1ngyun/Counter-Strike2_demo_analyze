@@ -1,4 +1,4 @@
-import {initialPreferences} from '../theme/appearance';
+import {initialPreferences, useAppearance} from '../theme/appearance';
 import React, {useEffect, useState} from 'react';
 import Entrance, {type Launch} from './Entrance';
 import {I18nProvider, useI18n} from '../i18n';
@@ -15,6 +15,7 @@ function initialHome() {
 
 function Entry() {
   const {t} = useI18n();
+  const appearance = useAppearance();
   const [home, setHome] = useState(initialHome);
   const [Workspace, setWorkspace] = useState<WorkspaceComponent>();
   const [error, setError] = useState('');
@@ -29,7 +30,7 @@ function Entry() {
   }, [home, Workspace, attempt]);
   function enter(target: Launch) { setLaunch(target); setHome(false); }
   return <>
-    {Workspace && <div hidden={home} inert={home}><Workspace launch={launch} onLaunchHandled={() => setLaunch(undefined)} onShowEntrance={() => setHome(true)} homeOpen={home}/></div>}
+    {Workspace && <div hidden={home} inert={home}><Workspace appearance={appearance} launch={launch} onLaunchHandled={() => setLaunch(undefined)} onShowEntrance={() => setHome(true)} homeOpen={home}/></div>}
     {!Workspace && !home && (error ? <p role="alert">{error} <button onClick={()=>{setError('');setAttempt(v=>v+1)}}>{t('common.retry')}</button></p> : <p role="status">{t('common.loading')}</p>)}
     {home && <Entrance onEnter={enter}/>}
   </>;

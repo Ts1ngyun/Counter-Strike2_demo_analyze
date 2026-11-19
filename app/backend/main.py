@@ -1,5 +1,6 @@
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Annotated
 from urllib.parse import urlparse
 import csv,io,json,hashlib,uuid,html,os,threading
 from fastapi import FastAPI,Request,HTTPException,UploadFile,File,Form
@@ -10,19 +11,27 @@ from .core.common import APP,DATA,read_json,dumps,clean
 from .core.registry import discover
 from .core.pipeline import validated_config
 from .core.context import AnalysisContext,TABLES
-from .services.results import load_result
+from .services.results import load_result, preview_metrics
 from .services.formulas import FORMULAS
 from .version import APP_VERSION
 from .services.match_eligibility import knife_only
 
+from .services.demo_catalog import DemoCatalog
+from .routers.demo_catalog import router as catalog_router
+
 @asynccontextmanager
 async def lifespan(app):
     scheduler=jobs.Scheduler();scheduler.start();app.state.scheduler=scheduler
+    app.state.catalog = DemoCatalog(DATA)
+    app.state.catalog.refresh()
     try:
         yield
     finally:
+        app.state.catalog.close()
         scheduler.close()
 app=FastAPI(title='CS2 Demo Evidence Lab',version=APP_VERSION,lifespan=lifespan)
+
+app.include_router(catalog_router)
 
 @app.middleware('http')
 async def local_only(request,call_next):
@@ -45,10 +54,6 @@ def side_team(side: str|None):
         return None
     return {'T': 2, 'CT': 3}.get(side)
 
-def round_number(round_id):
-    raw = str(round_id or '')
-    return int(raw[1:]) if raw.startswith('r') and raw[1:].isdigit() else None
-
 def public_job(j):
     out={k:v for k,v in j.items() if k not in ('source','result','config')}
     if j['result']:
@@ -60,6 +65,7 @@ def public_job(j):
 def health():return {'ok':True,'local_only':True,'version':APP_VERSION}
 @app.post('/api/shutdown')
 def shutdown():
+    app.state.catalog.close()
     app.state.scheduler.close()
     threading.Timer(.3,lambda:os._exit(0)).start()
     return {'stopped':True}
@@ -69,10 +75,12 @@ def modules():return list(discover().values())
 def formulas():return FORMULAS
 @app.get('/api/jobs')
 def get_jobs():return [public_job(j) for j in jobs.list_jobs()]
+@app.get('/api/jobs/{jid}')
+def job_status(jid: str):return public_job(require_job(jid))
 @app.get('/api/matches')
 def get_matches():return [public_job(j) for j in jobs.list_matches()]
 @app.post('/api/upload')
-async def upload(file:UploadFile=File(...),config:str=Form('{}'),duplicate_policy:str=Form('reuse')):
+async def upload(file:UploadFile=File(...),config:str=Form('{}'),duplicate_policy:str=Form('reuse'),expected_hash:Annotated[str|None,Form()]=None):
     if duplicate_policy not in ('reuse','reanalyze'):raise HTTPException(422,'重复文件处理方式无效')
     try:cfg=validated_config(json.loads(config))
     except Exception as e:raise HTTPException(422,str(e))
@@ -88,6 +96,7 @@ async def upload(file:UploadFile=File(...),config:str=Form('{}'),duplicate_polic
                 hasher.update(chunk);dest.write(chunk)
         if total<16:raise HTTPException(400,'文件为空或已截断')
         digest=hasher.hexdigest();target=uploads/(digest+'.dem');duplicate=target.exists()
+        if expected_hash is not None and digest != expected_hash:raise HTTPException(422,'所选文件与原录像的 SHA-256 不同，请选择同一份录像')
         if duplicate:temp.unlink()
         else:temp.replace(target)
         if duplicate_policy == 'reuse':
@@ -115,7 +124,11 @@ def result(jid:str):
     modules={}
     for mid,m in r['modules'].items():
         modules[mid]={**{k:v for k,v in m.items() if k not in ('evidence','metrics')},'evidence_count':len(m.get('evidence',[])),
-            'metrics':[{**metric,'evidence_count':len(metric['evidence_refs']),'evidence_refs':metric['evidence_refs'][:5]} for metric in m.get('metrics',[])]}
+            'metrics':preview_metrics(mid, m)}
+        review = m.get('details', {}).get('first_shot_review')
+        if review:
+            # Full episode rows stay in the export. The UI requests only its selected scope.
+            modules[mid]['details'] = {**m['details'], 'first_shot_review': {'version': review['version']}}
     return {**r,'modules':modules}
 @app.get('/api/jobs/{jid}/round-stats')
 def round_stats(jid:str,round_id:str|None=None,player:str|None=None,team:int|None=None,side:str|None=None):
@@ -139,7 +152,9 @@ def evidence_item(jid:str,module:str,evidence_id:str):
     player=next((p for p in r.get('players',[]) if str(p.get('player_id'))==str(row.get('player_id'))),{})
     return {'job_id':jid,'module_id':module,'evidence':row,'context':{
         'map_name':r.get('demo',{}).get('header',{}).get('map_name'),
-        'round_id':row.get('round_id'),'round_number':round_number(row.get('round_id')),
+        'round_id':row.get('round_id'),'round_number':round_row.get('round_number'),
+        'recorded_round_number':round_row.get('recorded_round_number'),
+        'round_number_basis':round_row.get('round_number_basis', 'recording_only'),
         'player_id':row.get('player_id'),'player_name':player.get('name'),
         'tick':row.get('tick'),'team':row.get('team'),
         'winner_side':round_row.get('winner_side',round_row.get('winner')),
@@ -258,8 +273,10 @@ def delete_upload(digest:str):
 from .routers.profiles import router as profiles_router
 app.include_router(profiles_router)
 from .routers.replay import router as replay_router
+from .routers.replay_maps import router as replay_maps_router
 from .routers.combat import router as combat_router
 app.include_router(replay_router)
+app.include_router(replay_maps_router)
 app.include_router(combat_router)
 from .routers.spatial import router as spatial_router
 app.include_router(spatial_router)

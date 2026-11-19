@@ -3,7 +3,7 @@ import json
 import math
 from fastapi import APIRouter, HTTPException, Query
 from ..services.results import load_result
-from ..services.spatial import aggregate, build_snapshot
+from ..services.spatial import aggregate, build_snapshot, map_source
 from .profiles import connect, require_profile
 from .replay import _result
 
@@ -39,16 +39,20 @@ def job_spatial(jid:str,player_id:str='',layer:str='fire',side:str='',round_id:s
     if player_id not in {str(p['player_id']) for p in players}: raise HTTPException(422,'玩家不在此 Demo 中')
     kwargs=filters(layer,side,round_id,z_min,z_max,bins,normalize,offset,limit,x_min,x_max,y_min,y_max)
     snap=build_snapshot(result,player_id)
-    out=response([{'snapshot':snap,'job_id':jid}],kwargs)
+    out=response([map_source(snap, jid, result.get('rounds'))],kwargs)
     out['players']=[{'player_id':str(p['player_id']),'name':p.get('name',p['player_id'])} for p in players]
     return out
 
 @router.get('/profiles/{profile_id}/spatial')
 def profile_spatial(profile_id:str,player_id:str='',group:str='',layer:str='fire',side:str='',round_id:str='',
+                    official_round:int|None=Query(None,ge=1),source_job:str='',
                     z_min:float|None=None,z_max:float|None=None,bins:int=Query(40,ge=8,le=256),
                     normalize:bool=False,offset:int=Query(0,ge=0,le=1000000),limit:int=Query(150,ge=1,le=300),
                     x_min:float|None=None,x_max:float|None=None,y_min:float|None=None,y_max:float|None=None):
     kwargs=filters(layer,side,round_id,z_min,z_max,bins,normalize,offset,limit,x_min,x_max,y_min,y_max)
+    if official_round is not None and round_id:
+        raise HTTPException(422,'正式回合号与内部编号不能同时筛选')
+    kwargs.update(official_round=official_round, source_job=source_job)
     with connect() as con:
         require_profile(con,profile_id)
         rows=sorted(con.execute('SELECT snapshot,job_id,player_id,saved FROM entries WHERE profile_id=? AND hidden=0',(profile_id,)).fetchall(), key=lambda r: r['saved'], reverse=True)
@@ -64,13 +68,14 @@ def profile_spatial(profile_id:str,player_id:str='',group:str='',layer:str='fire
         raise HTTPException(422,'所选玩家不在此存档中')
     for row in rows:
         if row['player_id']!=player_id: continue
-        snap=json.loads(row['snapshot']).get('spatial')
+        archive = json.loads(row['snapshot'])
+        snap = archive.get('spatial')
         if not snap or snap.get('status')!='ready': legacy+=1;continue
         key=snap.get('group')
         if not key: legacy+=1;continue
         g=groups.setdefault(key,{'group':key,'map_name':snap.get('map_name'),'patch_version':snap.get('patch_version'),'demos':0})
         g['demos']+=1
-        sources.append({'snapshot':snap,'job_id':row['job_id']})
+        sources.append(map_source(snap, archive.get('source_job_id') or row['job_id'], archive.get('rounds')))
     group=group or next(iter(groups),'')
     if group and group not in groups: raise HTTPException(422,'地图/版本分组不属于此玩家')
     out=response([s for s in sources if s['snapshot'].get('group')==group],kwargs)

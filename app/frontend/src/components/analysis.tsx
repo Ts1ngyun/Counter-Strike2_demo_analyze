@@ -1,8 +1,9 @@
 import React, {useMemo} from 'react';
-import type {Metric, Obj} from '../app/format';
+import type {Metric, Obj, Result} from '../app/format';
 import type {Lang} from '../i18n';
 import {L, useI18n} from '../i18n';
 import {serverText} from '../explain/serverText';
+import {Segmented} from '../ui/primitives';
 import {MetricStat, metricTitle, metricValue} from './metrics';
 
 export type Side = 'both' | 'T' | 'CT';
@@ -10,37 +11,68 @@ export const sideNum = (side: Side) => side === 'T' ? 2 : side === 'CT' ? 3 : nu
 
 export function SideSwitch({side, onChange, lang}: {side: Side; onChange: (side: Side) => void; lang: Lang}) {
   const {t} = useI18n();
-  return <div className="side-switch" role="group" aria-label={t('analysis.sideBasis')}>
-    {(['both','T','CT'] as Side[]).map(value => <button key={value} type="button" aria-pressed={side === value} className={side === value ? 'active' : ''} onClick={() => onChange(value)}>{value === 'both' ? t('common.both') : value === 'T' ? t('common.t') : t('common.ct')}</button>)}
-  </div>;
+  return <Segmented className="side-switch" label={t('analysis.sideBasis')} value={side}
+    onChange={value => onChange(value as Side)} options={[
+      {value: 'both', label: t('common.both')}, {value: 'T', label: t('common.t')}, {value: 'CT', label: t('common.ct')},
+    ]}/>;
+
+}
+
+export function RoundCoverageNote({coverage, lang}: {coverage: Result['round_coverage']; lang: Lang}) {
+  if (!coverage || coverage.status === 'continuous') return null;
+  if (coverage.status === 'unknown') return <p className="round-coverage-note">{L('比分记录不足，无法核对正式回合覆盖范围。','The available scores cannot verify which official rounds are covered.',lang)}</p>;
+  const missing = (coverage.gaps || []).map(([a,b]) => a === b ? 'R' + a : 'R' + a + '–R' + b).join(', ');
+  return <p className="round-coverage-note">{L(
+    `本次统计收录 ${coverage.recorded} 个回合（R${coverage.first}–R${coverage.last}）。${missing} 缺少可计入的回合记录。`,
+    `Statistics cover ${coverage.recorded} recorded rounds (R${coverage.first}–R${coverage.last}). No countable records for ${missing}.`,lang)}</p>;
+}
+
+function scoredNumber(round: Obj) {
+  const number = round.round_number_basis === 'scoreboard' ? round.round_number : round.score_after_total;
+  if (round.round_number_basis === 'recording_only' || !round.complete || round.score_delta !== 1 || !Number.isInteger(number) || number < 1) return null;
+  return number;
 }
 
 export function roundNumber(round: Obj) {
-  if (round.complete && round.score_delta === 1 && round.score_after_total > 0) return round.score_after_total;
-  return round.round_number || Number(String(round.round_id || '').replace(/^r/, '')) || '?';
+  return scoredNumber(round) ?? round.recorded_round_number ?? round.round_number ?? (Number(String(round.round_id || '').replace(/^r/, '')) || '?');
 }
 
-/** Display tag for an internal round id. Falls back to the id when the round list is unavailable. */
-/** Rounds outside the statistics get # so they never share a label with official R1, R2... */
+/** R denotes a verified scoreboard round. # denotes its place in the recording. */
+export function roundIndexLabel(round: Obj) {
+  return `${scoredNumber(round) != null ? 'R' : '#'}${roundNumber(round)}`;
+}
+
 export function roundCode(round: Obj) {
-  return `${round.complete ? 'R' : '#'}${roundNumber(round)}`;
+  return roundIndexLabel(round) + overtimeSuffix(round);
+}
+
+export function roundText(round: Obj, lang: Lang) {
+  const n = roundNumber(round);
+  return (scoredNumber(round) != null ? L(`回合 ${n}`, `Round ${n}`, lang)
+    : L(`录像内 #${n}`, `Recording #${n}`, lang)) + overtimeSuffix(round);
+}
+
+export function overtimeSuffix(round: Obj) {
+  return round.complete && Number.isInteger(round.overtime_period) && round.overtime_period > 0 ? ' · OT' + round.overtime_period : '';
 }
 
 export function roundTag(rounds: Obj[] | null | undefined, roundId: unknown) {
   const id = String(roundId ?? '');
   const round = rounds?.find(r => r.round_id === id);
-  return round ? roundCode(round) : id.replace(/^r0*/, 'R');
+  return round ? roundCode(round) : id;
+}
+
+export function roundWinner(round: Obj, lang: Lang): string {
+  const side = round.winner_side;
+  if (round.winner_clan) return [round.winner_clan, side].filter(Boolean).join(' · ');
+  if (side) return L(`${side} 胜 · 队名未知`, `${side} won · team name unknown`, lang);
+  return L('胜方未知', 'Winner unknown', lang);
 }
 
 export function RoundLabel({round, lang, compact = false}: {round?: Obj | null; lang: Lang; compact?: boolean}) {
   if (!round) return <span>{L('全部回合', 'All rounds', lang)}</span>;
-  const num = roundNumber(round);
-  const base = compact ? roundCode(round) : L(`回合 ${num}`, `Round ${num}`, lang);
-  if (!round.winner_clan) {
-    return <span className="round-label"><b>{base}</b><small className="unknown">{L('胜队未知', 'winner unknown', lang)}</small></span>;
-  }
-  const marker = round.winner_side ? ` · ${round.winner_side}` : '';
-  return <span className="round-label"><b>{base}</b><small>{round.winner_clan}{marker}</small></span>;
+  const base = compact ? roundCode(round) : roundText(round, lang);
+  return <span className="round-label"><b>{base}</b>{' · '}<small className={round.winner_clan ? undefined : 'unknown'}>{roundWinner(round, lang)}</small></span>;
 }
 
 export function RatingBadge({rating, swing, lang, label = true}: {rating?: number | null; swing?: number | null; lang: Lang; label?: boolean}) {

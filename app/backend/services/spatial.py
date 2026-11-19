@@ -5,7 +5,7 @@ from collections import Counter
 from pathlib import Path
 import duckdb
 import pandas as pd
-from ..core.common import DATA, fingerprint, read_json
+from ..core.common import DATA, fingerprint, official_round_numbers, read_json
 
 VERSION = 1
 MAX_POINTS = 100000
@@ -87,7 +87,17 @@ def build_snapshot(result, player_id):
         snapshot['reason'] = '事实不可用或字段不兼容，请重新解析并刷新存档'
     return snapshot
 
-def aggregate(sources, *, layer='fire', side='', round_id='', z_min=None, z_max=None,
+def map_source(snapshot, job_id, report_rounds):
+    """Number saved events by the scoreboard in the original report, including old archives."""
+    rows = report_rounds or []
+    numbers = official_round_numbers(rows)
+    names = next((r['team_names'] for r in rows if r.get('complete') and r.get('team_names')), {})
+    teams = sorted({str(value) for value in names.values() if value})
+    return {'snapshot': snapshot, 'job_id': job_id, 'teams': teams if len(teams) == 2 else [],
+            'round_numbers': numbers}
+
+
+def aggregate(sources, *, layer='fire', side='', round_id='', official_round=None, source_job='', z_min=None, z_max=None,
               bounds=None, bins=40, normalize=False, offset=0, limit=150):
     """Aggregate every matching point; only the inspection list is paginated."""
     ready = [s for s in sources if s['snapshot'].get('status')=='ready']
@@ -97,9 +107,22 @@ def aggregate(sources, *, layer='fire', side='', round_id='', z_min=None, z_max=
     if len({s['snapshot'].get('group') for s in ready}) != 1:
         raise ValueError('只能合并同一地图和已确认兼容版本的数据')
     all_points=[]; rounds=0; missing=0
+    known_rounds = Counter()
+    unnumbered = []
     for source in ready:
         snap=source['snapshot']
-        eligible = [r for r in snap.get('rounds',[]) if (not round_id or r['round_id']==round_id) and (not side or r['team']==int(side))]
+        numbers = source.get('round_numbers', {})
+        membership = snap.get('rounds', [])
+        for rid in dict.fromkeys(r['round_id'] for r in membership):
+            if rid in numbers:
+                known_rounds[numbers[rid]] += 1
+            else:
+                unnumbered.append({'round_id': rid, 'job_id': source.get('job_id'), 'demo_hash': snap.get('demo_hash')})
+        if source_job and source.get('job_id') != source_job:
+            continue
+        eligible = [r for r in membership if (not round_id or r['round_id'] == round_id)
+                    and (official_round is None or numbers.get(r['round_id']) == official_round)
+                    and (not side or r['team'] == int(side))]
         rounds += len(eligible)
         allowed={r['round_id'] for r in eligible}
         missing += sum(snap.get('missing_positions',{}).get(k,0) for k in (('throw','detonation') if layer=='utility' else (layer,)))
@@ -120,12 +143,16 @@ def aggregate(sources, *, layer='fire', side='', round_id='', z_min=None, z_max=
         counts[(min(bins-1,int(u*bins)),min(bins-1,int(v*bins)))]+=1
     factor=100/rounds if normalize and rounds else 1
     events=[{'layer':p[0],'tick':p[1],'round_id':p[2],'x':p[3],'y':p[4],'z':p[5],'team':p[6],'weapon':p[7],
-             'event_id':p[8],'job_id':s.get('job_id'),'player_id':s['snapshot']['player_id']} for p,s in all_points[offset:offset+limit]]
+             'event_id':p[8],'job_id':s.get('job_id'),'player_id':s['snapshot']['player_id'],
+             'official_round': s.get('round_numbers', {}).get(p[2]), 'demo_hash': s['snapshot'].get('demo_hash'),
+             'teams': s.get('teams', [])} for p,s in all_points[offset:offset+limit]]
     first=ready[0]['snapshot']
     return {'status':'ready','map_name':first.get('map_name'),'group':first.get('group'),'patch_version':first.get('patch_version'),
             'bounds':bounds,'bins':bins,'cells':[{'x':x,'y':y,'count':n,'value':n*factor if rounds or not normalize else None} for (x,y),n in sorted(counts.items())],
             'total':len(all_points),'clipped':clipped,'round_count':rounds,'normalized':normalize,'unit':'每百参战回合' if normalize else '事件数',
             'events':events,'offset':offset,'limit':limit,'has_more':offset+limit<len(all_points),
             'missing_positions_unfiltered':missing,'unavailable_sources':len(sources)-len(ready),'source_count':len(ready),
+            'numbered_rounds':[{'number':number,'sources':count} for number,count in sorted(known_rounds.items())],
+            'unnumbered_rounds':unnumbered,
             'rounds':sorted({r['round_id'] for s in ready for r in s['snapshot'].get('rounds',[])}),
             'inventories':[s['snapshot'].get('event_inventory',{}) for s in ready],'limitations':LIMITATIONS}

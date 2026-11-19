@@ -21,7 +21,7 @@
   padding-inline-start: 112px;
 }
 .story-shell.app-shell .page {
-  max-width: 1920px;
+  max-width: none;
   margin: 0 auto;
   padding: 0;
 }
@@ -406,4 +406,214 @@ html[data-motion="reduce"] .story-art *::after {
   .survey-rail {
     width: 138px;
   }
+}
+
+@scope (:root:not([data-theme="signal"])) {
+/* Continuous reading surface. The map and footage chapters retain a dark stage. */
+.story-shell .story-art {
+  --accent: inherit; --text: inherit; --muted: inherit; --display: var(--font-sans);
+  background: var(--bg); color: var(--text); color-scheme: inherit;
+}
+.story-shell .story-art .basecamp {
+  margin: clamp(10px, 1.5vw, 24px); border: 0; border-radius: 24px;
+  height: clamp(430px, 40cqw, 650px); min-height: 0; background: var(--surface);
+}
+.story-shell .story-art .base-art { animation: none; object-position: 61% 44%; }
+.story-shell .basecamp::after {
+  background: linear-gradient(90deg,#f7f7faf7 0%, #f7f7fae8 16%,#f7f7fa91 43%,transparent 70%);
+}
+.story-shell .basecamp .base-type { margin: 0 0 0 6%; max-width: min(53%,620px); color: #191b21; }
+.story-shell .base-type .hero-product { display: block; margin-bottom: 13px; font-size: clamp(16px,1.9cqw,26px); font-weight: 600; letter-spacing: -.035em; }
+.story-shell .story-art .base-type h1 {
+  font: 720 clamp(44px,5.7cqw,92px)/1.06 var(--font-sans); letter-spacing: -.055em; transform: none;
+}
+.story-shell .base-type p { margin: 14px 0 24px; font-size: clamp(14px,1.4cqw,20px); font-weight: 450; line-height: 1.5; }
+.story-shell .story-art .launch {
+  border: 0; border-radius: 99px; background: #0066cc; color: white;
+  box-shadow: none; padding: 11px 19px; min-height: 42px; font-weight: 580;
+}
+.story-shell .story-art .base-strip {
+  left: 6%; bottom: 6%; right: auto; padding: 0; min-height: 0;
+  background: transparent; color: #383d47; font: 500 12px/1.4 var(--font-sans); letter-spacing: 0;
+}
+.story-shell .base-strip .active-led { width: 7px; height: 7px; background: #197248; border-radius: 50%; }
+.story-shell .story-art .summary-ch { padding: clamp(32px,5cqw,76px) clamp(20px,5.2cqw,86px); }
+.story-shell .chapter-heading { align-items: center; gap: 12px; }
+.story-shell .chapter-heading h2 { font: 670 clamp(26px,3.2cqw,48px)/1.1 var(--font-sans); letter-spacing: -.04em; }
+.story-shell .story-art .profiles, .story-shell .story-art .fieldwork, .story-shell .story-art .journal { background: var(--surface); }
+.story-shell .story-art .calendar { background: var(--bg); }
+.story-shell .story-art :is(.planner,.week-sheet,.day-note,.dispatch-card) { border-color: var(--border); background: var(--surface); color: var(--text); }
+.story-shell .story-art .planner, .story-shell .story-art .dispatch-card { border-radius: var(--r-lg); overflow: hidden; }
+.story-shell .story-art .survey-score {
+  background: var(--surface-2); border: 1px solid var(--border); border-radius: 18px; color: var(--text);
+}
+.story-shell .story-art .spec-copy h3 { font-size: clamp(37px,5.5cqw,80px); font-weight: 680; }
+.story-shell .story-art .spec-copy dt, .story-shell .chapter-code { color: var(--muted); }
+.story-shell .story-art .choices { gap: 6px; }
+.story-shell .story-art .choices button {
+  margin: 0; padding: 7px 13px; min-height: 34px; border: 1px solid var(--border);
+  background: var(--surface-2); color: var(--text-2); border-radius: 18px; font-weight: 520;
+}
+.story-shell .story-art .choices button[aria-pressed=true] {
+  box-shadow: none; background: var(--accent-soft); border-color: var(--accent-border); color: var(--accent-ink);
+}
+.story-shell .story-art .line-button { color: var(--accent-ink); border-color: var(--border); }
+.story-shell .story-art :is(.survey-films,.lab,.endstation,.terrain) { background-color: #191b20; color: #f5f5f7; }
+.story-shell .story-art :is(.survey-films,.lab,.endstation,.terrain) .chapter-code { color: #b5bfce; }
+.story-shell .story-art .endstation .line-button { color: #f5f5f7; border-color: #636873; }
+.story-shell .survey-strip { gap: 8px; overflow: visible; }
+.story-shell .survey-strip .survey-cover {
+  opacity: 1; border-radius: 14px; background: #24272e; border: 1px solid #52565e; padding: 14px;
+}
+.story-shell .survey-strip .survey-cover[aria-pressed=true] { border-color: #80bdff; box-shadow: inset 0 0 0 1px #80bdff; }
+.story-shell .story-art .survey-method-plate { background: #1c293b; color: #d7e7fc; border-radius: var(--r-lg); }
+.story-shell .story-art .relief input { accent-color: #7bc2ff; }
+:root[data-theme=midnight] .story-shell .basecamp::after {
+  background: linear-gradient(90deg,#101419f7 0%,#101419df 22%,#10141962 58%,#10141915);
+}
+:root[data-theme=midnight] .story-shell .basecamp :is(.base-type,.base-strip) { color: #f5f5f7; }
+@media (max-width:820px) {
+  :root .survey-rail .survey-mark { padding: 4px; font-size: 22px; }
+  .story-shell .story-art .basecamp { height: clamp(405px,110cqw,500px); align-items: end; border-radius: 17px; }
+  .story-shell .basecamp::after { background: linear-gradient(0deg,#f9f9fb 0%,#f9f9fbf5 20%,#f9f9fb8c 55%,transparent 80%); }
+  :root[data-theme=midnight] .story-shell .basecamp::after { background: linear-gradient(0deg,#14171c 3%,#14171cee 26%,#14171c41 66%,transparent); }
+  .story-shell .basecamp .base-type { margin: 0 6% 54px; max-width: 90%; }
+  .story-shell .story-art .base-type h1 { font-size: clamp(36px,8.8cqw,55px); }
+  .story-shell .base-type p { margin: 9px 0 14px; }
+}
+}
+/* Only the short footage shelf stacks, in normal page scroll. */
+@media (max-width: 700px) and (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion=reduce]) .story-shell .survey-strip:has(> :nth-child(2)) {
+    display: grid; justify-content: stretch; gap: 16px;
+  }
+  :root:not([data-motion=reduce]) .story-shell .survey-strip .survey-cover {
+    position: sticky; top: 54px; width: 100%; max-width: none; transform: none;
+  }
+  :root:not([data-motion=reduce]) .survey-strip .survey-cover:nth-child(2) { top: 65px; }
+  :root:not([data-motion=reduce]) .survey-strip .survey-cover:nth-child(3) { top: 76px; }
+}
+
+/* The street and both players have independent frames so neither the headline
+   nor a changing viewport can crop a face. */
+.review-cover {
+  --cover-paper: #171a19;
+  --cover-ink: #faf9ed;
+  --cover-mark: #f5f62e;
+  display: grid;
+  grid-template-columns: minmax(0, 39fr) minmax(0, 61fr);
+  grid-template-rows: 1fr auto;
+  position: relative;
+  isolation: isolate;
+  background: var(--cover-paper);
+  color: var(--cover-ink);
+  min-height: clamp(345px, 66svh, 970px);
+}
+:root:not([data-theme=signal]) .review-cover {
+  --cover-paper: var(--surface);
+  --cover-ink: var(--text);
+  --cover-mark: var(--accent-ink);
+}
+.cover-copy {
+  min-width: 0;
+  align-self: center;
+  padding: clamp(22px, 4.1cqw, 146px);
+  padding-right: 0;
+}
+.cover-game {
+  display: inline-flex;
+  align-items: center;
+  gap: .9em;
+  color: var(--cover-mark);
+  font: 650 clamp(12px, .83cqw, 20px)/1.2 var(--font-label);
+  letter-spacing: .16em;
+  text-transform: uppercase;
+}
+.cover-game::before { content: ''; width: 1.9em; height: 3px; background: currentColor; }
+.cover-copy h1 { padding-block: clamp(12px, 1.7cqw, 34px) 0; }
+.cover-copy h1 b {
+  display: block;
+  font: 700 clamp(48px, 8.2cqw, 256px)/.88 SurveyDisplay, sans-serif;
+  letter-spacing: -.038em;
+}
+.cover-copy h1 span { display: block; margin-top: .36em; font: 750 clamp(24px, 2.7cqw, 74px)/1.16 var(--font-sans); }
+.cover-copy p {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  margin: 1em 0 1.5em;
+  font-size: clamp(14px, 1.06cqw, 24px);
+  opacity: .83;
+}
+.story-art .cover-copy .launch {
+  --focus: var(--cover-mark);
+  min-height: 44px; padding: .85em 1.45em; gap: 1.5em;
+  background: var(--cover-mark); color: var(--cover-paper);
+  border: 1px solid transparent; box-shadow: none;
+  font-size: clamp(14px, .95cqw, 21px);
+}
+@media (hover: hover) {
+  .story-art .cover-copy .launch:enabled:hover {
+    background: var(--cover-paper);
+    color: var(--cover-mark);
+    border-color: currentColor;
+    box-shadow: inset 0 0 0 1px currentColor;
+  }
+}
+.story-art .cover-copy .launch:enabled:active {
+  background: var(--cover-ink);
+  color: var(--cover-paper);
+  border-color: currentColor;
+  box-shadow: inset 0 0 0 2px currentColor;
+}
+.cover-scene {
+  position: relative;
+  overflow: hidden;
+  min-width: 0;
+  background-color: #504b37;
+  background-image: repeating-linear-gradient(135deg, transparent 0 30px, #ffffff0c 31px 32px);
+  clip-path: polygon(10% 0,100% 0,100% 100%,0 100%);
+}
+.cover-scene img { position: absolute; }
+.cover-street { inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 54% 54%; }
+.cover-players {
+  inset: 5% 8% auto auto;
+  width: 67%; height: 90%; object-fit: contain;
+  filter: drop-shadow(-5px 9px 4px #25180755);
+}
+.cover-status {
+  grid-column: 1 / -1; display: flex; align-items: center; gap: 10px;
+  padding: 10px clamp(20px, 4.1cqw, 146px); border-block: 1px solid #73746966;
+  font: 550 12px/1.4 var(--font-label);
+}
+.cover-status > span:last-child { border-left: 1px solid #828277; padding-left: 12px; }
+.cover-status .active-led { background: var(--cover-mark); }
+
+@container (min-width: 2100px) {
+  .review-cover { grid-template-columns: 35fr 65fr; }
+  .cover-players { object-position: 58% center; }
+}
+@container (max-width: 620px) {
+  .review-cover {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto clamp(160px, 32svh, 275px) auto;
+    min-height: 0;
+  }
+  .cover-copy { padding: 20px 6% 22px; }
+  .cover-copy h1 { padding-top: 10px; }
+  .cover-copy h1 b { font-size: clamp(56px, 14cqw, 78px); }
+  .cover-copy h1 span { font-size: 24px; margin-top: 5px; }
+  .cover-copy p { margin: 8px 0 12px; }
+  .cover-scene { clip-path: none; }
+  .cover-players { inset-inline-end: 13%; width: 62%; }
+}
+@media (max-height: 600px) and (min-width: 621px) {
+  .review-cover { min-height: 0; }
+  .cover-copy { padding-block: 18px; }
+  .cover-copy h1 { padding-top: 8px; }
+  .cover-copy h1 b { font-size: clamp(46px, 7cqw, 84px); }
+  .cover-copy h1 span { font-size: 25px; }
+  .cover-copy p { margin: 8px 0 12px; }
 }

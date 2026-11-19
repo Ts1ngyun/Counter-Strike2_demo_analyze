@@ -1,0 +1,294 @@
+import * as T from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {ActorKit} from './actors';
+import {ReplayEffects} from './effects';
+import {WallIndex} from './walls';
+import type {Bounds, CameraMode, ProjectileTrack, Scene, ScenePlayer, SpatialEvent} from './scene';
+
+type Actor = ReturnType<ActorKit['make']> & {button: HTMLButtonElement; name: HTMLSpanElement; player: ScenePlayer};
+type Snapshot = {
+  scene: Scene; selected: string; mode: CameraMode; names: boolean;
+  events: SpatialEvent[]; tracks: ProjectileTrack[]; windowTicks: number;
+};
+const world = (p: ScenePlayer) => new T.Vector3(p.position.x,p.position.z,-p.position.y);
+const radians = T.MathUtils.degToRad;
+const orbitVector = new T.Vector3(.42, 1.08, 1).normalize();
+const orbitFov = 41;
+
+export class ReplayStage {
+  readonly canvas = document.createElement('canvas');
+  private labels = document.createElement('div');
+  private renderer: T.WebGLRenderer;
+  private scene = new T.Scene();
+  private camera = new T.PerspectiveCamera(orbitFov, 1, 3, 50000);
+  private drawCamera = new T.PerspectiveCamera();
+  private walls = new WeakMap<T.BufferGeometry,WallIndex>();
+  private controls: OrbitControls;
+  private kit = new ActorKit();
+  private effects = new ReplayEffects();
+  private actors = new Map<string,Actor>();
+  private grid = new T.GridHelper(16384, 64, 0x33484e, 0x33484e);
+  private layer: T.Group | null = null;
+  private current: Snapshot | null = null;
+  private lastCameraKey = '';
+  private followAnchor = new T.Vector3();
+  private overviewTouched = false;
+  private frame: number | null = null;
+  private width = 1;
+  private height = 1;
+  private observer: ResizeObserver;
+  private listeners = new AbortController();
+  private pointer: [number,number] | null = null;
+  private dead = false;
+  private raycaster = new T.Raycaster();
+  private projection = new T.Vector3();
+
+  constructor(private host: HTMLElement, private select: (id: string) => void, lost: () => void, label: string) {
+    this.canvas.className = 'replay3d-canvas';
+    this.canvas.tabIndex = 0;
+    this.canvas.setAttribute('role','region');
+    this.canvas.setAttribute('aria-label',label);
+    this.renderer = new T.WebGLRenderer({canvas: this.canvas, antialias: true, powerPreference:'high-performance'});
+    this.renderer.setPixelRatio(Math.min(1.65,window.devicePixelRatio || 1));
+    this.renderer.setClearColor(0x111b20);
+    this.labels.className = 'replay3d-labels';
+    host.append(this.canvas, this.labels);
+    this.controls = new OrbitControls(this.camera, this.canvas);
+    this.controls.minDistance = 70; this.controls.maxDistance = 42000;
+    this.controls.minPolarAngle = .025; this.controls.maxPolarAngle = Math.PI * .492;
+    this.controls.enableDamping = false; this.controls.zoomSpeed = 1.1;
+    this.controls.addEventListener('change',this.invalidate);
+    this.controls.addEventListener('start',this.touchCamera);
+    this.grid.material.transparent = true; this.grid.material.opacity = .38;
+    const sky = new T.HemisphereLight(0xfff2d9,0x83a0b2,1.8);
+    const sun = new T.DirectionalLight(0xfff4da,2.4); sun.position.set(-1000,2200,1200);
+    this.scene.add(sky,sun,this.grid,this.effects.group);
+    const signal = this.listeners.signal;
+    this.canvas.addEventListener('webglcontextlost',e => { e.preventDefault(); if (!this.dead) lost(); },{signal});
+    this.canvas.addEventListener('keydown',this.onKey,{signal});
+    this.canvas.addEventListener('pointerdown',e => {this.pointer = e.button === 0 ? [e.clientX,e.clientY] : null;},{signal});
+    this.canvas.addEventListener('pointercancel',() => {this.pointer = null;},{signal});
+    this.canvas.addEventListener('pointerup',this.pick,{signal});
+    this.observer = new ResizeObserver(this.resize); this.observer.observe(host); this.resize();
+  }
+
+  private resize = () => {
+    this.width = Math.max(1,this.host.clientWidth); this.height = Math.max(1,this.host.clientHeight);
+    this.camera.aspect = this.width / this.height;
+    this.camera.updateProjectionMatrix(); this.renderer.setSize(this.width,this.height,false);
+    if (this.current && this.current.mode === 'overview' && !this.overviewTouched) this.fit(this.current.scene.bounds);
+    this.invalidate();
+  };
+  private touchCamera = () => {this.overviewTouched = true;};
+  private invalidate = () => {
+    if (this.dead || this.frame !== null) return;
+    this.frame = requestAnimationFrame(() => {
+      this.frame = null;
+      this.camera.updateMatrixWorld();
+      this.drawCamera.copy(this.camera);
+      this.avoidWall();
+      this.drawCamera.updateMatrixWorld();
+      this.effects.sizeMarkers(this.drawCamera,this.height,this.host.dataset.camera === 'overview');
+      this.renderer.render(this.scene,this.drawCamera);
+      this.positionLabels();
+    });
+  };
+
+  setMap(layer: T.Group | null) {
+    if (this.layer === layer) {this.invalidate(); return;}
+    this.layer?.removeFromParent(); this.layer = layer;
+    if (layer) this.scene.add(layer);
+    this.invalidate();
+  }
+
+  update(s: Snapshot) {
+    this.current = s;
+    const keys = new Set(s.scene.players.map(p => p.id));
+    for (const [id, a] of this.actors) if (!keys.has(id)) {
+      a.group.removeFromParent(); a.button.remove(); this.actors.delete(id);
+    }
+    const focus = s.scene.players.find(p => p.id === s.selected);
+    const mode = s.mode === 'pov' && (!focus || focus.yaw === null || focus.alive === false) ? 'overview' :
+      s.mode === 'follow' && !focus ? 'overview' : s.mode;
+    this.host.dataset.camera = mode;
+    for (const player of s.scene.players) {
+      let actor = this.actors.get(player.id);
+      if (!actor) {
+        const button = document.createElement('button'), name = document.createElement('span');
+        button.type = 'button'; button.className = 'replay3d-tag'; name.className = 'replay3d-tag-name';
+        button.append(name); button.addEventListener('click',() => this.select(player.id));
+        button.dataset.player = player.id;
+        this.labels.append(button);
+        actor = {...this.kit.make(),button,name,player};
+        this.actors.set(player.id,actor); this.scene.add(actor.group);
+      }
+      const chosen = player.id === s.selected;
+      actor.player = player; actor.update(player,chosen);
+      actor.group.visible = !(mode === 'pov' && chosen);
+      actor.name.textContent = player.name;
+      actor.button.setAttribute('aria-label',player.name + ' · ' + (player.team === 2 ? 'T' : 'CT'));
+      actor.button.setAttribute('aria-pressed',String(chosen));
+      actor.button.dataset.side = String(player.team);
+      actor.button.dataset.life = player.alive === null ? 'unknown' : player.alive ? 'alive' : 'dead';
+    }
+    const count = this.effects.update(s.events,s.tracks,s.scene.tick,s.windowTicks);
+    this.host.dataset.projectiles = String(count);
+    this.host.dataset.spatialEvents = String(s.events.length);
+    this.grid.position.y = s.scene.bounds.min.z - 20;
+    const cameraKey = [s.scene.map.name,mode,mode === 'overview' ? '' : s.selected].join('|');
+    const reset = this.lastCameraKey !== cameraKey;
+    this.lastCameraKey = cameraKey;
+    this.controls.enabled = mode !== 'pov';
+    this.controls.enablePan = mode === 'overview';
+    this.grid.visible = mode !== 'pov';
+    const fov = mode === 'pov' ? 74 : orbitFov;
+    if (this.camera.fov !== fov) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); }
+    if (mode === 'overview' && reset) this.fit(s.scene.bounds);
+    if (focus && mode === 'follow') this.follow(focus,reset);
+    if (focus && mode === 'pov') this.pointOfView(focus);
+    this.invalidate();
+  }
+
+  private fit(b: Bounds) {
+    const center = new T.Vector3((b.min.x+b.max.x)/2,(b.min.z+b.max.z)/2,-(b.min.y+b.max.y)/2);
+    // Solve the perspective frustum inequalities for all eight corners; the fit stays
+    // anchored to match bounds even when individual players die, spawn or disappear.
+    const right = new T.Vector3().crossVectors(new T.Vector3(0,1,0),orbitVector).normalize();
+    const up = new T.Vector3().crossVectors(orbitVector,right).normalize();
+    const tan = Math.tan(radians(orbitFov)/2);
+    let distance = 280;
+    for (const x of [b.min.x,b.max.x]) for (const y of [b.min.y,b.max.y]) for (const z of [b.min.z,b.max.z+72]) {
+      const v = new T.Vector3(x,z,-y).sub(center);
+      distance = Math.max(distance,v.dot(orbitVector) + Math.max(Math.abs(v.dot(right))/(tan*this.camera.aspect),Math.abs(v.dot(up))/tan));
+    }
+    this.controls.target.copy(center);
+    this.camera.position.copy(center).addScaledVector(orbitVector,distance*1.06);
+    this.controls.update(); this.overviewTouched = false;
+  }
+
+  private follow(p: ScenePlayer, reset: boolean) {
+    const next = world(p); next.y += 35;
+    if (reset) {
+      const yaw = radians(p.yaw ?? 0);
+      this.controls.target.copy(next);
+      this.camera.position.copy(next).add(new T.Vector3(-280*Math.cos(yaw)+90*Math.sin(yaw),180,280*Math.sin(yaw)+90*Math.cos(yaw)));
+    } else {
+      const delta = next.clone().sub(this.followAnchor);
+      this.controls.target.add(delta); this.camera.position.add(delta);
+    }
+    this.followAnchor.copy(next); this.controls.update();
+  }
+
+  private avoidWall() {
+    if (this.host.dataset.camera !== 'follow' || this.layer?.userData.mode !== 'collision') return;
+    const target = this.controls.target;
+    const desired = this.camera.position.clone().sub(target);
+    const distance = desired.length();
+    if (distance < 1) return;
+    const surface = this.layer.children[0] as T.Mesh<T.BufferGeometry,T.ShaderMaterial> | undefined;
+    if (!surface?.geometry.index) return;
+    let index = this.walls.get(surface.geometry);
+    if (!index) {index = new WallIndex(surface.geometry); this.walls.set(surface.geometry,index);}
+    const cut = surface.material.uniforms?.cutHeight?.value ?? Infinity;
+    const direction = desired.normalize();
+    const free = (dir: T.Vector3, far: number) => index.clearance(target,dir,far,cut);
+    let length = free(direction,distance);
+    if (length >= distance) return;
+    let chosen = direction;
+    // Tight corners can put the nominal chase camera directly in a wall. Try
+    // neighboring shoulders before accepting a very close, unusable view.
+    if (length < 100) {
+      const orbit = new T.Vector3(0,1,0);
+      for (const angle of [.70,-.70,1.45,-1.45,Math.PI]) {
+        const alternative = direction.clone().applyAxisAngle(orbit,angle);
+        alternative.y = Math.max(.65,alternative.y); alternative.normalize();
+        const room = free(alternative,Math.min(distance,220));
+        if (room > length) {chosen = alternative; length = room;}
+        if (room > 130) break;
+      }
+    }
+    this.drawCamera.position.copy(target).addScaledVector(chosen,Math.max(2,length));
+    this.drawCamera.lookAt(target);
+  }
+
+  private pointOfView(p: ScenePlayer) {
+    this.camera.position.copy(world(p));
+    this.camera.position.y += 64 - 18*T.MathUtils.clamp(p.duck ?? 0,0,1);
+    const yaw = radians(p.yaw ?? 0), pitch = radians(T.MathUtils.clamp(p.pitch ?? 0,-89.9,89.9));
+    const direction = new T.Vector3(Math.cos(yaw)*Math.cos(pitch),-Math.sin(pitch),-Math.sin(yaw)*Math.cos(pitch));
+    this.camera.lookAt(this.camera.position.clone().add(direction));
+  }
+
+  reset() { if (this.current) { this.lastCameraKey = ''; this.update(this.current); } }
+  zoom(closer: boolean) {
+    if (!this.controls.enabled) return;
+    this.touchCamera();
+    const delta = this.camera.position.clone().sub(this.controls.target);
+    delta.setLength(T.MathUtils.clamp(delta.length()*(closer ? .78 : 1/.78), this.controls.minDistance,this.controls.maxDistance));
+    this.camera.position.copy(this.controls.target).add(delta); this.controls.update();
+  }
+  private onKey = (e: KeyboardEvent) => {
+    if (!this.controls.enabled || e.altKey || e.metaKey || e.ctrlKey) return;
+    const step = .12;
+    switch (e.key) {
+      case 'ArrowLeft': this.controls.rotateLeft(step); break;
+      case 'ArrowRight': this.controls.rotateLeft(-step); break;
+      case 'ArrowUp': this.controls.rotateUp(step); break;
+      case 'ArrowDown': this.controls.rotateUp(-step); break;
+      case '+': case '=': this.zoom(true); break;
+      case '-': this.zoom(false); break;
+      case 'Home': this.reset(); e.preventDefault(); e.stopPropagation(); return;
+      default: return;
+    }
+    this.touchCamera(); this.controls.update(); e.preventDefault(); e.stopPropagation();
+  };
+  private pick = (e: PointerEvent) => {
+    if (!this.pointer || Math.hypot(e.clientX - this.pointer[0],e.clientY - this.pointer[1]) > 4 || !this.controls.enabled) return;
+    this.pointer = null;
+    const rect = this.canvas.getBoundingClientRect();
+    this.raycaster.setFromCamera(new T.Vector2((e.clientX-rect.left)/rect.width*2-1,1-(e.clientY-rect.top)/rect.height*2),this.drawCamera);
+    const groups = Array.from(this.actors.values(),a => a.group);
+    for (const hit of this.raycaster.intersectObjects(groups,true)) {
+      let node: T.Object3D | null = hit.object;
+      while (node && node.visible && !groups.includes(node as T.Group)) node = node.parent;
+      if (!node || !node.visible) continue;
+      const actor = Array.from(this.actors.values()).find(a => a.group === node);
+      if (actor) {this.select(actor.player.id); return;}
+    }
+  };
+
+  private positionLabels() {
+    if (!this.current) return;
+    const {selected,names} = this.current;
+    const sorted = Array.from(this.actors.values()).sort((a,b) => Number(b.player.id === selected)-Number(a.player.id === selected));
+    const placed: {x:number;y:number;w:number}[] = [];
+    for (const {player,button} of sorted) {
+      const chosen = player.id === selected;
+      const v = this.projection.set(player.position.x,player.position.z+(player.alive === false ? 12 : 78),-player.position.y).project(this.drawCamera);
+      const x = (v.x*.5+.5)*this.width, y = (-v.y*.5+.5)*this.height;
+      const off = this.host.dataset.camera === 'pov' || Math.abs(v.z)>1 || x<6 || x>this.width-6 || y<18 || y>this.height-6;
+      button.hidden = off;
+      if (off) continue;
+      // Keep detached overview markers centered on their player. Only text is
+      // collapsed when two tags would collide; selecting a tag gives it priority.
+      const direction = x < this.width*.5 ? 'right' : 'left';
+      const w = Math.min(115,player.name.length*7+20);
+      const labelX = x+(direction === 'right' ? w/2 : -w/2);
+      const crowded = placed.some(p => Math.abs(p.y-y)<20 && Math.abs(p.x-labelX)<(p.w+w)/2);
+      const withText = chosen || names && !crowded;
+      button.dataset.text = String(withText); button.dataset.direction = direction;
+      button.style.left = x.toFixed(1)+'px'; button.style.top = y.toFixed(1)+'px';
+      if (withText) placed.push({x:labelX,y,w});
+    }
+  }
+
+  dispose() {
+    this.dead = true;
+    if (this.frame !== null) cancelAnimationFrame(this.frame);
+    this.observer.disconnect(); this.listeners.abort();
+    this.controls.dispose(); this.layer?.removeFromParent(); this.kit.dispose(); this.effects.dispose();
+    this.grid.geometry.dispose(); this.grid.material.dispose();
+    this.renderer.dispose(); this.renderer.forceContextLoss();
+    this.labels.remove(); this.canvas.remove(); this.actors.clear();
+  }
+}

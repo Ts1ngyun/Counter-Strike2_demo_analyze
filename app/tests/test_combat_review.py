@@ -129,3 +129,35 @@ def test_annotations_persist_and_do_not_cross_algorithm_version(tmp_path,monkeyp
     result['modules']['combat_review']['evidence'][0]['algorithm_version']='2.0-changed-length';path.write_text(json.dumps(result),encoding='utf8')
     assert client.get(url).json()['rows']==[]
     assert client.get('/api/jobs/missing/combat-annotations').status_code==404
+
+
+def test_first_shot_episodes_count_each_contact_cluster_once_and_keep_unknowns():
+    from backend.modules.combat_review.engagements import round_episodes, summarize
+    contacts = [event('player_hurt', 11), event('player_hurt', 13), event(tick=13),
+                event('player_hurt', 300), event('player_hurt', 540)]
+    missing = {**shot(302), 'pre_json': 'null'}
+    rows = round_episodes('r001', contacts, [shot(10), shot(12), missing, shot(900)], .01, params())
+    own = [row for row in rows if row['player_id'] == '1']
+    assert [(r['status'], r.get('tick'), r['team']) for r in own] == [
+        ('moving',10,2), ('unknown',302,2), ('no_shot',None,2)]
+    assert summarize(own) == {'eligible_count':3, 'evaluated_count':1, 'moving_count':1, 'unknown_count':2,
+                              'coverage':1/3, 'moving_rate':1.0, 'unknown_reasons':{'unknown':1,'no_shot':1}}
+    assert summarize([r for r in rows if r['player_id']=='2'])['moving_rate'] is None
+
+
+def test_first_shot_scope_and_old_results(monkeypatch):
+    from backend.routers import combat
+    from fastapi import HTTPException
+    from backend.modules.combat_review.engagements import report
+    old = {'details':{}}
+    monkeypatch.setattr(combat,'result',lambda jid: ({},old))
+    with pytest.raises(HTTPException) as exc:
+        combat.first_shot_review('job','p')
+    assert exc.value.status_code==409
+    rows = [dict(player_id='p',team=team,round_id=rid,status=state) for team,rid,state in
+            [(2,'r001','moving'),(3,'r002','ready'),(None,'r003','ambiguous')]]
+    old['details']['first_shot_review'] = report(rows,params())
+    assert combat.first_shot_review('job','p')['eligible_count']==3
+    assert combat.first_shot_review('job','p','T','r001')['moving_count']==1
+    assert combat.first_shot_review('job','p','CT','r001')['eligible_count']==0
+    assert combat.first_shot_review('job','other')['moving_rate'] is None

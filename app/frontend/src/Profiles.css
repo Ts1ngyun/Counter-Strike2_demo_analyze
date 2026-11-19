@@ -71,3 +71,9 @@
 
 .profile-toast { position: fixed; right: 24px; bottom: 24px; z-index: 150; display: flex; align-items: flex-start; gap: 14px; max-width: min(460px, 90vw); padding: 11px 12px 11px 14px; border-left: 3px solid var(--accent); background: var(--text); color: var(--bg); box-shadow: 0 12px 36px rgba(0,0,0,.22); font-size: 12px; line-height: 1.45; }
 .profile-toast button { border: 0; background: transparent; color: inherit; font-size: 18px; line-height: 1; padding: 0 2px; }
+
+.shooting-revision { margin-block: 14px; padding-block: 12px; border-block: 1px solid var(--border); }
+.shooting-revision h4 { margin: 0 0 8px; }
+.shooting-revision p { margin: 8px 0; }
+.shooting-revision dl > div { display: flex; flex-wrap: wrap; gap: 10px; }
+.shooting-revision dd { margin: 0; font-variant-numeric: tabular-nums; }

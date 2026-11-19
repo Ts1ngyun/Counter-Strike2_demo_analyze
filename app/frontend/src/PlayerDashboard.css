@@ -46,3 +46,21 @@
   .record-date-note { width: 100%; margin-left: 0; }
   .record-core { grid-template-columns: 1fr; }
 }
+
+.record-trends .section-head { flex-wrap: wrap; gap: 12px; }
+.trend-fields { display: flex; align-items: end; flex-wrap: wrap; gap: 10px; max-width: 100%; }
+.trend-fields .compact-field { min-width: 0; max-width: 100%; }
+.trend-fields select { width: 100%; max-width: 100%; }
+.trend-values { color: var(--muted); font-size: 12px; }
+.trend-values summary { cursor: pointer; }
+.trend-values ol { padding-inline-start: 24px; }
+.trend-values li { margin-block: 6px; }
+.trend-values li span + * { margin-inline-start: 12px; }
+
+@media (max-width: 560px) {
+  .record-trends .trend-fields { display: grid; width: 100%; grid-template-columns: minmax(0, 1fr); }
+  .record-chart text { font-size: 19px; }
+}
+
+.archive-missing-match, .archive-ability-repair { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-block: 4px; }
+.archive-ability-repair input { max-width: 100%; }

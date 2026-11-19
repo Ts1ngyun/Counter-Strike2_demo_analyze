@@ -4,7 +4,7 @@ import {Badge, Callout, EmptyState, Segmented} from '../ui/primitives';
 import Explain from '../explain/MetricExplain';
 import {exclusionText, formatNumber, metricDisplay, phaseText, statusText} from '../app/format';
 import type {Job, Metric, Obj, Result} from '../app/format';
-import {roundCode, roundNumber} from '../components/analysis';
+import {RoundCoverageNote, roundWinner, roundCode, roundIndexLabel, roundText} from '../components/analysis';
 import './overview.css';
 import {tr} from '../i18n';
 import {L, useI18n} from '../i18n';
@@ -80,7 +80,7 @@ export default function Overview({
   modules: Obj[];
   onSelectJob: (id: string) => void;
   onOpenAnalysis: OpenAnalysis;
-  onOpenReplay: () => void;
+  onOpenReplay: (round?: Obj, mode?: '2d' | '3d') => void;
   onOpenJobs: () => void;
   onCancel: () => void;
   onRetry: () => void;
@@ -130,6 +130,16 @@ export default function Overview({
   const metricFor = (playerId: string, metricId: string): Metric | null => coreMetrics.get(playerId + ':' + metricId) || null;
   const counts = result?.demo?.event_inventory?.counts || {};
   const includedRounds = result?.rounds?.filter(round => round.complete) || [];
+  const overtimeRounds = includedRounds.filter(r => r.overtime_period > 0).length;
+  const overtimeStarts = new Map<number, Obj>();
+  for (const round of includedRounds) {
+    const period = round.overtime_period;
+    if (Number.isInteger(period) && period > 0 && !overtimeStarts.has(period)) overtimeStarts.set(period, round);
+  }
+  function scoreboard(values: Obj | null | undefined) {
+    if (teams.length !== 2 || !values || !teams.every(t => Number.isInteger(values[t.name]))) return '';
+    return teams.map(t => values[t.name]).join('–');
+  }
   const excludedRounds = result?.rounds?.filter(round => !round.complete) || [];
   const players = result?.players || [];
   const mapName = result?.demo?.header?.map_name || '';
@@ -168,6 +178,17 @@ export default function Overview({
     </div>}
   </header>;
 
+  function openMatch(id: string) {
+    onSelectJob(id);
+    setView('report');
+  }
+  const favorite = (item: Job) => {
+    const key = item.demo_hash || item.id;
+    const saved = savedKeys.has(key);
+    const label = (saved ? T('取消收藏','Unsave') : T('收藏','Save')) + ' ' + item.filename;
+    return <button type="button" className="save-match" aria-label={label} aria-pressed={saved}
+      onClick={event => { event.stopPropagation(); toggleSaved(key); }}>{saved ? '★' : '☆'}</button>;
+  };
   const library = (
     <section className="library" aria-label={T('比赛库','Matches')}>
       <div className="library-head">
@@ -191,9 +212,9 @@ export default function Overview({
             <option value="pending">{T('进行中','In progress')}</option>
           </select>
         </label>
-        <select aria-label={T('比赛顺序','Match order')} value={oldest?'asc':'desc'} onChange={e=>setFilters({...filters,oldest:e.target.value==='asc'})}>
+        {layout === 'cards' && <select aria-label={T('比赛顺序','Match order')} value={oldest?'asc':'desc'} onChange={e=>setFilters({...filters,oldest:e.target.value==='asc'})}>
           <option value="desc">{T('最新优先','Newest first')}</option><option value="asc">{T('最早优先','Oldest first')}</option>
-        </select>
+        </select>}
         <button type="button" aria-pressed={savedOnly} onClick={()=>setFilters({...filters,savedOnly:!savedOnly})}>{T('只看收藏','Saved only')}</button>
         {(search || status!=='all' || savedOnly || oldest || mapFilter) && <button type="button" onClick={()=>{setFilters({...filters, search:'',status:'all',savedOnly:false,oldest:false});onMapFilter?.('')}}>{T('重置筛选','Reset filters')}</button>}
         {mapNames && mapNames.length > 1 && onMapFilter && (
@@ -215,13 +236,31 @@ export default function Overview({
         </EmptyState>
       )}
 
-      {Array.from(groups, ([date, matches]) => (
+      {layout === 'list' && <div className="match-list-scroll"><table className="match-list">
+        <thead><tr><th scope="col">{T('比赛 / 文件','Match / file')}</th>
+          <th scope="col" aria-sort={oldest ? 'ascending' : 'descending'}>
+            <button type="button" className="order-heading" onClick={() => setFilters(f => ({...f, oldest:!f.oldest}))}
+              title={oldest ? T('切换到最新优先','Sort newest first') : T('切换到最早优先','Sort oldest first')}>
+              {T('导入时间','Imported')}<span aria-hidden="true">{oldest ? '↑' : '↓'}</span>
+            </button>
+          </th><th scope="col">{T('状态','Status')}</th><th scope="col"><span className="sr-only">{T('收藏','Saved')}</span></th>
+        </tr></thead>
+        <tbody>{filtered.map(item => <tr key={item.id} className="match-list-row" data-current={item.id === active}
+          onClick={() => openMatch(item.id)}>
+          <td><button type="button" className="library-match" aria-pressed={item.id === active}
+            onClick={event => { event.stopPropagation(); openMatch(item.id); }}>
+            <b>{mapLabel(item.map_name)}</b><small>{item.filename}</small></button>
+            <small className="match-version">{item.analysis_count || 1} {T('版','versions')}{item.identity_status === 'unverified' && T(' · 身份待核',' · identity unverified')}</small></td>
+          <td className="match-date">{dayStamp(item.created)}<small>{clockStamp(item.created)}</small></td>
+          <td><Badge status={item.status}/></td><td>{favorite(item)}</td>
+        </tr>)}</tbody></table></div>}
+      {layout === 'cards' && Array.from(groups, ([date, matches]) => (
         <section className="library-group" key={date}>
           <div className="library-group-head"><span>{date}</span><i/><span>{matches.length} {T('份','matches')}</span></div>
           <div className={'library-matches ' + layout}>
             {matches.map(item => (
               <div className="library-file-row" key={item.id}>
-              <button type="button" className={'library-match' + (item.id === active ? ' active' : '')} key={item.id} aria-pressed={item.id === active} onClick={() => { onSelectJob(item.id); setView('report'); }}>
+              <button type="button" className={'library-match' + (item.id === active ? ' active' : '')} key={item.id} aria-pressed={item.id === active} onClick={() => openMatch(item.id)}>
 
                 <span className="match-code">{mapCode(item.map_name)}</span>
                 <span className="match-copy">
@@ -232,8 +271,7 @@ export default function Overview({
                 <Badge status={item.status} />
                 <Icon name="arrow-right" size={13} />
               </button>
-              <button type="button" className="save-match" aria-label={(savedKeys.has(item.demo_hash || item.id)?T('取消收藏','Unsave'):T('收藏','Save'))+' '+item.filename}
-                aria-pressed={savedKeys.has(item.demo_hash || item.id)} onClick={()=>toggleSaved(item.demo_hash || item.id)}>{savedKeys.has(item.demo_hash || item.id)?'★':'☆'}</button>
+              {favorite(item)}
               </div>
             ))}
           </div>
@@ -251,7 +289,7 @@ export default function Overview({
       {job && (
         <div className="library-selection">
           <span className="selection-copy"><strong>{job.filename}</strong><small>{job.error || t('status.' + job.status)}</small></span>
-          {result && <><button type="button" className="primary" onClick={() => onOpenAnalysis({scope: 'match'})}>{T('分析','Analyse')}</button><button type="button" onClick={onOpenReplay}>{T('回放','Replay')}</button></>}
+          {result && <><button type="button" className="primary" onClick={() => onOpenAnalysis({scope: 'match'})}>{T('分析','Analyse')}</button><button type="button" onClick={() => onOpenReplay()}>{T('回放','Replay')}</button><button type="button" onClick={() => onOpenReplay(undefined, '3d')}>{T('3D 回放','3D replay')}</button></>}
           {['queued', 'running'].includes(job.status) ? <button type="button" onClick={onCancel}>{T('取消','Cancel')}</button> : ['failed', 'cancelled'].includes(job.status) ? <button type="button" onClick={onRetry}>{T('重试','Retry')}</button> : null}
         </div>
       )}
@@ -267,7 +305,7 @@ export default function Overview({
           {result && <section className="review-shortcuts">
             <span>{T('当前比赛','Current match')}</span><h2>{mapLabel(mapName)}</h2>
             <p>{players.length} {T('名玩家','players')} · {includedRounds.length} {T('个正式回合','counted rounds')}</p>
-            <div><button onClick={()=>onOpenAnalysis({scope:'match'})}>{T('分析玩家','Analyse players')}</button><button onClick={onOpenReplay}>{T('查看回放','Open replay')}</button></div>
+            <div><button onClick={()=>onOpenAnalysis({scope:'match'})}>{T('分析玩家','Analyse players')}</button><button onClick={() => onOpenReplay()}>{T('查看回放','Open replay')}</button><button onClick={() => onOpenReplay(undefined, '3d')}>{T('3D 回放','3D replay')}</button></div>
           </section>}
           <button onClick={onOpenJobs}>{T('查看任务队列','View job queue')} <Icon name="arrow-right" size={14}/></button>
         </div>
@@ -290,7 +328,8 @@ export default function Overview({
                 <div>
                   <span className="eyebrow">FINAL SCORE / RECORDED</span>
                   <h2>{teams.length === 2 ? teams[0].name + ' vs ' + teams[1].name : mapLabel(mapName)}</h2>
-                  <p className="match-sub">{players.length} {T('名玩家','players')} · {includedRounds.length} {T('个完整正式回合','complete official rounds')} · {T('只统计通过边界检查的回合','only rounds passing boundary checks')}</p>
+                  <RoundCoverageNote coverage={result.round_coverage} lang={lang}/>
+                  <p className="match-sub">{players.length} {T('名玩家','players')}{result.round_coverage?.status !== 'partial' && <> · {includedRounds.length} {T('个完整正式回合','complete official rounds')} · {T('只统计通过边界检查的回合','only rounds passing boundary checks')}</>}</p>
                 </div>
                 <div className="scoreboard">
                   {teams.length ? teams.map(team => (
@@ -304,7 +343,8 @@ export default function Overview({
               <p className="score-note">{T('录像记录的最终队伍比分','Recorded final team score')} <Explain term="raw_score"/> {T('不按回合推算；未计入回合不进入统计分母。','Not derived from rounds; excluded rounds never enter a denominator.')}</p>
               <div className="match-actions">
                 <button type="button" className="primary" onClick={() => onOpenAnalysis({scope: 'match'})}><Icon name="pulse" size={14}/>{T('打开比赛分析','Open match analysis')}</button>
-                <button type="button" onClick={onOpenReplay}><Icon name="play" size={14}/>{T('2D 回放','2D replay')}</button>
+                <button type="button" onClick={() => onOpenReplay()}><Icon name="play" size={14}/>{T('2D 回放','2D replay')}</button>
+                <button type="button" onClick={() => onOpenReplay(undefined, '3d')}><Icon name="stack" size={14}/>{T('3D 回放','3D replay')}</button>
                 <button type="button" onClick={onOpenJobs}>{T('任务与数据','Jobs & data')}</button>
                 <select className="export-select overview-export" aria-label={T('导出这场比赛的报告','Export this match')} defaultValue="" onChange={event => {
                   if (event.target.value) window.open('/api/jobs/' + active + '/export/' + event.target.value, '_blank');
@@ -318,7 +358,7 @@ export default function Overview({
               </div>
             </div>
             <aside className="match-facts">
-              <div><span>{T('完整正式回合','Complete rounds')}</span><strong>{includedRounds.length}</strong><small>{T('进入统计分母','In denominators')}</small></div>
+              <div><span>{T('完整正式回合','Complete rounds')}</span><strong>{includedRounds.length}</strong><small>{overtimeRounds ? T(`其中 ${overtimeRounds} 个加时回合`, `${overtimeRounds} in overtime`) : T('进入统计分母','In denominators')}</small></div>
               <div><span>{T('未计入回合','Excluded rounds')}</span><strong>{excludedRounds.length}</strong><small>{T('热身 / 重开 / 边界','warmup / restart / boundary')}</small></div>
               <div><span>{T('击杀事件','Kill events')}</span><strong>{formatNumber(counts.player_death, 0)}</strong><small>{T('录像原始计数','raw demo count')}</small></div>
               <div><span>{T('录像时长','Demo duration')}</span><strong>{result.demo.container?.playback_seconds ? formatNumber(result.demo.container.playback_seconds / 60, 0) : '—'}<em>{T('分','min')}</em></strong><small>{T('按实际录像时间','by recorded playback time')}</small></div>
@@ -334,31 +374,37 @@ export default function Overview({
 
           <section className="round-band" aria-label={T('回合脉络','Round ledger')}>
             <div className="round-band-head">
-              <div><span className="rule-code">ROUND LEDGER / 04</span><h2>{T('回合账本','Round ledger')}</h2><p>{T('每个单元是一个计入统计的回合；数字为录像记录的双方累计总比分。','Each cell is a counted round; the number is the recorded cumulative score.')}</p></div>
-              <button type="button" className="ghost" onClick={() => setShowExcluded(value => !value)} aria-expanded={showExcluded}>{T('未计入','Excluded')} · {excludedRounds.length}</button>
+              <div><span className="rule-code">ROUND LEDGER / 04</span><h2>{T('回合账本','Round ledger')}</h2><p>{T('比分按上方两队的顺序排列。缺少逐队比分时显示已记录的累计得分回合数。','Scores follow the team order above. When team scores are unavailable, the ledger shows the total scored rounds.')}</p></div>
+              <button type="button" className="ghost" onClick={() => setShowExcluded(value => !value)} aria-expanded={showExcluded} aria-controls="excluded-rounds"><Icon name="chevron" size={14}/>{T('未计入','Excluded')} · {excludedRounds.length}</button>
             </div>
-            <div className="round-strip" role="list">
+            {overtimeStarts.size > 0 && <div className="overtime-periods">{Array.from(overtimeStarts, ([period, first]) => {
+              const score = scoreboard(first.score_before_by_clan);
+              return <button type="button" key={period} onClick={() => onOpenReplay(first)}>
+                <Icon name="play" size={12}/>{T(`回看第 ${period} 次加时`, `Replay overtime ${period}`)} · {roundIndexLabel(first)}{score && ' · ' + score}
+              </button>;
+            })}</div>}
+            <div className="round-strip" role="group" aria-label={T('回合','Rounds')}>
               {result.rounds.map(round => {
-                const display = String(round.score_after_total ?? '—');
+                const display = scoreboard(round.score_after_by_clan) || (round.score_after_total != null ? T('累计 ', 'Total ') + round.score_after_total : '—');
                 return (
-                  <button type="button" role="listitem" key={round.round_id} className={'round-chip' + (round.complete ? '' : ' excluded')}
-                    aria-label={`${T('回合','Round')} ${roundNumber(round)} · ${T('胜方','winner')} ${round.winner_clan || T('未知','unknown')}${round.winner_side ? ' · ' + round.winner_side : ''} · ${display}${round.complete ? '' : ' · ' + T('未计入','excluded')}`}
+                  <button type="button" key={round.round_id} className={'round-chip' + (round.complete ? '' : ' excluded')}
+                    aria-label={`${round.complete ? roundText(round, lang) : T('未计入回合','Excluded round') + ' ' + roundCode(round)} · ${T('胜方','winner')} ${roundWinner(round, lang)} · ${display}${round.complete ? '' : ' · ' + T('未计入','excluded')}`}
                     onClick={() => onOpenAnalysis({round: round.round_id, scope: 'round'})}>
                     <span className="round-id">{roundCode(round)}</span>
-                    <span className="round-winner">{round.winner_clan ? round.winner_clan + (round.winner_side ? ' · ' + round.winner_side : '') : (round.complete ? T('胜队未知','winner unknown') : phaseText(round.phase))}</span>
+                    <span className="round-winner">{round.complete || round.winner_clan ? roundWinner(round, lang) : phaseText(round.phase)}</span>
                     <strong>{display}</strong>
                   </button>
                 );
               })}
             </div>
-            {showExcluded && (
-              <div className="excluded-list">
+            <div id="excluded-rounds" className="round-disclosure" data-open={showExcluded} inert={!showExcluded}>
+              <div><div className="excluded-list">
                 {excludedRounds.length ? excludedRounds.map(round => (
                   <div className="excluded-item" key={round.round_id}><strong>{roundCode(round)}</strong><span>{phaseText(round.phase)}</span><p>{exclusionText(round.exclusion_reason || round.reason)}</p></div>
                 )) : <p className="muted">{T('这场 demo 没有未计入的回合。','This demo has no excluded rounds.')}</p>}
                 <p className="muted">{T('未计入不是零表现，它们只是不进入统计分母。','Excluded is not zero performance; these rounds simply never enter a denominator.')}</p>
-              </div>
-            )}
+              </div></div>
+            </div>
           </section>
 
           <section className="lineups">

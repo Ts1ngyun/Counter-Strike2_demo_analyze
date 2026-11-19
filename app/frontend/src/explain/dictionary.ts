@@ -29,15 +29,15 @@ export const METRICS: Record<string, MetricCopy> = {
   },
   deaths: {
     name: '死亡次数',
-    oneLine: '阵亡次数。',
-    example: '显示 11，表示 11 个计入统计的回合里你被击杀；回合结束后才阵亡通常不算。',
+    oneLine: '已计入的正式回合内，参战玩家死亡的次数。包括自杀、队友击杀和环境死亡。',
+    example: '回合在 tick 1000 结算，你于 tick 1050 死亡。若下一回合从 tick 1100 开始，这次死亡计入刚结算的回合。',
     cannot: '死亡少不一定是打得好，也可能是一直没有参与交火。',
   },
   assists: {
     name: '助攻',
-    oneLine: '你打伤了敌人，但最后一击由队友完成。',
-    example: '你对敌人造成伤害，随后队友击杀了他，这一回合记为一次助攻。',
-    cannot: '助攻依赖游戏事件的判定，不能还原你实际提供了多少信息或压力。',
+    oneLine: '在队友对敌击杀的事件中，录像将你记为协助者。',
+    example: '队友击杀一名敌人，录像列出你的协助记录，计 1 次助攻。回合结算后到下一回合开始前沿用此口径。',
+    cannot: '自杀或队友击杀事件也可能有协助者，游戏计分板可以加分。本项只计对敌击杀的助攻。',
   },
   flash_assists: {
     name: '闪光助攻',
@@ -126,7 +126,7 @@ export const METRICS: Record<string, MetricCopy> = {
   adr_effective: {
     name: '每回合有效伤害',
     oneLine: '只统计能由生命值变化核实的伤害，再看每回合平均。',
-    example: '某回合记录 90 点伤害，但只有 70 点能由生命变化核实，就按 70 计入。',
+    example: '对手剩 70 生命，一次命中记录 90 点并使生命降为 0，核实 70 点。若范围内还有一击无法核实，有效 ADR 显示未知。',
     cannot: '当部分伤害无法核实时，这一项会暂不计算而不是按 0 处理；它仍不等于 HLTV ADR。',
   },
   raw_damage: {
@@ -549,7 +549,6 @@ export const GLOSSARY: Record<string, MetricCopy> = {
   raw_score: {
     name: '录像记录的比分',
     oneLine: '录像里记录的最终队伍比分，是原始事实。',
-    example: 'Team Falcons 13 : 7 TYLOO。',
     cannot: '它可能包含未计入分析的回合，不能直接和“纳入回合数”互相换算。',
   },
   evidence: {
@@ -604,7 +603,7 @@ export const GLOSSARY_EN: Record<string, MetricCopy> = {
   partial: {name:'Partially available', oneLine:'Some values are available; others cannot be determined from the current data.', example:'Kills and deaths are available, but effective damage is hidden because some damage cannot be verified.', cannot:'Partial is not failure, and hidden values are not zero.'},
   excluded_round: {name:'Excluded round', oneLine:'This round did not change the recorded final score, so it is excluded from performance totals.', example:'Practice rounds after match point, restarts or rounds without a recorded score change are excluded.', cannot:'Excluded does not mean no combat happened; it only stays out of denominators.'},
   score_unknown: {name:'Unknown-score round', oneLine:'The score record is missing or contradictory, so the round cannot be classified.', example:'If no reliable score change follows the round end, it remains unknown.', cannot:'Unknown is not the same as excluded; never fill it with a guess.'},
-  raw_score: {name:'Recorded score', oneLine:'The final team score recorded by the demo, as raw fact.', example:'Team Falcons 13 : 7 TYLOO.', cannot:'It may include rounds excluded from analysis and cannot be converted from the included-round count.'},
+  raw_score: {name:'Recorded score', oneLine:'The final team score recorded by the demo, as raw fact.', cannot:'It may include rounds excluded from analysis and cannot be converted from the included-round count.'},
   evidence: {name:'Evidence', oneLine:'A traceable record behind each claim: round, player, tick and reason.', example:'An evidence row may say "R4 · tick 8123 · speed below threshold".', cannot:'Evidence supports review; one row does not prove a whole-match conclusion.'},
   kast: {name:'KAST', oneLine:'Share of rounds with a kill, assist, survival or a timely trade.', example:'At least one condition in 15 of 20 rounds is 75%.', cannot:'This app uses its own trade rule and does not guarantee HLTV equivalence.'},
   adr: {name:'ADR', oneLine:'Average damage per round.', example:'1600 damage over 20 rounds is ADR 80.', cannot:'Raw ADR may include overdamage; this app also exposes a verified effective ADR.'},

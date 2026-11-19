@@ -4,6 +4,7 @@ import pandas as pd
 from ...core.common import metric,ratio,check_cancel,clean
 from .experimental import preplant_swing
 from .highlights import round_highlights
+from .kast import round_method
 
 MID='basic_stats'
 def enemy(e):
@@ -87,7 +88,7 @@ def analyze(ctx,p,cancel,progress):
             s['multikill_5k_plus']=int(s['kills']>=5)
             round_counters.append((rid,pid,int(state['team_num']),Counter(s)))
             stats[pid].update(s);sides[(pid,int(state['team_num']))].update(s);multis[pid][str(s['kills'])]+=1
-            evidence.append({'evidence_id':f'{rid}:{pid}','round_id':rid,'player_id':pid,'tick':int(r['live_tick']),'end_tick':int(r['end_tick']),'team':int(state['team_num']),'kind':'round_stats','values':dict(s),'event_refs':round_refs[pid],'reason':'参与分母：freeze_end 的存活正式 T/CT 玩家；完整回合；KAST_local=击杀/游戏助攻/存活/5 秒内队友补掉击杀者之一','raw_field_paths':['round_start','round_freeze_end','round_end','player_death','player_hurt','is_alive','team_num']})
+            evidence.append({'evidence_id':f'{rid}:{pid}','round_id':rid,'player_id':pid,'tick':int(r['live_tick']),'end_tick':int(r['end_tick']),'team':int(state['team_num']),'kind':'round_stats','values':dict(s),'event_refs':round_refs[pid],'reason':round_method(p['trade_seconds']),'raw_field_paths':['round_start','round_freeze_end','round_end','player_death','player_hurt','is_alive','team_num']})
     def emit(pid,s,scope):
         scope={'player_id':pid,**scope};rr=s['participated_rounds'];refs=[f"{x['round_id']}:{pid}" for x in evidence if x.get('kind')=='round_stats' and x['player_id']==pid and ('team' not in scope or x['team']==scope['team']) and ('round_id' not in scope or x['round_id']==scope['round_id'])]
         for k in ['kills','deaths','assists','flash_assists','hs_kills','participated_rounds','opening_kills','opening_deaths','grenade_damage_raw']:

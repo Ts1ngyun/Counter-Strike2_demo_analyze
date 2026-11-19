@@ -17,7 +17,7 @@ BASE=['X','Y','Z','health','is_alive','team_num','team_clan_name','team_rounds_t
 # Native endpoint records only. Inferno ignition is a burn-start position, not an
 # inferred projectile impact. The adapter source hash scopes extraction caches.
 SPATIAL_EVENTS=['hegrenade_detonate','smokegrenade_detonate','inferno_startburn','decoy_detonate']
-EVENTS=['round_start','round_end','round_freeze_end','round_announce_match_start','cs_pre_restart','player_death','player_hurt','weapon_fire','player_spawn','player_team','player_disconnect','player_connect_full','bomb_planted','bomb_defused','bomb_exploded','grenade_thrown','player_blind','flashbang_detonate',*SPATIAL_EVENTS]
+EVENTS=['round_start','round_end','round_freeze_end','round_announce_match_start','cs_pre_restart','player_death','player_hurt','weapon_fire','player_spawn','player_team','player_disconnect','player_connect_full','bomb_planted','bomb_defused','bomb_exploded','bomb_dropped','bomb_pickup','grenade_thrown','player_blind','flashbang_detonate',*SPATIAL_EVENTS]
 
 def write_table(root,name,df,part='0000'):
     d=Path(root)/name;d.mkdir(exist_ok=True,parents=True)
@@ -56,17 +56,29 @@ def make_rounds(events,max_tick):
          'source_start':s['event_id'],'source_end':end['event_id'] if end else None})
     return rounds
 
-def score_total(rows):
-    """Sum both sides, independent of halftime swaps; require consistent data."""
-    sides={2:set(),3:set()}
+def score_snapshot(rows):
+    """Two consistent side scores can establish a total even if clan identities are missing."""
+    scores = {2: set(), 3: set()}
+    clans = {2: set(), 3: set()}
     for row in clean(rows):
-        team=row.get('team_num')
-        if team not in sides:continue
-        value=row.get('team_rounds_total')
-        if not isinstance(value,(int,float)) or not np.isfinite(value) or value<0 or int(value)!=value:
-            return None
-        sides[team].add(int(value))
-    return sum(next(iter(v)) for v in sides.values()) if all(len(v)==1 for v in sides.values()) else None
+        team = row.get('team_num')
+        if team not in scores:
+            continue
+        value = row.get('team_rounds_total')
+        if not isinstance(value, (int, float)) or not np.isfinite(value) or value < 0 or int(value) != value:
+            return None, None
+        scores[team].add(int(value))
+        clans[team].add(str(row.get('team_clan_name') or '').strip())
+    if any(len(values) != 1 for values in scores.values()):
+        return None, None
+    total = sum(next(iter(values)) for values in scores.values())
+    if any(len(names) != 1 or '' in names for names in clans.values()) or clans[2] == clans[3]:
+        return total, None
+    return total, {next(iter(clans[team])): next(iter(scores[team])) for team in (2, 3)}
+
+
+def score_total(rows):
+    return score_snapshot(rows)[0]
 
 
 def finalize_round_scores(rounds,snapshots):
@@ -76,7 +88,8 @@ def finalize_round_scores(rounds,snapshots):
         before,after=snap.get('before'),snap.get('after')
         delta=after-before if before is not None and after is not None else None
         r.update(score_before_total=before,score_after_total=after,score_delta=delta,
-                 score_observation_tick=snap.get('after_tick'))
+                 score_observation_tick=snap.get('after_tick'),
+                 score_before_by_clan=snap.get('before_by_clan'), score_after_by_clan=snap.get('after_by_clan'))
         if r['phase'] in ('official','unknown') and r.get('live_tick') is not None and r.get('source_end'):
             settled=snap.get('after_tick',-1)>=r['end_tick']
             r['phase']=('score_unknown' if delta is None or not settled else
@@ -152,12 +165,29 @@ def round_team_identity(r, roster):
     return r
 
 
+OVERTIME_FIELD = 'CCSGameRulesProxy.CCSGameRules.m_nOvertimePlaying'
+
+def annotate_overtime(rounds, parser, updated_fields):
+    """Read the game rules at live start. Keep pre-match and absent observations unknown."""
+    ticks = sorted({r['live_tick'] for r in rounds if r['complete'] and r['live_tick'] is not None})
+    periods = {}
+    if ticks and OVERTIME_FIELD in updated_fields:
+        frame = parser.parse_ticks([OVERTIME_FIELD], ticks=ticks)
+        if OVERTIME_FIELD in frame:
+            for tick, group in frame.groupby('tick'):
+                values = group[OVERTIME_FIELD].dropna().unique()
+                if len(values) == 1 and np.isfinite(values[0]) and values[0] >= 0 and int(values[0]) == values[0]:
+                    periods[int(tick)] = int(values[0])
+    for r in rounds:
+        r['overtime_period'] = periods.get(r['live_tick']) if r['complete'] else None
+
 def extract(source,root,demo_hash,requested_fields,progress,cancel):
     root=Path(root);root.mkdir(parents=True,exist_ok=True)
     progress('校验容器','扫描命令边界和文件完整性')
     container=scan(source,root/'commands',lambda:check_cancel(cancel))
     p=DemoParser(str(source));header=p.parse_header();parser_version=importlib.metadata.version('demoparser2')
-    save(root/'raw_fields.json',p.list_updated_fields())
+    updated_fields=p.list_updated_fields()
+    save(root/'raw_fields.json',updated_fields)
     progress('解析事件','提取原始事件与回合边界；事件序号仅在同一事件流内有效')
     check_cancel(cancel)
     available_events=p.list_game_events()
@@ -224,10 +254,11 @@ def extract(source,root,demo_hash,requested_fields,progress,cancel):
             if not observed.empty:
                 snap=score_snapshots.setdefault(r['round_id'],{})
                 latest=observed[observed.tick==observed.tick.max()]
-                snap['after']=score_total(latest.to_dict('records'))
+                snap['after'], snap['after_by_clan'] = score_snapshot(latest.to_dict('records'))
                 snap['after_tick']=int(observed.tick.max())
             if r['live_tick'] is not None and lo<=r['live_tick']<=hi:
-                score_snapshots.setdefault(r['round_id'],{})['before']=score_total(df[df.tick==r['live_tick']].to_dict('records'))
+                snap = score_snapshots.setdefault(r['round_id'], {})
+                snap['before'], snap['before_by_clan'] = score_snapshot(df[df.tick==r['live_tick']].to_dict('records'))
                 rosters[r['round_id']]=df[df.tick==r['live_tick']][['player_id','name','team_num','team_clan_name','is_alive']].to_dict('records')
         g=df.groupby('player_id',sort=False);dt=g.game_time.diff();tk=g.tick.diff();ok=(tk==1)&dt.notna()
         time_errors.extend((dt[ok]-tick_s).abs().nlargest(4).tolist());all_time_deltas.extend(dt[ok].head(10).tolist())
@@ -271,6 +302,7 @@ def extract(source,root,demo_hash,requested_fields,progress,cancel):
     meta={'demo_hash':demo_hash,'source_name':Path(source).name,'size_bytes':Path(source).stat().st_size,'header':header,'parser':{'name':'demoparser2','version':parser_version},'normalization_version':VERSION,'protocol':header.get('network_protocol'),'container':container,'tick_seconds':tick_s,'state_rows':total,'extracted_fields':supported,'event_inventory':inventory,'final_state':final,'time_contract':{'command_tick':'commands.tick','demo_tick':'player_states.tick; alias to command tick not server tick','net_tick':None,'game_time':'parser-derived time with origin offset; not recording relative','demo_time':'tick * FileInfo interval, subject to continuity checks','subtick':None,'state_semantics':'end-of-tick','event_order':'index within each event type, cross-type order unknown','command_offsets':'available only in command table; cannot map an entity/event to a byte offset'}}
     finalize_round_scores(rounds,score_snapshots)
     mark_knife_rounds(rounds,events)
+    annotate_overtime(rounds,p,updated_fields)
     for r in rounds:
         event_df.loc[event_df.round_id==r['round_id'],'in_live_round']=bool(r['complete']) & event_df.loc[event_df.round_id==r['round_id'],'tick'].between(r['live_tick'] if r['live_tick'] is not None else -1,r['end_tick'])
     write_table(root,'events',event_df)

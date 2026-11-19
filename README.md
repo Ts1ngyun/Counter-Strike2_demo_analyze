@@ -1,6 +1,6 @@
 # CS2 Demo Evidence Lab
 
-**1.2.0** · Windows x64 release with prebuilt Web UI; requires Python 3.12 x64. Apple Silicon Mac is a development host only. See [Mac development](app/docs/MAC_DEVELOPMENT.md).
+**1.3.0** · Windows x64 release with prebuilt Web UI; requires Python 3.12 x64. Apple Silicon Mac is a development host only. See [Mac development](app/docs/MAC_DEVELOPMENT.md).
 **An offline workspace for Counter-Strike 2 demo analysis and match review.**
 
 English · [简体中文](README.zh-CN.md)
@@ -90,5 +90,5 @@ Bundled radar maps originate from Awpy-data / Valve. See the [map asset notice](
 
 - [三人分工与未完成功能](app/docs/TEAM_PLAN_1.1.0.md)
 - [接口与合并约定](app/docs/INTEGRATION_API_1.1.0.md)
-- [3D 回放接入合同（待开发）](app/docs/REPLAY_3D_CONTRACT.md)
+- [网页 3D 回放与本机地图](app/docs/REPLAY_COORDINATE_PREVIEW.md)
 - [静态外观、对位、多杀与残局](app/docs/STATIC_MATCH_HIGHLIGHTS.md)

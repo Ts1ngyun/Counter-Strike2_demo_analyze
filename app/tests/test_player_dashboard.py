@@ -279,3 +279,17 @@ def test_schema_one_weapon_snapshot_requires_refresh():
     assert result['matches'][0]['needs_analytics_refresh']
     assert result['summary']['weapon_snapshot_match_count'] == 0
     assert result['summary']['kills'] == 2  # Existing basic evidence remains available.
+
+@pytest.mark.parametrize('source_id', ['recomputed', None])
+def test_backfilled_ability_trend_keeps_its_own_source(source_id):
+    entry = row('original', [rnd('r1', 2)], 1, 2)
+    snapshot = json.loads(entry['snapshot'])
+    snapshot['ability_backfilled'] = True
+    ability = copy.deepcopy(snapshot['modules']['stop_shooting'])
+    if source_id:
+        ability['source_job_id'] = source_id
+    snapshot['modules']['player_ability'] = ability
+    entry['snapshot'] = json.dumps(snapshot)
+    tracks = {m['module_id']: m['points'][0] for m in dash([entry])['metrics']}
+    assert tracks['stop_shooting']['job_id'] == 'original'
+    assert tracks['player_ability']['job_id'] == source_id

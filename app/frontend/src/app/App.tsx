@@ -3,10 +3,12 @@ import {StoryOpening, RoundLedger, MethodIndex, RecordLabel, ReviewNotes, StoryE
 import {useBackgroundLayer} from '../theme/Background';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {ParamsDialog, SettingsDialog, WorkspaceNav, TopBar, type Tab} from './chrome';
-import {useAppearance} from '../theme/appearance';
+import type {Side} from '../components/analysis';
+import type {AppearanceState} from '../theme/appearance';
 import {api, ApiError} from './api';
 import {Badge, Callout, EmptyState, Spinner} from '../ui/primitives';
 import Icon from '../ui/Icon';
+import {positionMetricDetail} from '../components/metrics';
 import Overview from '../views/Overview';
 import BatchImport from './BatchImport';
 import type {Launch} from '../entrance/Entrance';
@@ -16,7 +18,7 @@ import {tr} from '../i18n';
 import '../styles/app.css';
 
 type ScopeMode = 'match' | 'round';
-type ReplayFocus = {tick: number; round_id?: string; player_id?: string; module?: string; evidence?: string; nonce: number; jobId: string};
+type ReplayFocus = {tick?: number; round_id?: string; player_id?: string; module?: string; evidence?: string; nonce: number; jobId: string};
 
 const MemoAnalysis = React.memo(React.lazy(() => import('../views/Analysis')));
 const MemoProfiles = React.memo(React.lazy(() => import('../Profiles')));
@@ -26,8 +28,25 @@ const Replay = React.lazy(() => import('../Replay').then(m => ({default:m.Replay
 function query(name: string): string {
   try { return new URLSearchParams(window.location.search).get(name) || ''; } catch { return ''; }
 }
+function analysisRoundFromReplay(params: URLSearchParams) {
+  if (params.get('scope') !== 'round') return '';
+  return params.get('analysisRound') || params.get('round') || '';
+}
+function analysisSide(value: string | null): Side {
+  return value === 'T' || value === 'CT' ? value : 'both';
+}
+function readReplayFocus(params: URLSearchParams, jobId: string, nonce: number): ReplayFocus | undefined {
+  const rawTick = params.get('tick');
+  const parsed = rawTick?.trim() ? Number(rawTick) : NaN;
+  const tick = Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : undefined;
+  const round_id = params.get('round') || undefined;
+  const player_id = params.get('player') || undefined;
+  const evidence = params.get('evidence') || undefined;
+  if (tick === undefined && !round_id && !player_id && !evidence) return undefined;
+  return {tick, round_id, player_id, evidence, module:params.get('module') || undefined, jobId, nonce};
+}
 function mapSection(value: string): string {
-  const map: Record<string, string> = {basic_stats: 'overview', combat_review: 'overview', head_line: 'aim', stop_shooting: 'stop', recoil_control: 'spray', utility_analysis: 'flash', fun_stats: 'overview', player_ability: 'abilities'};
+  const map: Record<string, string> = {basic_stats: 'overview', combat_review: 'overview', head_line: 'aim', stop_shooting: 'stop', recoil_control: 'spray', utility_analysis: 'flash', fun_stats: 'overview', player_ability: 'abilities', role_analysis: 'abilities'};
   return map[value] || value || 'overview';
 }
 function mapInitialTab(value: string): Tab {
@@ -39,9 +58,8 @@ function mapInitialTab(value: string): Tab {
   return 'overview';
 }
 
-export default function App({onShowEntrance, launch, onLaunchHandled, homeOpen}:{onShowEntrance:()=>void; launch?:Launch; onLaunchHandled:()=>void; homeOpen:boolean}) {
+export default function App({appearance, onShowEntrance, launch, onLaunchHandled, homeOpen}:{appearance:AppearanceState; onShowEntrance:()=>void; launch?:Launch; onLaunchHandled:()=>void; homeOpen:boolean}) {
   useBackgroundLayer();
-  const appearance = useAppearance();
   const {prefs} = appearance;
   const continuous = prefs.layout === 'continuous';
   const replayVisible = useOnScreen('story-replay', continuous);
@@ -69,21 +87,24 @@ export default function App({onShowEntrance, launch, onLaunchHandled, homeOpen}:
   const [section, setSection] = useState(() => mapSection(query('section') || query('module') || 'overview'));
   const [panel, setPanel] = useState(() => query('panel') || (query('view') === 'maps' ? 'spatial' : ''));
   const [player, setPlayer] = useState(() => query('player'));
-  const [round, setRound] = useState(() => query('round'));
+  const [round, setRound] = useState(() => query('view') !== 'replay' ? query('round') : analysisRoundFromReplay(new URLSearchParams(location.search)));
+  const [side, setSide] = useState<Side>(() => analysisSide(query('side')));
   const [scopeMode, setScopeMode] = useState<ScopeMode>(() => query('scope') === 'round' ? 'round' : 'match');
   const [selectedModules, setSelectedModules] = useState<string[]>([]);
   const [params, setParams] = useState<Obj>({});
   const [steamIds, setSteamIds] = useState('');
   const [showParams, setShowParams] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const settingsModule = useRef<Tab>(tab);
+  function openSettings() {
+    // Locking body scroll for the dialog can reflow the long page.
+    settingsModule.current = continuous ? correspondingModule(tab) : tab;
+    setShowSettings(true);
+  }
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [replayFocus, setReplayFocus] = useState<ReplayFocus | undefined>(() => {
-    const rawTick = query('tick');
-    if (!rawTick) return undefined;
-    const value = Number(rawTick);
-    if (!Number.isFinite(value)) return undefined;
-    return {tick: value, round_id: query('round') || undefined, player_id: query('player') || undefined, module: query('module') || undefined, evidence: query('evidence') || undefined, nonce: 0, jobId: query('job')};
+    return readReplayFocus(new URLSearchParams(window.location.search), query('job'), 0);
   });
   const replayNonce = useRef(0);
   const [mapFilter, setMapFilter] = useState('');
@@ -97,15 +118,13 @@ export default function App({onShowEntrance, launch, onLaunchHandled, homeOpen}:
     if (launch.job) {
       const resume = new URLSearchParams(launch.resumeQuery);
       const player = resume.get('player') || '';
-      const round = resume.get('round') || '';
+      const round = launch.view === 'replay' ? analysisRoundFromReplay(resume) : resume.get('round') || '';
       setMapFilter(''); setActive(launch.job); setPlayer(player); setRound(round);
       setSection(mapSection(resume.get('section') || 'overview'));
+      setSide(analysisSide(resume.get('side')));
       setScopeMode(resume.get('scope') === 'round' ? 'round' : 'match');
-      setPanel(['spatial','3d'].includes(resume.get('panel') || '') ? resume.get('panel')! : '2d');
-      const tick = Number(resume.get('tick'));
-      setReplayFocus(launch.view === 'replay' && resume.has('tick') && Number.isFinite(tick)
-        ? {tick, round_id:round || undefined, player_id:player || undefined, jobId:launch.job, nonce:++replayNonce.current}
-        : undefined);
+      setPanel(['spatial','3d','highlights'].includes(resume.get('panel') || '') ? resume.get('panel')! : '2d');
+      setReplayFocus(launch.view === 'replay' ? readReplayFocus(resume, launch.job, ++replayNonce.current) : undefined);
     }
     if (launch.files) setImportFiles(launch.files);
     onLaunchHandled();
@@ -143,7 +162,8 @@ export default function App({onShowEntrance, launch, onLaunchHandled, homeOpen}:
   const running = Boolean(job && ['queued', 'running'].includes(job.status));
   const mapNames = Array.from(new Set<string>(jobs.map(item => item.map_name).filter((name): name is string => Boolean(name))));
   const libraryJobs = mapFilter ? matches.filter(item => item.map_name === mapFilter) : matches;
-  const visibleJobs = tab === 'jobs' ? (mapFilter ? jobs.filter(item => item.map_name === mapFilter) : jobs) : libraryJobs;
+  const queueJobs = mapFilter ? jobs.filter(item => item.map_name === mapFilter) : jobs;
+  const visibleJobs = tab === 'jobs' ? queueJobs : libraryJobs;
 
   useEffect(() => {
     const closeMenus = (event: PointerEvent) => {
@@ -152,7 +172,8 @@ export default function App({onShowEntrance, launch, onLaunchHandled, homeOpen}:
       });
     };
     const closeOnViewportChange = () => {
-      document.querySelectorAll<HTMLDetailsElement>('details.match-menu[open], details.metric-detail[open]').forEach(menu => { menu.open = false; });
+      document.querySelectorAll<HTMLDetailsElement>('details.match-menu[open]').forEach(menu => { menu.open = false; });
+      document.querySelectorAll<HTMLDetailsElement>('details.metric-detail[open]').forEach(positionMetricDetail);
     };
     document.addEventListener('pointerdown', closeMenus);
     window.addEventListener('resize', closeOnViewportChange);
@@ -279,19 +300,23 @@ export default function App({onShowEntrance, launch, onLaunchHandled, homeOpen}:
     // The mounted replay owns its live round, player and tick in the URL.
     if (tab === 'replay' && result?.job_id === active) return;
     const parameters = new URLSearchParams(window.location.search);
-    for (const key of ['job', 'view', 'module', 'section', 'panel', 'player', 'round', 'scope', 'tick', 'evidence']) parameters.delete(key);
+    for (const key of ['job', 'view', 'module', 'section', 'panel', 'player', 'round', 'scope', 'tick', 'evidence', 'analysisRound']) parameters.delete(key);
+    if (tab !== 'replay') parameters.delete('detailTab');
+    if (tab !== 'replay' || panel !== '3d') parameters.delete('camera');
     if (active) parameters.set('job', active);
     if (tab !== 'overview') parameters.set('view', tab);
     if (tab === 'analysis') {
+      if (side === 'both') parameters.delete('side'); else parameters.set('side', side);
       if (section && section !== 'overview') parameters.set('section', section);
       if (player) parameters.set('player', player);
-      if (round) parameters.set('round', round);
+      if (scopeMode === 'round' && round) parameters.set('round', round);
       if (scopeMode === 'round') parameters.set('scope', 'round');
     }
     if (tab === 'replay') {
+      if (scopeMode === 'round' && round) { parameters.set('scope', 'round'); parameters.set('analysisRound', round); }
       if (panel && panel !== '2d') parameters.set('panel', panel);
       if (replayFocus?.jobId === active) {
-        parameters.set('tick', String(replayFocus.tick));
+        if (replayFocus.tick !== undefined) parameters.set('tick', String(replayFocus.tick));
         if (replayFocus.round_id) parameters.set('round', replayFocus.round_id);
         if (replayFocus.player_id) parameters.set('player', replayFocus.player_id);
         if (replayFocus.module) parameters.set('module', replayFocus.module);
@@ -300,7 +325,7 @@ export default function App({onShowEntrance, launch, onLaunchHandled, homeOpen}:
     }
     const search = parameters.toString();
     window.history.replaceState(null, '', window.location.pathname + (search ? '?' + search : ''));
-  }, [active, tab, section, panel, player, round, scopeMode, replayFocus, result?.job_id]);
+  }, [active, tab, section, panel, player, round, scopeMode, side, replayFocus, result?.job_id]);
 
   function config() {
     return {
@@ -367,11 +392,11 @@ export default function App({onShowEntrance, launch, onLaunchHandled, homeOpen}:
     setSection(id);
   }, []);
 
-  const openReplay = useCallback((focus: {tick: number; round_id?: string; player_id?: string; module?: string; evidence?: string}, jobId = active) => {
+  const openReplay = useCallback((focus: {tick: number; round_id?: string; player_id?: string; module?: string; evidence?: string}, jobId = active, replayPanel: '2d' | '3d' = '2d') => {
     if (jobId !== active) setActive(jobId);
     setReplayFocus({...focus, jobId, nonce: ++replayNonce.current});
     if (focus.player_id) setPlayer(focus.player_id);
-    setPanel('2d');
+    setPanel(replayPanel);
     setTab('replay');
   }, [active, setTab]);
 
@@ -379,7 +404,13 @@ export default function App({onShowEntrance, launch, onLaunchHandled, homeOpen}:
 
   const onRerun = useCallback(() => { void retryJob(active, true); }, [retryJob, active]);
   const onCreated = useCallback((id: string) => { setMapFilter(''); setActive(id); refreshInventory.current(); }, []);
-  const openJobFromProfile = useCallback((id: string, playerId: string) => { setMapFilter(''); setActive(id); if (playerId) setPlayer(playerId); setTab('analysis'); }, [setTab]);
+  const openJobFromProfile = useCallback((id: string, playerId: string, selectedSide?: Side, module?: string) => {
+    setMapFilter(''); setActive(id);
+    if (playerId) setPlayer(playerId);
+    if (selectedSide) { setSide(selectedSide); setScopeMode('match'); setRound(''); }
+    if (module) setSection(mapSection(module));
+    setTab('analysis');
+  }, [setTab]);
   const openReplayFromProfile = useCallback((jobId: string, focus: {tick: number; round_id?: string; player_id?: string}) => openReplay(focus, jobId), [openReplay]);
 
   const topbarActions = (
@@ -416,7 +447,7 @@ export default function App({onShowEntrance, launch, onLaunchHandled, homeOpen}:
         </div>
       </details>
       {job && <Badge status={job.status} />}
-      <button type="button" onClick={() => setShowParams(true)}><Icon name="sliders" size={14} /><span className="btn-label">{lang === 'zh' ? '分析配置' : 'Run config'}</span></button>
+      <button type="button" aria-label={lang === 'zh' ? '分析配置' : 'Run config'} onClick={() => setShowParams(true)}><Icon name="sliders" size={14} /><span className="btn-label">{lang === 'zh' ? '分析配置' : 'Run config'}</span></button>
       {active && (
         <select className="export-select" aria-label={t('common.export')} defaultValue="" onChange={event => {
           if (event.target.value) window.open('/api/jobs/' + active + '/export/' + event.target.value, '_blank');
@@ -434,8 +465,8 @@ export default function App({onShowEntrance, launch, onLaunchHandled, homeOpen}:
   return (
     <div className={"app-shell" + (continuous ? " story-shell" : "")} data-workspace={tab}>
       <a className="skip-link" href="#main">{lang === 'zh' ? '跳到主要内容' : 'Skip to main content'}</a>
-      {continuous ? <StoryNav onSettings={() => setShowSettings(true)} onJump={setTab}/>
-        : <WorkspaceNav onHome={showHome} tab={tab} onSelect={setTab} onSettings={() => setShowSettings(true)} />}
+      {continuous ? <StoryNav onSettings={openSettings} onJump={setTab}/>
+        : <WorkspaceNav onHome={showHome} tab={tab} onSelect={setTab} onSettings={openSettings} />}
       <div className="app-body">
         <TopBar title={t(tab === 'overview' ? 'nav.matches' : 'nav.' + tab)}>{topbarActions}</TopBar>
         <main tabIndex={-1} id="main" className="page">
@@ -473,7 +504,10 @@ export default function App({onShowEntrance, launch, onLaunchHandled, homeOpen}:
               continuous={continuous} reportLoading={resultLoading} libraryVisit={libraryVisit} result={result} jobs={libraryJobs} jobsLoaded={jobsLoaded} active={active} modules={modules}
               onSelectJob={setActive}
               onOpenAnalysis={openAnalysis}
-              onOpenReplay={() => { setPanel('2d'); setTab('replay'); }}
+              onOpenReplay={(round, mode = '2d') => {
+                if (round) openReplay({round_id: round.round_id, tick: round.live_tick ?? round.start_tick, player_id: player || undefined}, active, mode);
+                else { setPanel(mode); setTab('replay'); }
+              }}
               onOpenJobs={() => setTab('jobs')}
               onCancel={() => cancelJob()} onRetry={() => retryJob()}
               onOpenConfig={openConfig}
@@ -494,10 +528,14 @@ export default function App({onShowEntrance, launch, onLaunchHandled, homeOpen}:
                 section={section} onSection={selectSection}
                 player={player} onPlayer={setPlayer}
                 round={round} onRound={setRound}
-                scopeMode={scopeMode} onScope={setScopeMode}
+                scopeMode={scopeMode} onScope={setScopeMode} side={side} onSide={setSide}
                 restoreInitialSection={!continuous} prefs={prefs}
                 onOpenConfig={openConfig}
-                onReplay={openReplay}
+                onReplay={openReplay} onOpenDetails={id => {
+                  const first = scopeMode === 'round' ? result.rounds.find(r => r.round_id === round) : result.rounds.find(r => r.complete);
+                  openReplay({player_id:id, round_id:first?.round_id, tick:first?.live_tick ?? first?.start_tick ?? 0}, active);
+                  setPanel('highlights');
+                }}
                 onRerun={onRerun}
               />
             ) : (result && !modules.length ? (
@@ -509,9 +547,12 @@ export default function App({onShowEntrance, launch, onLaunchHandled, homeOpen}:
             )))
           }</StoryChapter>}
 
-          {(continuous || tab === 'replay') && <StoryChapter id="replay" continuous={continuous}>{result ? (
-            <Replay syncRoute={!continuous || (tab === 'replay' && replayVisible)} obscured={homeOpen || (continuous && !replayVisible)} key={active} jobId={active} result={result} focus={replayFocus?.jobId === active ? replayFocus : undefined} panel={panel || '2d'} onPanel={setPanel} onSelectPlayer={setPlayer} onOpenJob={(id, focus) => openReplay(focus, id)} />
-          ) : (!resultLoading && (
+          {<StoryChapter id="replay" continuous={continuous} hidden={!continuous && tab !== 'replay'}>{result ? (
+            <Replay detailFilters={{side, roundId:scopeMode === 'round' ? round : '', onSide:setSide,
+              onRound:id => {setScopeMode(id ? 'round' : 'match'); setRound(id);},
+              onAnalysis:id => openAnalysis({player:id, round:scopeMode === 'round' ? round : undefined, scope:scopeMode, section:'overview'}), onRerun}}
+              onInteract={continuous && tab !== 'replay' ? () => setTabState('replay') : undefined} syncRoute={tab === 'replay'} obscured={homeOpen || (continuous ? !replayVisible : tab !== 'replay')} key={active} jobId={active} result={result} focus={replayFocus?.jobId === active ? replayFocus : undefined} panel={panel || '2d'} onPanel={setPanel} onSelectPlayer={setPlayer} onOpenJob={(id, focus) => openReplay(focus, id)} />
+          ) : (!resultLoading && !running && (
             <EmptyState icon="play" title={lang === 'zh' ? '先选择一场已完成比赛' : 'Choose a finished match first'} actions={<button type="button" onClick={() => setTab('overview')}>{t('nav.matches')}</button>}>
               <p>{lang === 'zh' ? '先打开一场已完成的比赛，再回到回放。' : 'Open a finished match, then return to replay.'}</p>
             </EmptyState>
@@ -526,7 +567,7 @@ export default function App({onShowEntrance, launch, onLaunchHandled, homeOpen}:
 
           {(continuous || tab === 'jobs') && <StoryChapter id="jobs" continuous={continuous}>
             <Jobs
-              jobs={visibleJobs} allJobs={jobs} active={active} result={result}
+              jobs={queueJobs} allJobs={jobs} active={active} result={result}
               onSelect={setActive}
               onCancel={cancelJob}
               onRetry={id => retryJob(id)}
@@ -551,7 +592,7 @@ export default function App({onShowEntrance, launch, onLaunchHandled, homeOpen}:
 
       <SettingsDialog open={showSettings} prefs={prefs} onChange={next=>{
         if (next.layout !== prefs.layout) {
-          if (continuous) setTabState(correspondingModule());
+          if (continuous) setTabState(settingsModule.current);
           else scrollToStory(tab);
         }
         appearance.setPrefs(next);

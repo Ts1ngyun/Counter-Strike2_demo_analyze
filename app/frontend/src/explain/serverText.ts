@@ -32,6 +32,7 @@ const SEGMENTS: Record<string, string> = {
   '相邻区间跨阈值或速度缺失，不能强行二分': 'Adjacent intervals cross the threshold or speed is missing, so it cannot be split in two',
   '参与分母：freeze_end 的存活正式 T/CT 玩家': 'Denominator: T/CT players alive at freeze end',
   '完整回合': 'Complete round',
+  'KAST_local 的补枪时限未记录': 'The trade window for this KAST result was not recorded',
   'KAST_local=击杀/游戏助攻/存活/5 秒内队友补掉击杀者之一': 'KAST_local = kill, game assist, survival, or killer traded within 5 s',
   '该回合的实际 roster、事件、伤害、下包和存活状态进入能力分子/分母': 'This round roster, events, damage, plant and survival count toward ability metrics',
   '同 tick 顺序不明处保守处理': 'Handled conservatively where same-tick order is unknown',
@@ -96,6 +97,7 @@ const SEGMENTS: Record<string, string> = {
 };
 
 const PATTERNS: [RegExp, (m: RegExpMatchArray) => string][] = [
+  [/^KAST_local=对敌击杀\/对敌助攻\/存活\/([\d.]+(?:e[+-]?\d+)?) 秒内队友补掉击杀者之一$/, m => `KAST_local = enemy kill, enemy-kill assist, survival, or a teammate trading your death within ${m[1]} s`],
   [/^队友在 ([\d.]+) 秒后击杀原击杀者$/, m => `Teammate killed the original killer ${m[1]} s later`],
   [/^片段内受到 (\d+) 名敌人伤害$/, m => `Took damage from ${m[1]} enemies in this clip`],
 ];

@@ -1,7 +1,8 @@
+import Icon from '../ui/Icon';
 import React, { useEffect, useMemo, useState } from "react";
 import type { Job, Obj, Result, Metric } from "../app/format";
 import { metricDisplay, statusText } from "../app/format";
-import { roundCode } from "../components/analysis";
+import { roundCode, roundWinner } from "../components/analysis";
 import { useI18n } from "../i18n";
 import { scrollToStory } from "./StoryLayout";
 
@@ -67,43 +68,30 @@ export function StoryOpening({
   }
   return (
     <div className="story-art">
-      <section id="story-base" className="basecamp">
-        <img
-          className="base-art"
-          src="/story/cover.webp"
-          alt=""
-          fetchPriority="high"
-        />
-        <div className="base-mast">
-          <span>
-            <b>◩</b> CS2 DEMO LAB
-          </span>
-          <span>LOCAL WORKSPACE</span>
-        </div>
-        <div className="base-type">
-          <span className="season">
-            <i />
-            {w("录像复盘", "MATCH REVIEW")}
-          </span>
-          <h1>
-            DEMO LAB<span>{w("战术复盘室", "Tactical review room")}</span>
-          </h1>
-          <p>
-            {job?.filename ||
-              w(
-                "从比赛录像，追到回合与交火证据。",
-                "Follow a demo from match score to round evidence.",
-              )}
+      <section id="story-base" className="review-cover">
+        <div className="cover-copy">
+          <span className="cover-game">Counter-Strike 2</span>
+          <h1><b>DEMO LAB</b><span>{w("战术复盘室", "Match review room")}</span></h1>
+          <p title={job?.filename}>
+            {job?.filename || w("从比赛录像，追到回合与交火证据。", "Follow a demo from match score to round evidence.")}
           </p>
           <button className="launch" onClick={onLibrary}>
-            {w("进入比赛库", "Open match library")}　↘
+            {w("进入比赛库", "Open match library")} <Icon name="arrow-right" size={16}/>
           </button>
         </div>
-        <div className="base-strip">
-          <span className="active-led" />
-          {w("本地工作区", "Local workspace")}
-          <i />
-          {loaded ? jobs.length : "—"} {w("场比赛", "matches")}
+        <div className="cover-scene" aria-hidden="true">
+          <img className="cover-street" src="/story/street-1672.webp"
+            srcSet="/story/street-800.webp 800w, /story/street-1672.webp 1672w"
+            sizes="(max-width: 620px) 100vw, 65vw" fetchPriority="high" alt=""
+            onError={e => { e.currentTarget.hidden = true; }}/>
+          <img className="cover-players" src="/story/characters-720.webp"
+            srcSet="/story/characters-360.webp 360w, /story/characters-720.webp 720w"
+            sizes="(max-width: 620px) 180px, (max-height: 850px) 290px, 460px" alt=""
+            onError={e => { e.currentTarget.hidden = true; }}/>
+        </div>
+        <div className="cover-status">
+          <span className="active-led" />{w("本地工作区", "Local workspace")}
+          <span>{loaded ? jobs.length : "—"} {w("场比赛", "matches")}</span>
         </div>
       </section>
       <section id="story-roster" className="summary-ch profiles">
@@ -388,6 +376,7 @@ export function RoundLedger({
 }) {
   const w = useWords();
   const [id, select] = useState("");
+  const { lang } = useI18n();
   const rounds = result?.rounds || [];
   const r =
     rounds.find((item) => item.round_id === id) ||
@@ -418,7 +407,7 @@ export function RoundLedger({
           </div>
           <div className="day-note">
             <small>{w("回合结果", "Round outcome")}</small>
-            <h4>{r?.winner_clan || r?.winner_side || "—"}</h4>
+            <h4>{r ? roundWinner(r, lang) : "—"}</h4>
             <p>
               {r
                 ? r.complete

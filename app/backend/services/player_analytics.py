@@ -195,7 +195,8 @@ def dashboard(rows, player_id, summarize, compact_summary, map_name=None, side=N
         all_rounds.extend(rounds)
         stale = analytics.get('status') != 'ready' or analytics.get('version') != VERSION
         spatial_stale = snap.get('spatial', {}).get('status') != 'ready'
-        ability_stale = not snap.get('modules', {}).get('player_ability')
+        ability_module = snap.get('modules', {}).get('player_ability') or {}
+        ability_stale = not ability_module or ability_module.get('status') == 'failed'
         needs_refresh += int(stale or spatial_stale or ability_stale)
         weapons_missing += int(stale)
         spatial_missing += int(spatial_stale)

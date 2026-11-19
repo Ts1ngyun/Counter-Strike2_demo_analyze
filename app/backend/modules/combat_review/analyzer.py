@@ -3,7 +3,7 @@ import json
 import math
 from collections import defaultdict
 from ...core.common import check_cancel, clean, metric
-from ..stop_shooting.analyzer import classify_speed
+from .engagements import first_shot_status, round_episodes, report
 from ..basic_stats.analyzer import enemy
 
 MID = 'combat_review'
@@ -19,21 +19,6 @@ def snapshot(row):
 def distance(a, b):
     if not a or not b or any(not isinstance(s.get(k), (int, float)) for s in (a, b) for k in ('X', 'Y', 'Z')): return None
     return math.sqrt(sum((a[k]-b[k])**2 for k in ('X', 'Y', 'Z')))
-
-
-def first_shot_status(shot, margin=5):
-    if not shot: return {'status': 'no_shot'}
-    a, b = json.loads(shot['pre_json']), json.loads(shot['end_json'])
-    profile = json.loads(shot['profile_json'])
-    threshold = profile.get('threshold') if profile else None
-    if not a or not b or json.loads(shot.get('unknown_reasons') or '[]'):
-        status = 'unknown'
-    elif a.get('is_airborne') is not False or b.get('is_airborne') is not False:
-        status = 'airborne_or_unknown'
-    else: status = classify_speed(a.get('speed_xy'), b.get('speed_xy'), threshold, margin)
-    return {'status': status, 'tick': shot['tick'], 'shot_id': shot['shot_id'], 'threshold': threshold,
-            'pre_speed': a.get('speed_xy') if a else None, 'end_speed': b.get('speed_xy') if b else None,
-            'limitation': '本片段首枪的相邻区间地速；不是移动后首枪资格，也不是准确率'}
 
 
 def trade_after(death, events, dt, seconds):
@@ -100,6 +85,7 @@ def build_card(pid, start, end, anchor, death, events, shots, state_at, dt, prov
 
 def analyze(ctx, p, cancel, progress):
     dt = ctx.meta['tick_seconds']; evidence = []
+    episodes = []
     for r in ctx.rounds():
         if not r['complete']: continue
         check_cancel(cancel); rid = r['round_id']; progress('交战与死亡复盘', rid)
@@ -107,6 +93,7 @@ def analyze(ctx, p, cancel, progress):
         events = [e for e in events if e.get('in_live_round')]
         if not events: continue
         shots = sorted(clean(ctx.query('shots', round_id=rid).to_dict('records')), key=lambda s:s['tick'])
+        episodes.extend(round_episodes(rid, events, shots, dt, p))
         deaths = [e for e in events if e['event_name'] == 'player_death' and e.get('user_steamid') not in (None, '0')]
         bounds = defaultdict(list); windows=[]
         for e in deaths:
@@ -155,5 +142,5 @@ def analyze(ctx, p, cancel, progress):
             chosen=[e for e in rows if predicate(e)]
             metrics.append(metric(MID,mid,len(chosen),scope,eligible=len(rows),evidence=[e['evidence_id'] for e in chosen],side_basis=side_basis,sample_unit='clip',
                 method='完整回合中的事件复盘片段；标签不是失误判定',limitations=['片段可能重叠，不能把数量解释为独立交战次数']))
-    return {'status':'succeeded','metrics':metrics,'evidence':evidence,'details':{'side_support':{'supported':True,'teams':[2,3],'basis':'observed_round_roster','reason':None},'notes':['默认按可解释的复盘优先级排序。','换弹、手持道具、多名伤害来源等均是情形标签，不自动判错。','前 10 条为本场优先复盘建议；可以人工标注问题、合理选择或不确定。'],
+    return {'status':'succeeded','metrics':metrics,'evidence':evidence,'details':{'first_shot_review':report(episodes, p), 'side_support':{'supported':True,'teams':[2,3],'basis':'observed_round_roster','reason':None},'notes':['默认按可解释的复盘优先级排序。','换弹、手持道具、多名伤害来源等均是情形标签，不自动判错。','前 10 条为本场优先复盘建议；可以人工标注问题、合理选择或不确定。'],
         'recommended_evidence_ids':[e['evidence_id'] for e in evidence[:10]], 'priority_rule':'reload=3, utility=3, multiple attackers=2, moving first shot=2, blind event=1, trade=1'}}

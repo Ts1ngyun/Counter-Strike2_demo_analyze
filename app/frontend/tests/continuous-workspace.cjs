@@ -29,7 +29,7 @@ async function check() {
       await page.getByRole('button',{name:'Modules · tabs'}).click();
       await page.keyboard.press('Escape');
       await page.reload();
-      await page.locator('.station-bar nav').waitFor();
+      await page.locator(width<=720 ? '.station-bar select.compact-navigation' : '.station-bar nav').waitFor();
       assert.equal(await page.locator('#story-base').count(),0);
       await page.locator('.station-settings').click();
       await page.getByRole('button',{name:'Single page · scroll'}).click();

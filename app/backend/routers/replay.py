@@ -1,18 +1,25 @@
 """Bounded, read-only fact playback and local, hash-scoped annotations."""
 from pathlib import Path
 from threading import Lock
+from typing import Literal
 import json, math, time, uuid
 import duckdb
+import pyarrow.parquet as parquet
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 from ..core import jobs
+from ..core.fact_cache import replay_gaps
 from ..core.common import DATA, clean, read_json, save
 from ..services.results import load_result
+from ..services.replay_projectiles import projectile_replay
 
 router = APIRouter(prefix='/api')
 _write_lock = Lock()
 EVENTS = ('player_death','player_hurt','player_blind','flashbang_detonate',
           'grenade_thrown','bomb_planted','bomb_defused','bomb_exploded','bomb_dropped','bomb_pickup')
+SCENE_EVENTS = (*EVENTS, 'weapon_fire', 'hegrenade_detonate', 'smokegrenade_detonate',
+                'inferno_startburn', 'decoy_detonate')
+SUBJECT_EVENTS = {'weapon_fire', 'grenade_thrown', 'player_death'}
 
 def _result(jid):
     j = jobs.get(jid)
@@ -47,10 +54,16 @@ def _bounds(root):
 @router.get('/jobs/{jid}/replay/meta')
 def replay_meta(jid: str):
     r, root = _result(jid)
-    present = _query(root, 'events', columns='DISTINCT event_name')
+    gaps = replay_gaps(root, r['demo'])
+    recovery = None
+    if gaps:
+        source = jobs.get(jid).get('source')
+        recovery = {'missing_tables':gaps, 'source_available':bool(source and Path(source).is_file())}
+    present = [] if gaps else _query(root, 'events', columns='DISTINCT event_name')
     return clean({'demo_hash':r['demo']['demo_hash'], 'map_name':r['demo'].get('header',{}).get('map_name'),
         'tick_seconds':r['demo'].get('tick_seconds'), 'patch_version':r['demo'].get('header',{}).get('patch_version'), 'rounds':r['rounds'], 'players':r['players'],
-        'bounds':_bounds(root), 'event_types':[x['event_name'] for x in present if x['event_name'] in EVENTS],
+        'recovery':recovery, 'bounds':None if gaps else _bounds(root), 'event_types':[x['event_name'] for x in present if x['event_name'] in EVENTS],
+        'scene_event_types':[x['event_name'] for x in present if x['event_name'] in SCENE_EVENTS],
         'map_mode':'world_coordinates', 'limitations':['状态为 tick 末观测；降采样回放不做位置插值，不能重建玩家屏幕。',
         '默认世界坐标图不包含墙体、遮挡或楼层校准。可导入本地底图和世界坐标范围。',
         '仅展示事实中已有的炸弹/投掷事件；没有弹体轨迹时不推测飞行路线。']})
@@ -61,10 +74,37 @@ def _round_bounds(rnd):
     return lo, hi
 
 
+@router.get('/jobs/{jid}/replay/projectiles')
+def replay_projectiles(jid: str, round_id: str):
+    result, _ = _result(jid)
+    lo, hi = _round_bounds(_round(result, round_id))
+    source = jobs.get(jid).get('source')
+    return projectile_replay(DATA, result['demo']['demo_hash'], source, lo, hi)
+
+
+def _subject_positions(root, round_id, events):
+    """Locate event subjects at the precise recorded tick, even between sampled frames."""
+    subjects = [e for e in events if e['event_name'] in SUBJECT_EVENTS and e.get('user_steamid')]
+    if not subjects:
+        return
+    ticks = sorted({e['tick'] for e in subjects})
+    players = sorted({str(e['user_steamid']) for e in subjects})
+    rows = _query(root, 'player_states',
+                  'WHERE round_id=? AND tick=ANY(?) AND player_id=ANY(?)',
+                  [round_id, ticks, players], 'tick,player_id,X,Y,Z')
+    positions = {(r['tick'], str(r['player_id'])): {axis.lower(): r[axis] for axis in 'XYZ'}
+                 for r in rows if all(r[axis] is not None and math.isfinite(r[axis]) for axis in 'XYZ')}
+    for event in subjects:
+        position = positions.get((event['tick'], str(event['user_steamid'])))
+        if position is not None:
+            event['subject_position'] = position
+
+
 @router.get('/jobs/{jid}/replay/frames')
 def replay_frames(jid: str, round_id: str, start: int|None=None, end: int|None=None,
-                  step: int=Query(8,ge=1,le=128)):
+                  step: int=Query(8,ge=1,le=128), scene: Literal['2d','3d']='2d'):
     r, root = _result(jid); rnd = _round(r,round_id)
+    if replay_gaps(root, r['demo']): raise HTTPException(410, '回放缓存不完整，请在回放页从原录像恢复')
     # Include time after round_end: post-round kills count in the statistics.
     lo, hi = _round_bounds(rnd)
     start=max(lo, start if start is not None else lo); end=min(hi,end if end is not None else hi)
@@ -72,19 +112,30 @@ def replay_frames(jid: str, round_id: str, start: int|None=None, end: int|None=N
     # Bound both time span and response. Adaptive sampling keeps an entire round <= 1601 frames.
     if end-start>100000: raise HTTPException(422,'单次回放范围过长，请指定较短 tick 区间')
     step=max(step,math.ceil((end-start+1)/1600))
-    columns='tick,player_id,name,"X","Y","Z",yaw,health,is_alive,team_num,active_weapon_name,round_id'
+    fields = r['demo'].get('extracted_fields')
+    if fields is None:
+        part = next((root/'player_states').glob('*.parquet'), None)
+        fields = parquet.read_schema(part).names if part else []
+    observed = ('X','Y','Z','yaw','health','is_alive','team_num','active_weapon_name')
+    if scene == '3d':
+        observed += ('pitch', 'duck_amount')
+    columns = 'tick,player_id,name,round_id,' + ','.join(
+        f'"{name}"' if name in fields else f'NULL AS "{name}"' for name in observed)
     states = _query(root,'player_states',
         'WHERE round_id=? AND tick BETWEEN ? AND ? AND ((tick-?) % ?=0 OR tick=?) ORDER BY tick,player_id LIMIT 32021',
         [round_id,start,end,start,step,end], columns)
+    types = SCENE_EVENTS if scene == '3d' else EVENTS
     events = _query(root,'events', 'WHERE round_id=? AND tick BETWEEN ? AND ? AND event_name IN ('+
-        ','.join('?' for _ in EVENTS)+') ORDER BY tick,event_name,event_index LIMIT 5001',
-        [round_id,start,end,*EVENTS])
+        ','.join('?' for _ in types)+') ORDER BY tick,event_name,event_index LIMIT 5001',
+        [round_id,start,end,*types])
     if len(states)>32020 or len(events)>5000: raise HTTPException(422,'数据超出回放上限，请缩短 tick 范围')
     # Keep payloads small; raw event body remains available in the inspector.
     event_fields=('tick','event_id','event_name','round_id','player_id','user_name','user_steamid',
-        'attacker_name','attacker_steamid','assister_name','assistedflash','weapon','dmg_health','health',
+        'attacker_name','attacker_steamid','attacker_team_num','user_team_num','assister_name','assister_steamid','assistedflash','weapon','dmg_health','health',
         'headshot','blind_duration','site','x','y','z')
     events=[{k:e.get(k) for k in event_fields if e.get(k) is not None} for e in events]
+    if scene == '3d' and all(axis in fields for axis in 'XYZ'):
+        _subject_positions(root, round_id, events)
     return {'start':start,'end':end,'step':step,'tick_seconds':r['demo'].get('tick_seconds'),
             'states':states,'events':events,'state_semantics':'observed_end_of_tick_no_interpolation'}
 

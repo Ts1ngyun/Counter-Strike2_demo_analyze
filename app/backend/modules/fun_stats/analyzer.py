@@ -378,7 +378,7 @@ def analyze(ctx, parameters, cancellation, progress):
                 seconds_value, seconds_quality = (0.0, 'observed') if not missing_seconds and not unknown_records else (None, 'unknown')
             metrics.append(metric(
                 MID, 'teammate_blind_seconds', seconds_value, scope, unit='second',
-                eligible=len(own_effects), evaluated_count=len(known_seconds),
+                eligible=len(own_effects) + len(unknown_records), evaluated_count=len(known_seconds),
                 unknown=len(missing_seconds) + len(unknown_records), quality=seconds_quality,
                 sample_unit='blind_effect', evidence=refs, side_basis='observed_round_roster',
                 method='该 side 每（闪光, 队友）记录一次时长再求和'))
@@ -386,10 +386,11 @@ def analyze(ctx, parameters, cancellation, progress):
             side_dets = [d for d in dets_by_player.get(pid, []) if d['team'] == team]
             side_hidden = [d for d in side_dets if not d['effects'] and not d['assessable']]
             metrics.append(metric(
-                MID, 'teammate_flash_incidents', len(incident_ids) if native_available and not unknown_records else None, scope,
+                MID, 'teammate_flash_incidents', len(incident_ids) if native_available and detonation_available and (incident_ids or not (unknown_records or side_hidden)) else None, scope,
                 eligible=len(side_dets), evaluated_count=len(side_dets) - len(side_hidden), unknown=len(side_hidden),
-                quality='observed' if native_available and not unknown_records else 'unknown',
-                sample_unit='detonation', evidence=refs, side_basis='observed_round_roster',
+                quality=('observed' if native_available and detonation_available and not (unknown_records or side_hidden)
+                         else 'estimated' if incident_ids else 'unknown'),
+                sample_unit='detonation', evidence=[x['evidence_id'] for x in own_effects if x['detonation_event_id']], side_basis='observed_round_roster',
                 method='该 side 至少致盲一名队友的闪光颗数'))
 
     breakdown = {}

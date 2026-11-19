@@ -294,7 +294,7 @@ th {
 th .explain-trigger { transform: translateY(-1px); }
 td { padding: 11px 13px; border-bottom: 1px solid var(--border); vertical-align: middle; }
 tbody tr:last-child td { border-bottom: 0; }
-tbody tr:hover td { background: color-mix(in srgb, var(--accent) 4%, var(--surface)); }
+tbody tr.clickable:hover td { background: color-mix(in srgb, var(--accent) 4%, var(--surface)); }
 td small { display: block; margin-top: 2px; font-size: 10.5px; color: var(--muted); }
 td.num, th.num { text-align: right; }
 .clickable { cursor: pointer; }
@@ -583,7 +583,7 @@ th {
   padding: 7px 10px;
 }
 td { border-bottom: 1px solid var(--border); padding: 9px 10px; }
-tbody tr:hover td { background: var(--surface-2); }
+tbody tr.clickable:hover td { background: var(--surface-2); }
 .selected-row td { background: var(--accent-soft); }
 
 .segmented {
@@ -638,3 +638,11 @@ tbody tr:hover td { background: var(--surface-2); }
 
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-thumb { border-radius: 0; background: var(--border-strong); }
+
+.round-coverage-note {
+  margin: 8px 0;
+  border-inline-start: 3px solid var(--accent);
+  padding-inline-start: 9px;
+  color: var(--text);
+  font-weight: 600;
+}

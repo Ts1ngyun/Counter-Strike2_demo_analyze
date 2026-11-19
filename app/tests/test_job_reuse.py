@@ -162,3 +162,12 @@ def test_structurally_invalid_completed_result_falls_back_to_new_job(store):
     output.write_text('{"modules":{"basic_stats":{"metrics":[null]}}}',encoding='utf8')
     found,reused = jobs.create_or_reuse('digest','same.dem',store/'source',CONFIG,VERSIONS)
     assert not reused and found['id'] != first['id']
+
+
+def test_upload_recovery_rejects_another_recording_before_storing_it(store):
+    client = TestClient(main.app)
+    response = client.post('/api/upload', data={'duplicate_policy':'reanalyze','expected_hash':'0'*64},
+                           files={'file':('other.dem', b'PBDEMS2\0'+bytes(32))})
+    assert response.status_code == 422 and 'SHA-256' in response.json()['detail']
+    assert not jobs.list_jobs()
+    assert not list((store/'uploads').iterdir())

@@ -1,10 +1,11 @@
 from pathlib import Path
-import importlib.metadata,json,time,traceback,threading,shutil,os
+import importlib.metadata,json,time,traceback,threading,shutil,os,uuid
 import psutil
 from jsonschema import validate
 from .common import APP,DATA,VERSION,PROVIDERS_VERSION,save,read_json,fingerprint,check_cancel,dumps,hash_file
 from .registry import discover,Analyzer,topo
 from .context import AnalysisContext
+from .fact_cache import reusable_facts
 from .contracts import metric_validator,evidence_validator
 from . import jobs
 from ..adapters.demo.parser import extract
@@ -101,16 +102,32 @@ def worker(jid):
         # Reuse a previously extracted superset, including known-unavailable requested fields.
         if base.exists():
             for candidate in sorted(base.iterdir()):
-                if (candidate/'complete.json').exists():
-                    identity=read_json(candidate/'complete.json')
-                    if identity.get('parser')==parser and identity.get('normalization')==VERSION and identity.get('adapter_code')==adapter_hash and set(fields)<=set(identity.get('fields',[])):root=candidate;fact_identity=identity;break
-        reused=(root/'complete.json').exists()
+                if candidate.name.startswith('.'):continue
+                try:identity=read_json(candidate/'complete.json')
+                except (OSError,ValueError):continue
+                if (identity.get('parser')==parser and identity.get('normalization')==VERSION
+                        and identity.get('adapter_code')==adapter_hash and set(fields)<=set(identity.get('fields',[]))
+                        and reusable_facts(candidate)):
+                    root=candidate;fact_identity=identity;break
+        reused=reusable_facts(root)
         if not reused:
             if not Path(j['source']).is_file():raise ValueError('本地应用副本已清理，且没有可复用事实缓存；请重新导入 demo')
-            # New isolated attempt; aborted partial partitions never become a valid cache.
-            if root.exists():shutil.rmtree(root)
-            extract(j['source'],root,j['demo_hash'],fields,progress,cancel)
-            save(root/'complete.json',fact_identity)
+            # Finish extraction before replacing a damaged cache used by older reports.
+            attempt=base/('.extract-'+uuid.uuid4().hex)
+            try:
+                extract(j['source'],attempt,j['demo_hash'],fields,progress,cancel)
+                save(attempt/'complete.json',fact_identity)
+                if not reusable_facts(attempt):raise ValueError('新提取的回放事实与录像行数不一致')
+                backup=None
+                if root.exists():
+                    backup=base/('.incomplete-'+uuid.uuid4().hex)
+                    root.rename(backup)
+                try:attempt.rename(root)
+                except OSError:
+                    if backup:backup.rename(root)
+                    raise
+            finally:
+                if attempt.exists():shutil.rmtree(attempt)
         context=AnalysisContext(root)
         provider_hash=fingerprint({'identities':context.providers.identities,'weapon_config':context.providers.weapons.data,'code':hash_file(APP/'backend/providers/__init__.py')})
         feature_identity={'facts':fact_identity,'version':FEATURE_VERSION,'provider':provider_hash,'code':hash_file(APP/'backend/features/build.py')}
@@ -155,6 +172,9 @@ def worker(jid):
                 failures[mid]=str(ex);jobs.module_run(jid,mid,'failed',key,str(ex));results[mid]={'status':'failed','metrics':[],'evidence':[],'error':str(ex),'traceback':traceback.format_exc()}
         if config['players']:
             for result in results.values():
+                review = result.get('details', {}).get('first_shot_review')
+                if review:
+                    review['players'] = {pid: data for pid, data in review['players'].items() if pid in config['players']}
                 result['metrics']=[m for m in result['metrics'] if m['scope'].get('player_id') in config['players']]
                 result['evidence']=[e for e in result['evidence'] if e.get('player_id') in config['players']]
         elapsed=time.perf_counter()-started

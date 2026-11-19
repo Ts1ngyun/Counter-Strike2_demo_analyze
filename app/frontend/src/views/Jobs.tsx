@@ -2,20 +2,13 @@ import React, {useEffect, useRef, useState} from 'react';
 import {Badge, Callout, EmptyState, Field, Modal, Segmented, Spinner} from '../ui/primitives';
 import {metricName} from '../explain/dictionary';
 import {api} from '../app/api';
-import {formatDate, formatNumber, metricDisplay} from '../app/format';
+import {formatBytes, formatDate, formatNumber, metricDisplay} from '../app/format';
 import type {Job, Metric, Obj, Result} from '../app/format';
 import './jobs.css';
 import {tr} from '../i18n';
 import {serverText} from '../explain/serverText';
 import {L, useI18n} from '../i18n';
 
-function formatBytes(value: unknown): string {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return '—';
-  if (value < 1024) return value + ' B';
-  if (value < 1024 ** 2) return (value / 1024).toFixed(1) + ' KiB';
-  if (value < 1024 ** 3) return (value / 1024 ** 2).toFixed(1) + ' MiB';
-  return (value / 1024 ** 3).toFixed(2) + ' GiB';
-}
 
 const TABLES = ['commands', 'fields', 'raw_fields', 'capabilities', 'events', 'rounds', 'players', 'player_states', 'weapon_states', 'shots', 'bursts', 'engagements', 'movement'];
 
@@ -79,7 +72,9 @@ export default function Jobs({jobs, allJobs, active, result, onSelect, onCancel,
   const search = query.trim().toLowerCase();
   const visible = ordered.filter(item => (queueFilter === 'all' || groupFor(item.status) === queueFilter) && (!search || [item.filename, item.map_name || '', item.id].some(value => value.toLowerCase().includes(search))));
   const selectableVisible = visible.filter(item => ['succeeded', 'partial'].includes(item.status));
-  const allVisibleSelected = selectableVisible.length > 0 && selectableVisible.every(item => chosenJobs.includes(item.id));
+  const selectedIds = new Set(chosenJobs);
+  const selectableIds = new Set(selectableVisible.map(item => item.id));
+  const allVisibleSelected = selectableIds.size > 0 && selectableVisible.every(item => selectedIds.has(item.id));
 
   useEffect(() => {
     if (section !== 'storage') return;
@@ -173,7 +168,7 @@ export default function Jobs({jobs, allJobs, active, result, onSelect, onCancel,
               <label className="queue-search"><span>{T('检索记录','Search')}</span><input type="search" aria-label={T('搜索文件、地图或任务编号','Search file, map or job id')} placeholder={T('文件名 / 地图 / 任务编号','file / map / job id')} value={query} onChange={event => setQuery(event.target.value)} /></label>
               <span className="queue-visible">{T('显示','Showing')} {visible.length} / {allJobs.length} {T('条','records')}</span>
               <div className="section-actions">
-                <button type="button" disabled={!selectableVisible.length} onClick={() => setChosenJobs(allVisibleSelected ? chosenJobs.filter(id => !selectableVisible.some(item => item.id === id)) : [...new Set([...chosenJobs, ...selectableVisible.map(item => item.id)])])}>{allVisibleSelected ? T('取消当前选择','Clear visible selection') : T('选择可用结果','Select usable results')}</button>
+                <button type="button" disabled={!selectableVisible.length} onClick={() => setChosenJobs(allVisibleSelected ? chosenJobs.filter(id => !selectableIds.has(id)) : [...new Set([...chosenJobs, ...selectableVisible.map(item => item.id)])])}>{allVisibleSelected ? T('取消当前选择','Clear visible selection') : T('选择可用结果','Select usable results')}</button>
                 <button type="button" disabled={!chosenJobs.length} onClick={() => setChosenJobs([])}>{T('清空选择','Clear selection')}</button>
               </div>
             </div>
@@ -187,14 +182,14 @@ export default function Jobs({jobs, allJobs, active, result, onSelect, onCancel,
                 <header className="queue-group-head"><span className="queue-group-number">{group.number}</span><div><span className="jobs-eyebrow">{group.en}</span><h3 id={'queue-' + group.id}>{group.title} <span>{rows.length}</span></h3></div><p>{group.note}</p></header>
                 {!!rows.length && <div className="queue-column-head" aria-hidden="true"><span>{T('选择','Select')}</span><span>{T('文件 / 地图','File / map')}</span><span>{T('状态','State')}</span><span>{T('阶段 / 说明','Stage / detail')}</span><span>{T('更新时间','Updated')}</span><span>{T('操作','Actions')}</span></div>}
                 <ol className="queue-records">
-                  {rows.map(item => {
+                  {rows.map((item, index) => {
                     const terminal = ['succeeded', 'partial'].includes(item.status);
                     const running = ['queued', 'running'].includes(item.status);
                     return <li key={item.id} className={'queue-record' + (item.id === active ? ' active-row' : '')}>
-                      <div className="queue-select"><input type="checkbox" aria-label={T('选择 ','Select ') + item.filename} disabled={!terminal} checked={chosenJobs.includes(item.id)} onChange={event => setChosenJobs(event.target.checked ? [...new Set([...chosenJobs, item.id])] : chosenJobs.filter(id => id !== item.id))} /></div>
+                      <div className="queue-select" style={{animationDelay: Math.min(index, 5) * 16 + 'ms'}}><input type="checkbox" aria-label={T('选择 ','Select ') + item.filename} disabled={!terminal} checked={selectedIds.has(item.id)} onChange={event => setChosenJobs(event.target.checked ? [...new Set([...chosenJobs, item.id])] : chosenJobs.filter(id => id !== item.id))} /></div>
                       <div className="queue-identity"><strong className="queue-file" title={item.filename}>{item.filename}</strong><small>{item.map_name || T('地图未知','map unknown')} <span> / {item.id.slice(0, 8)}</span>{item.id === active && <b className="queue-current">{T('当前任务','Current')}</b>}</small></div>
                       <div className="queue-status"><Badge status={item.status} /></div>
-                      <div className="queue-stage"><span>{stageLabel(item.stage)}</span>{item.detail && <small>{detailOut(String(item.detail).split('\n')[0])}</small>}{item.error && <details><summary>{T('展开错误原因','Show error')}</summary><p className="danger-text">{errorOut(item.error)}</p></details>}</div>
+                      <div className="queue-stage"><span key={item.stage} className={item.status === 'running' ? 'live-stage' : undefined}>{stageLabel(item.stage)}</span>{item.detail && <small>{detailOut(String(item.detail).split('\n')[0])}</small>}{item.error && <details><summary>{T('展开错误原因','Show error')}</summary><p className="danger-text">{errorOut(item.error)}</p></details>}</div>
                       <time className="num queue-time">{formatDate(item.updated)}</time>
                       <div className="row-actions">{terminal && <button type="button" onClick={() => onOpenAnalysis(item.id)}>{T('查看结果','View result')}</button>}{terminal && item.id !== active && <button type="button" onClick={() => onSelect(item.id)}>{T('设为当前','Make current')}</button>}{running && <button type="button" onClick={() => onCancel(item.id)}>{T('取消任务','Cancel job')}</button>}{!running && <button type="button" onClick={() => onRetry(item.id)}>{T('重试','Retry')}</button>}</div>
                     </li>;

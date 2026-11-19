@@ -2,17 +2,16 @@ import React, {useEffect, useMemo, useRef, useState} from 'react';
 import './Profiles.css';
 import PlayerDashboard from './PlayerDashboard';
 import ArchiveBatch from './ArchiveBatch';
+import ShootingRevision from './components/ShootingRevision';
 import {EmptyState} from './ui/primitives';
 import Icon from './ui/Icon';
 import type {Obj} from './app/format';
+import {api} from './app/api';
 import {L, useI18n} from './i18n';
 import {SideSwitch, type Side} from './components/analysis';
 
 async function request(path: string, body?: any, method = 'GET') {
-  const response = await fetch('/api/profiles' + path, {method, headers: body ? {'Content-Type': 'application/json'} : undefined, body: body ? JSON.stringify(body) : undefined});
-  const data = await response.json();
-  if (!response.ok) throw Error(typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail));
-  return data;
+  return api('/profiles' + path, {method, headers: body ? {'Content-Type': 'application/json'} : undefined, body: body ? JSON.stringify(body) : undefined});
 }
 const stamp = (t: number, lang: 'zh' | 'en') => t ? new Date(t * 1000).toLocaleString(lang === 'zh' ? 'zh-CN' : 'en-US', {year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit'}) : L('时间未知', 'time unknown', lang);
 
@@ -20,7 +19,7 @@ export default function Profiles({jobId, result, currentPlayer, onOpenJob, onRep
   jobId: string;
   result: Obj | null;
   currentPlayer?: string;
-  onOpenJob: (id: string, player: string) => void;
+  onOpenJob: (id: string, player: string, side?: Side, module?: string) => void;
   onReplay?: (jobId: string, focus: {tick: number; round_id?: string; player_id?: string}) => void;
   showFullCoverage?: boolean;
   technicalDetails?: boolean;
@@ -167,8 +166,17 @@ export default function Profiles({jobId, result, currentPlayer, onOpenJob, onRep
 
       {snapshot && <section className="snapshot-panel">
         <div className="snapshot-head"><h3>{snapshot.snapshot?.player?.name} · {snapshot.snapshot?.map_name}</h3><button type="button" className="ghost" onClick={() => setSnapshot(null)}>{t('common.close')}</button></div>
-        <div className="snapshot-meta"><span>{L('当前版本', 'current revision', lang)} #{snapshot.revision}</span><select value={snapshot.revision} onChange={e => run(async () => setSnapshot(await request('/' + selected + '/entries/' + snapshot.id + '?revision=' + e.target.value)))}>{snapshot.revisions?.map((r: Obj) => <option key={r.revision} value={r.revision}>{L('第', 'Revision', lang)} {r.revision} · {stamp(r.saved, lang)}</option>)}</select></div>
-        <details><summary>{L('快照内容与历史', 'Snapshot content & history', lang)}</summary><pre>{JSON.stringify({source_job_id: snapshot.current_job_id, demo_hash: snapshot.snapshot?.demo_hash, modules: Object.fromEntries(Object.entries(snapshot.snapshot?.modules || {}).map(([k, v]: [string, any]) => [k, {status: v.status, metrics: v.metrics?.length, evidence: v.evidence?.length}]))}, null, 2)}</pre></details>
+        <div className="snapshot-meta"><label htmlFor="snapshot-revision">{L('查看版本', 'Viewing revision', lang)}</label><select id="snapshot-revision" disabled={busy} value={snapshot.revision} onChange={e => run(async () => setSnapshot(await request('/' + selected + '/entries/' + snapshot.id + '?revision=' + e.target.value)))}>{snapshot.revisions?.map((r: Obj) => <option key={r.revision} value={r.revision}>{L('第', 'Revision', lang)} {r.revision} · {stamp(r.saved, lang)}</option>)}</select></div>
+        <ShootingRevision history={snapshot.shooting_history || []} side={side} onSide={setSide}/>
+        {snapshot.snapshot?.source_job_id && <button type="button" className="link" onClick={() =>
+          onOpenJob(snapshot.snapshot.source_job_id, snapshot.snapshot.player.player_id)}>
+          {L('打开此版本的分析', 'Open this revision’s analysis', lang)} →
+        </button>}
+        {snapshot.snapshot?.ability_backfilled && (snapshot.snapshot.modules?.player_ability?.source_job_id ?
+          <button type="button" className="link" onClick={() => onOpenJob(snapshot.snapshot.modules.player_ability.source_job_id,
+            snapshot.snapshot.player.player_id, side, 'player_ability')}>{L('打开补算能力的任务', 'Open the ability analysis', lang)} →</button> :
+          <p className="muted">{L('这份历史快照未记录补算能力的来源任务。','The source job for the backfilled abilities was not recorded in this snapshot.',lang)}</p>)}
+        <details><summary>{L('快照内容与历史', 'Snapshot content & history', lang)}</summary><pre>{JSON.stringify({source_job_id: snapshot.snapshot?.source_job_id ?? null, demo_hash: snapshot.snapshot?.demo_hash, modules: Object.fromEntries(Object.entries(snapshot.snapshot?.modules || {}).map(([k, v]: [string, any]) => [k, {status: v.status, metrics: v.metrics?.length, evidence: v.evidence?.length}]))}, null, 2)}</pre></details>
       </section>}
       </>}
     </>}

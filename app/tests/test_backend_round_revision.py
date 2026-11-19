@@ -98,3 +98,70 @@ def test_round_stats_api_filters_and_old_result(monkeypatch):
     assert len(result['modules']['basic_stats']['details']['round_stats'])==2
     result['modules']['basic_stats']['details']={}
     assert client.get('/api/jobs/synthetic/round-stats').status_code==409
+
+
+def test_overtime_uses_only_consistent_observed_game_rules():
+    from backend.adapters.demo.parser import OVERTIME_FIELD, annotate_overtime
+
+    class Parser:
+        def parse_ticks(self, fields, ticks):
+            assert fields == [OVERTIME_FIELD] and ticks == [100, 200, 300, 400]
+            return pd.DataFrame({'tick':[100,200,200,300,300,400], OVERTIME_FIELD:[0,1,1,1,2,np.nan]})
+
+    rounds = [{'complete':True,'live_tick':t} for t in [100,200,300,400]] + [{'complete':False,'live_tick':200}]
+    annotate_overtime(rounds,Parser(),[OVERTIME_FIELD])
+    assert [r['overtime_period'] for r in rounds] == [0,1,None,None,None]
+    annotate_overtime(rounds,Parser(),[])
+    assert all(r['overtime_period'] is None for r in rounds)
+
+def test_geometry_percentile_preview_resolves_only_a_matching_interval_in_its_scope():
+    from backend.services.results import preview_metrics
+
+    evidence = [dict(evidence_id=str(i), kind='head_geometry', vertical_error=value,
+                     round_id='r001', tick=100+i) for i, value in enumerate([4, 3, 2, 3, 4, -1, 1])]
+    metric = dict(metric_id='head_abs_error_p50', value=1, evidence_refs=[str(i) for i in range(6)])
+    missing = {**metric, 'evidence_refs': ['0', 'missing']}
+    projected, unknown = preview_metrics('head_line', {'evidence': evidence, 'metrics': [metric, missing]})
+    assert projected['quantile_sample'] == dict(evidence_id='5', round_id='r001', tick=105)
+    assert projected['evidence_count'] == 6 and projected['evidence_refs'] == ['0','1','2','3','4']
+    assert 'quantile_sample' not in unknown and len(metric['evidence_refs']) == 6
+
+def test_team_score_follows_clan_across_halftime_and_preserves_unknown_identities():
+    from backend.adapters.demo.parser import score_snapshot
+
+    rows = [dict(team_num=2, team_rounds_total=11, team_clan_name='A'),
+            dict(team_num=3, team_rounds_total=13, team_clan_name='B')]
+    assert score_snapshot(rows) == (24, {'A': 11, 'B': 13})
+    assert score_snapshot([{**row, 'team_num': 5-row['team_num']} for row in rows]) == (24, {'A': 11, 'B': 13})
+    assert score_snapshot([rows[0], {**rows[1], 'team_clan_name': ''}]) == (24, None)
+    assert score_snapshot([rows[0], {**rows[1], 'team_clan_name': 'A'}]) == (24, None)
+    assert score_snapshot(rows + [{**rows[0], 'team_rounds_total': 12}]) == (None, None)
+
+
+def test_scored_round_coverage_only_claims_observed_round_numbers():
+    from backend.services.results import scored_round_coverage
+    def scored(n):
+        return {'complete': True, 'score_before_total': n - 1, 'score_after_total': n, 'score_delta': 1}
+    rounds = [{'complete': False}, scored(4), scored(5), scored(7)]
+    assert scored_round_coverage(rounds) == {'status': 'partial', 'recorded': 3, 'first': 4, 'last': 7,
+                                             'gaps': [[1, 3], [6, 6]]}
+    assert scored_round_coverage([scored(1)])['status'] == 'continuous'
+    for uncertain in ([], [{'complete': True}], [scored(3), scored(2)], [scored(2), scored(2)]):
+        assert scored_round_coverage(uncertain)['status'] == 'unknown'
+
+
+def test_official_round_projection_keeps_recording_index_and_historical_input():
+    from copy import deepcopy
+    from backend.services.results import _result_projection
+    def row(rid, recorded, score):
+        return {'round_id':rid, 'round_number':recorded, 'complete':True, 'score_delta':1,
+                'score_before_total':score-1, 'score_after_total':score}
+    rounds = [row('r001', 1, 4), row('r002', 2, 5), row('r003', 3, 5),
+              {'round_id':'r004', 'complete':False}, {'round_id':'r005', 'complete':True},
+              {**row('r006', 6, 7), 'score_before_total':11}]
+    source={'rounds':rounds}
+    saved=deepcopy(source)
+    result=_result_projection(source)['rounds']
+    assert [(x['round_number'],x['recorded_round_number']) for x in result]==[(4,1),(None,2),(None,3),(None,4),(None,5),(None,6)]
+    assert result[0]['round_number_basis']=='scoreboard' and all(x['round_number_basis']=='recording_only' for x in result[1:])
+    assert source==saved
