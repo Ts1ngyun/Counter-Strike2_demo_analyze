@@ -43,7 +43,6 @@ export default function Profiles({jobId, result, currentPlayer, onOpenJob, onRep
   const [archiveView, setArchiveView] = useState<'player' | 'records'>('player');
   const [showCreate, setShowCreate] = useState(false);
   const [saveFeedback, setSaveFeedback] = useState('');
-  const [fetchedResult, setFetchedResult] = useState<Obj | null>(null);
   const archive = loadedArchive?.id === selected ? loadedArchive : null;
 
   async function refresh() {
@@ -67,18 +66,11 @@ export default function Profiles({jobId, result, currentPlayer, onOpenJob, onRep
     if (selected) reloadArchive(selected).catch(e => setError(e.message));
     return () => { archiveRequest.current++; };
   }, [selected]);
-  const jobResult = result?.job_id === jobId ? result : fetchedResult?.job_id === jobId ? fetchedResult : null;
+  const jobResult = result?.job_id === jobId ? result : null;
   useEffect(() => {
     if (!jobResult || jobResult.job_id !== jobId) { setChosen([]); return; }
     setChosen(currentPlayer && jobResult.players.some((p: Obj) => p.player_id === currentPlayer) ? [currentPlayer] : []);
   }, [jobId, currentPlayer, jobResult]);
-  useEffect(() => {
-    if (!jobId || result?.job_id === jobId) { setFetchedResult(null); return; }
-    let live = true;
-    fetch('/api/jobs/' + encodeURIComponent(jobId) + '/result?compact=true').then(r => r.ok ? r.json() : null).then(data => { if (live) setFetchedResult(data); }).catch(() => { if (live) setFetchedResult(null); });
-    return () => { live = false; };
-  }, [jobId, result?.job_id]);
-
   async function run(work: () => Promise<void>) {
     setBusy(true); setError(''); setMessage('');
     try { await work(); } catch (e: any) { setError(e.message); } finally { setBusy(false); }

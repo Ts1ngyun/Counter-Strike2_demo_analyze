@@ -2,6 +2,7 @@ import {readReplayResume} from '../replay/replayResume';
 import {StoryChapter, StoryNav, correspondingModule, scrollToStory, useOnScreen} from '../story/StoryLayout';
 import {StoryOpening, RoundLedger, MethodIndex, RecordLabel, ReviewNotes, StoryEnd} from '../story/StoryContent';
 import {useBackgroundLayer} from '../theme/Background';
+import {loadReport} from './report';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {ParamsDialog, SettingsDialog, WorkspaceNav, TopBar, type Tab} from './chrome';
 import type {Side} from '../components/analysis';
@@ -275,13 +276,10 @@ export default function App({appearance, onShowEntrance, launch, onLaunchHandled
     if (!active || !terminal) return;
     setResultLoading(true);
     const controller = new AbortController();
-    api('/jobs/' + active + '/result?compact=true', {signal: controller.signal}).then(data => {
+    loadReport(active, controller.signal).then(data => {
       if (cancelled) return;
       setResult(data);
       setParams(previous => ({...previous, ...(data.config?.parameters || {})}));
-      const configured = data.config?.modules || [];
-      const missing = modules.filter(item => item.enabled && !data.modules?.[item.id]).map(item => item.id);
-      setSelectedModules(Array.from(new Set<string>([...configured, ...missing])));
       setResultLoading(false);
     }).catch(input => {
       if (cancelled || input?.name === 'AbortError') return;
@@ -289,7 +287,12 @@ export default function App({appearance, onShowEntrance, launch, onLaunchHandled
       catchError(input);
     });
     return () => { cancelled = true; controller.abort(); };
-  }, [active, terminal, modules]);
+  }, [active, terminal]);
+  useEffect(() => {
+    if (!result || !modules.length) return;
+    const missing = modules.filter(item => item.enabled && !result.modules?.[item.id]).map(item => item.id);
+    setSelectedModules(Array.from(new Set<string>([...(result.config?.modules || []), ...missing])));
+  }, [result, modules]);
 
   useEffect(() => {
     if (!result) return;
@@ -513,7 +516,7 @@ export default function App({appearance, onShowEntrance, launch, onLaunchHandled
               continuous={continuous} reportLoading={resultLoading} libraryVisit={libraryVisit} result={result?.job_id === active ? result : null} jobs={libraryJobs} attempts={jobs} jobsLoaded={jobsLoaded} active={active} modules={modules}
               onSelectJob={setActive}
               onOpenAnalysis={openAnalysis}
-              onOpenReplay={(round, mode = '2d', tick) => {
+              onPlayerReplay={openReplay} onOpenReplay={(round, mode = '2d', tick) => {
                 if (round) openReplay({round_id: round.round_id, tick: tick ?? round.live_tick ?? round.start_tick, player_id: player || undefined}, active, mode);
                 else { setPanel(mode); setTab('replay'); }
               }}

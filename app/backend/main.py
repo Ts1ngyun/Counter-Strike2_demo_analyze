@@ -11,7 +11,8 @@ from .core.common import APP,DATA,read_json,dumps,clean
 from .core.registry import discover
 from .core.pipeline import validated_config
 from .core.context import AnalysisContext,TABLES
-from .services.results import load_result, preview_metrics
+from .services.results import load_result, result_preview
+from .services.browser_report import report_response
 from .services.formulas import FORMULAS
 from .version import APP_VERSION
 from .services.match_eligibility import knife_only
@@ -120,24 +121,14 @@ def retry(jid:str,config:dict|None=None):
 @app.get('/api/jobs/{jid}/result')
 def result(jid:str,compact:bool=False):
     r=result_of(jid)
-    # Project without mutating the shared read-only result cache.
-    modules={}
-    for mid,m in r['modules'].items():
-        modules[mid]={**{k:v for k,v in m.items() if k not in ('evidence','metrics')},'evidence_count':len(m.get('evidence',[])),
-            'metrics':preview_metrics(mid, m)}
-        if compact:
-            for item in modules[mid]['metrics']:
-                item.pop('identities', None)
-            details = m.get('details', {})
-            if mid == 'basic_stats' and 'round_stats' in details:
-                modules[mid]['details'] = {**details, 'round_stats': [
-                    {k: row.get(k) for k in ('round_id','player_id','team')}
-                    for row in details['round_stats']]}
-        review = m.get('details', {}).get('first_shot_review')
-        if review:
-            # Full episode rows stay in the export. The UI requests only its selected scope.
-            modules[mid]['details'] = {**m['details'], 'first_shot_review': {'version': review['version']}}
-    return {**r,'modules':modules}
+    return result_preview(r, compact)
+
+
+@app.get('/api/jobs/{jid}/report')
+def browser_report(jid: str, request: Request):
+    return report_response(jid, request)
+
+
 @app.get('/api/jobs/{jid}/round-stats')
 def round_stats(jid:str,round_id:str|None=None,player:str|None=None,team:int|None=None,side:str|None=None):
     details=result_of(jid)['modules'].get('basic_stats',{}).get('details',{})

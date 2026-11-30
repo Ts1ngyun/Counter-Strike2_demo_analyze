@@ -177,7 +177,7 @@ def without_retired_impact(result):
     return {**result, 'modules': {**result['modules'], 'basic_stats': projected}}
 
 
-def load_result(jid: str):
+def result_file_key(jid: str):
     job = jobs.get(jid)
     if not job:
         raise HTTPException(404, '任务不存在')
@@ -187,4 +187,29 @@ def load_result(jid: str):
     if not path.is_file():
         raise HTTPException(410, '任务结果文件已不存在')
     stat = path.stat()
-    return _read(str(path), stat.st_mtime_ns, stat.st_size)
+    return str(path), stat.st_mtime_ns, stat.st_size
+
+
+def load_result(jid: str):
+    return _read(*result_file_key(jid))
+
+
+def result_preview(r, compact):
+    # Project without mutating the shared read-only result cache.
+    modules={}
+    for mid,m in r['modules'].items():
+        modules[mid]={**{k:v for k,v in m.items() if k not in ('evidence','metrics')},'evidence_count':len(m.get('evidence',[])),
+            'metrics':preview_metrics(mid, m)}
+        if compact:
+            for item in modules[mid]['metrics']:
+                item.pop('identities', None)
+            details = m.get('details', {})
+            if mid == 'basic_stats' and 'round_stats' in details:
+                modules[mid]['details'] = {**details, 'round_stats': [
+                    {k: row.get(k) for k in ('round_id','player_id','team')}
+                    for row in details['round_stats']]}
+        review = m.get('details', {}).get('first_shot_review')
+        if review:
+            # Full episode rows stay in the export. The UI requests only its selected scope.
+            modules[mid]['details'] = {**m['details'], 'first_shot_review': {'version': review['version']}}
+    return {**r,'modules':modules}

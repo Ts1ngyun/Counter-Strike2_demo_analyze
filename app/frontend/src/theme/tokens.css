@@ -379,8 +379,8 @@
 
 /* Original signal palette, typography and square hardware controls. */
 :root[data-theme="signal"] {
-  --font-sans: "HarmonyOS Sans SC", "HarmonyOS Sans", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
-  --font-label: "Saira", "HarmonyOS Sans SC", "Microsoft YaHei UI", system-ui, sans-serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Noto Sans CJK SC", "HarmonyOS Sans SC", sans-serif;
+  --font-label: "Saira", var(--font-sans);
   --font-mono: "Saira", "Cascadia Mono", Consolas, "Courier New", monospace;
   --r-xs: 0px;
   --r-sm: 0px;
