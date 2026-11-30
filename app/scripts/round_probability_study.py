@@ -9,6 +9,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from backend.core.context import AnalysisContext
 from backend.research.bomb_window import BombEvidence
+from backend.research.logistic_probability import fit_logistic, logistic_probability
 from backend.modules.basic_stats.experimental import elimination_probability
 from backend.research.round_probability import State, calibration, fit, probabilities, kill_credit
 
@@ -136,13 +137,18 @@ def study(train, validation):
             manifests[name].append(manifest)
             sets[name].extend(rounds)
     model = fit(sets["train"])
+    logistic = fit_logistic(sets["train"])
     observations = defaultdict(list)
     for outcome, states in sets["validation"]:
         for state in states:
             p = probabilities(model,state)["CT"]
             item = (p,outcome,1/len(states))
             observations["all"].append(item)
+            logit_item = (logistic_probability(logistic, state), outcome, 1/len(states))
+            observations["logistic_all"].append(logit_item)
+            observations["logistic_postplant" if state.planted else "logistic_preplant"].append(logit_item)
             observations["postplant" if state.planted else "preplant"].append(item)
+            observations["neutral_50"].append((0.5,outcome,1/len(states)))
             observations["global_prior"].append((model["global_ct"],outcome,1/len(states)))
             if not state.planted:
                 observations["fair_duel_preplant"].append((elimination_probability(state.ct,state.t),outcome,1/len(states)))
@@ -150,7 +156,8 @@ def study(train, validation):
                 observations["at_most_two_on_one_side"].append(item)
     if not observations:
         raise ValueError("No validation snapshots")
-    return dict(schema_version=1,model=model,
+    return dict(schema_version=2,model=model, logistic_model=logistic,
+                logistic_sha256=hashlib.sha256(json.dumps(logistic,sort_keys=True).encode()).hexdigest(),
                 model_sha256=hashlib.sha256(json.dumps(model,sort_keys=True).encode()).hexdigest(),
                 dataset=manifests,metrics={k:calibration(v) for k,v in observations.items()})
 

@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "model": {
     "version": "lab-phase-alive-v1",
     "global_ct": 0.2727272727272727,
@@ -122,6 +122,30 @@
       ]
     }
   },
+  "logistic_model": {
+    "version": "lab-phase-alive-logistic-v1",
+    "features": [
+      "intercept",
+      "ct_alive_minus_3_over_2",
+      "t_alive_minus_3_over_2",
+      "planted",
+      "planted_x_ct",
+      "planted_x_t"
+    ],
+    "coefficients": [
+      -0.540519221360939,
+      0.32215963552038823,
+      -0.7812058123555975,
+      -0.08079182207236629,
+      0.15976224690106683,
+      -0.19378388859945553
+    ],
+    "ridge_lambda": 1.0,
+    "iterations": 5,
+    "snapshots": 131,
+    "rounds": 9
+  },
+  "logistic_sha256": "49a7db7c362fd9bbc51bd50c63a2128babbe787c8889ff462412748a70c5e4f3",
   "model_sha256": "de0a12d09725db1f2ae9d745c231b537f6d672b44cdbac7bce9cfa126f429256",
   "dataset": {
     "train": [
@@ -177,6 +201,68 @@
         }
       ]
     },
+    "logistic_all": {
+      "brier": 0.29209545763346484,
+      "log_loss": 0.7891086501481798,
+      "ece": 0.3107017579395722,
+      "reliability": [
+        {
+          "lower": 0.2,
+          "upper": 0.3,
+          "samples": 15,
+          "weight": 1.549450549450549,
+          "predicted": 0.26858697910299906,
+          "observed": 0.5531914893617021
+        },
+        {
+          "lower": 0.3,
+          "upper": 0.4,
+          "samples": 4,
+          "weight": 0.3076923076923077,
+          "predicted": 0.336863087907633,
+          "observed": 0.0
+        },
+        {
+          "lower": 0.4,
+          "upper": 0.5,
+          "samples": 1,
+          "weight": 0.14285714285714285,
+          "predicted": 0.46259095868374833,
+          "observed": 1.0
+        }
+      ]
+    },
+    "logistic_preplant": {
+      "brier": 0.31017854482573154,
+      "log_loss": 0.8282537411477505,
+      "ece": 0.3593435508229747,
+      "reliability": [
+        {
+          "lower": 0.2,
+          "upper": 0.3,
+          "samples": 13,
+          "weight": 1.3956043956043953,
+          "predicted": 0.26810053118319094,
+          "observed": 0.6141732283464567
+        },
+        {
+          "lower": 0.3,
+          "upper": 0.4,
+          "samples": 4,
+          "weight": 0.3076923076923077,
+          "predicted": 0.336863087907633,
+          "observed": 0.0
+        },
+        {
+          "lower": 0.4,
+          "upper": 0.5,
+          "samples": 1,
+          "weight": 0.14285714285714285,
+          "predicted": 0.46259095868374833,
+          "observed": 1.0
+        }
+      ]
+    },
     "preplant": {
       "brier": 0.329150984261876,
       "log_loss": 0.87119050305168,
@@ -197,6 +283,21 @@
           "weight": 1.7692307692307687,
           "predicted": 0.2454080616803488,
           "observed": 0.5652173913043479
+        }
+      ]
+    },
+    "neutral_50": {
+      "brier": 0.25,
+      "log_loss": 0.6931471805599454,
+      "ece": 1.1102230246251565e-16,
+      "reliability": [
+        {
+          "lower": 0.5,
+          "upper": 0.6,
+          "samples": 20,
+          "weight": 1.9999999999999993,
+          "predicted": 0.5,
+          "observed": 0.5000000000000001
         }
       ]
     },
@@ -258,6 +359,21 @@
           "weight": 0.45054945054945056,
           "predicted": 0.24244924191664327,
           "observed": 0.31707317073170727
+        }
+      ]
+    },
+    "logistic_postplant": {
+      "brier": 0.07509841132626534,
+      "log_loss": 0.31936755815333073,
+      "ece": 0.272999756661258,
+      "reliability": [
+        {
+          "lower": 0.2,
+          "upper": 0.3,
+          "samples": 2,
+          "weight": 0.15384615384615385,
+          "predicted": 0.272999756661258,
+          "observed": 0.0
         }
       ]
     },
