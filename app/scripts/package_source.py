@@ -11,6 +11,8 @@ ROOT_FILES = {'.gitignore', 'README.md', 'requirements.lock', 'setup.cmd',
               'setup.ps1', 'start.cmd', 'start.ps1', 'stop.cmd', 'stop.ps1', 'VERSION', 'dev-mac.sh'}
 OUTER_FILES = {'START.cmd', 'STOP.cmd', '使用说明.txt', 'DEV-MAC.command', 'README.md', 'README.zh-CN.md'}
 PREVIEW_DOCS = {
+    'SPRINT_STATE.md', 'SPRINT_60_QA.md', 'research/SPRINT_STUDY.md',
+    'research/rating-study-frozen-v2.json','research/rating-study-inferno-test.json',
     'ROADMAP.md', 'BACKLOG.md', 'ARCHITECTURE.md', 'RESEARCH_LOG.md', 'DECISIONS.md',
     'QUALITY_GATES.md', 'VALIDATION_REPORT.md', 'RESUME.md', 'USER_GUIDE.md',
     'UI_REVIEW.md', 'INDEPENDENT_REVIEW.md', 'RATING_STUDY.md',

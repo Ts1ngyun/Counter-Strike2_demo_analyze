@@ -1,4 +1,4 @@
-> **2.0.0-alpha.1 本地预览**。参阅[使用手册](../docs/v2/USER_GUIDE.md)和[验收报告](../docs/v2/VALIDATION_REPORT.md)。
+> **2.0.0-alpha.2 本地预览**。参阅[使用手册](../docs/v2/USER_GUIDE.md)和[验收报告](../docs/v2/VALIDATION_REPORT.md)。
 
 # CS2 Demo Evidence Lab
 

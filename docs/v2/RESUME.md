@@ -13,3 +13,5 @@
 ```sh
 CS2_DATA_DIR="$(cd ../CS2DemoLab-v2-artifacts/private-study/analysis && pwd)" bash -c 'cd app && exec .venv/bin/python -m uvicorn backend.main:app --host 127.0.0.1 --port 19430'
 ```
+
+2026-12-01 alpha.2 冲刺以 [SPRINT_STATE.md](SPRINT_STATE.md) 为当前接续入口，包含服务端口、独立数据、模型复算、验收证据与剩余限制。

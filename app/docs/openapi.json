@@ -2,13 +2,29 @@
   "openapi": "3.1.0",
   "info": {
     "title": "CS2 Demo Evidence Lab",
-    "version": "2.0.0-alpha.1"
+    "version": "2.0.0-alpha.2"
   },
   "paths": {
     "/api/demo-catalog": {
       "get": {
         "summary": "Status",
         "operationId": "status_api_demo_catalog_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/demo-catalog/summary": {
+      "get": {
+        "summary": "Summary",
+        "operationId": "summary_api_demo_catalog_summary_get",
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -457,6 +473,43 @@
               "type": "boolean",
               "default": false,
               "title": "Compact"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/jobs/{jid}/report": {
+      "get": {
+        "summary": "Browser Report",
+        "operationId": "browser_report_api_jobs__jid__report_get",
+        "parameters": [
+          {
+            "name": "jid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Jid"
             }
           }
         ],
@@ -1477,6 +1530,59 @@
         }
       }
     },
+    "/api/profiles/workspace/{player_id}": {
+      "get": {
+        "tags": [
+          "personal archives"
+        ],
+        "summary": "Player Workspace",
+        "description": "Newest visible save per demo across archives, including inaccessible source jobs.",
+        "operationId": "player_workspace_api_profiles_workspace__player_id__get",
+        "parameters": [
+          {
+            "name": "player_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Player Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 30,
+              "minimum": 1,
+              "default": 12,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/profiles/{profile_id}/entries/{entry_id}": {
       "get": {
         "tags": [
@@ -2185,6 +2291,26 @@
               "type": "string",
               "default": "2d",
               "title": "Scene"
+            }
+          },
+          {
+            "name": "compact",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Compact"
+            }
+          },
+          {
+            "name": "states_only",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "States Only"
             }
           }
         ],
@@ -3105,6 +3231,76 @@
                 }
               ],
               "title": "Y Max"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/jobs/{jid}/scoreboard-range": {
+      "get": {
+        "summary": "Scoreboard Range",
+        "operationId": "scoreboard_range_api_jobs__jid__scoreboard_range_get",
+        "parameters": [
+          {
+            "name": "jid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Jid"
+            }
+          },
+          {
+            "name": "first",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "First"
+            }
+          },
+          {
+            "name": "last",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Last"
+            }
+          },
+          {
+            "name": "side",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "both",
+                "T",
+                "CT"
+              ],
+              "type": "string",
+              "default": "both",
+              "title": "Side"
             }
           }
         ],

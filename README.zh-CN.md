@@ -1,6 +1,6 @@
 # CS2 Demo Evidence Lab
 
-**2.0.0-alpha.1 本地预览版**。参阅[使用手册](docs/v2/USER_GUIDE.md)和[验收报告](docs/v2/VALIDATION_REPORT.md)。Windows 真机验证仍待完成。
+**2.0.0-alpha.2 本地预览版**。参阅[使用手册](docs/v2/USER_GUIDE.md)和[验收报告](docs/v2/SPRINT_STATE.md)。Windows 真机验证仍待完成。
 **用于 Counter-Strike 2 demo 分析与比赛复盘的离线工作台。**
 
 [English](README.md) · 简体中文
