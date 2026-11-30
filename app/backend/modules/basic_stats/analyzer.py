@@ -2,6 +2,7 @@ from collections import Counter,defaultdict
 import json,math
 import pandas as pd
 from ...core.common import metric,ratio,check_cancel,clean
+from .lab_relative import relative_ratings
 from .experimental import preplant_swing
 from .highlights import round_highlights
 from .kast import round_method
@@ -163,4 +164,5 @@ def analyze(ctx,p,cancel,progress):
         for k in ['kills','hs_kills','raw_damage']:
             unknown = s['raw_damage_unknown'] if k == 'raw_damage' else 0
             all_metrics.append(metric(MID,k,None if unknown else s[k],{'player_id':pid,'weapon':w},unit='hp' if k=='raw_damage' else 'count',eligible=s['hurt_events'] if k=='raw_damage' else s['kills'],unknown=unknown,quality='unknown' if unknown else 'derived',evidence=[e['evidence_id'] for e in evidence if e['player_id']==pid and e.get('weapon')==w]))
+    all_metrics.extend(relative_ratings(all_metrics))
     return {'status':'partial' if any(s['effective_unknown'] or s['survived_unknown'] for s in stats.values()) else 'succeeded','metrics':all_metrics,'evidence':evidence,'details':{'side_support':{'supported':True,'teams':[2,3],'basis':'observed_round_roster','reason':None},'highlights':highlights,'round_stats':round_stats,'round_stats_schema_version':1,'multi_kill_round_distribution':dict(multis),'excluded':dict(excluded),'official_rounds':eligible_rounds,'participants':sorted(participants)}}

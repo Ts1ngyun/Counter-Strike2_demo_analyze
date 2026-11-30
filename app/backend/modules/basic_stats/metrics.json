@@ -671,5 +671,180 @@
     "evidence_entry": "GET /api/jobs/{job_id}/evidence/basic_stats?metric_id=multikill_5k_plus",
     "title_en": "5K+ rounds",
     "definition_en": "Rounds with at least 5 enemy kills"
+  },
+  "lab_kill_rating": {
+    "title": "击杀相对指数",
+    "title_en": "Kill relative index",
+    "definition": "同场同范围内参与回合加权的相对表现",
+    "definition_en": "Within-match, round-weighted relative performance",
+    "formula": "1 + 0.2*(x-mean)/sd; constant cohort = 1",
+    "unit": "index",
+    "sample_unit": "source metric",
+    "numerator_denominator": "同场相对指数无可加分子分母",
+    "inclusion": "整场或分侧；每个参考玩家的该维度输入必须完整",
+    "exclusion": "参考人数不足 2 或缺失输入",
+    "field_dependencies": [
+      "rounds",
+      "events",
+      "player_states"
+    ],
+    "time_requirements": "整场或分侧",
+    "parameters": {
+      "scale": 0.2
+    },
+    "source": "CS2 Demo Lab",
+    "limitations": "未进行经济修正及跨场校准；Swing 限下包前",
+    "algorithm_version": "lab-relative-v1",
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/basic_stats?metric_id=lab_kill_rating"
+  },
+  "lab_damage_rating": {
+    "title": "原始伤害相对指数",
+    "title_en": "Raw damage relative index",
+    "definition": "同场同范围内参与回合加权的相对表现",
+    "definition_en": "Within-match, round-weighted relative performance",
+    "formula": "1 + 0.2*(x-mean)/sd; constant cohort = 1",
+    "unit": "index",
+    "sample_unit": "source metric",
+    "numerator_denominator": "同场相对指数无可加分子分母",
+    "inclusion": "整场或分侧；每个参考玩家的该维度输入必须完整",
+    "exclusion": "参考人数不足 2 或缺失输入",
+    "field_dependencies": [
+      "rounds",
+      "events",
+      "player_states"
+    ],
+    "time_requirements": "整场或分侧",
+    "parameters": {
+      "scale": 0.2
+    },
+    "source": "CS2 Demo Lab",
+    "limitations": "未进行经济修正及跨场校准；Swing 限下包前",
+    "algorithm_version": "lab-relative-v1",
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/basic_stats?metric_id=lab_damage_rating"
+  },
+  "lab_survival_rating": {
+    "title": "存活相对指数",
+    "title_en": "Survival relative index",
+    "definition": "同场同范围内参与回合加权的相对表现",
+    "definition_en": "Within-match, round-weighted relative performance",
+    "formula": "1 + 0.2*(x-mean)/sd; constant cohort = 1",
+    "unit": "index",
+    "sample_unit": "source metric",
+    "numerator_denominator": "同场相对指数无可加分子分母",
+    "inclusion": "整场或分侧；每个参考玩家的该维度输入必须完整",
+    "exclusion": "参考人数不足 2 或缺失输入",
+    "field_dependencies": [
+      "rounds",
+      "events",
+      "player_states"
+    ],
+    "time_requirements": "整场或分侧",
+    "parameters": {
+      "scale": 0.2
+    },
+    "source": "CS2 Demo Lab",
+    "limitations": "未进行经济修正及跨场校准；Swing 限下包前",
+    "algorithm_version": "lab-relative-v1",
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/basic_stats?metric_id=lab_survival_rating"
+  },
+  "lab_kast_rating": {
+    "title": "本地 KAST相对指数",
+    "title_en": "Local KAST relative index",
+    "definition": "同场同范围内参与回合加权的相对表现",
+    "definition_en": "Within-match, round-weighted relative performance",
+    "formula": "1 + 0.2*(x-mean)/sd; constant cohort = 1",
+    "unit": "index",
+    "sample_unit": "source metric",
+    "numerator_denominator": "同场相对指数无可加分子分母",
+    "inclusion": "整场或分侧；每个参考玩家的该维度输入必须完整",
+    "exclusion": "参考人数不足 2 或缺失输入",
+    "field_dependencies": [
+      "rounds",
+      "events",
+      "player_states"
+    ],
+    "time_requirements": "整场或分侧",
+    "parameters": {
+      "scale": 0.2
+    },
+    "source": "CS2 Demo Lab",
+    "limitations": "未进行经济修正及跨场校准；Swing 限下包前",
+    "algorithm_version": "lab-relative-v1",
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/basic_stats?metric_id=lab_kast_rating"
+  },
+  "lab_multi_kill_rating": {
+    "title": "多杀相对指数",
+    "title_en": "Multi-kill relative index",
+    "definition": "同场同范围内参与回合加权的相对表现",
+    "definition_en": "Within-match, round-weighted relative performance",
+    "formula": "1 + 0.2*(x-mean)/sd; constant cohort = 1",
+    "unit": "index",
+    "sample_unit": "source metric",
+    "numerator_denominator": "同场相对指数无可加分子分母",
+    "inclusion": "整场或分侧；每个参考玩家的该维度输入必须完整",
+    "exclusion": "参考人数不足 2 或缺失输入",
+    "field_dependencies": [
+      "rounds",
+      "events",
+      "player_states"
+    ],
+    "time_requirements": "整场或分侧",
+    "parameters": {
+      "scale": 0.2
+    },
+    "source": "CS2 Demo Lab",
+    "limitations": "未进行经济修正及跨场校准；Swing 限下包前",
+    "algorithm_version": "lab-relative-v1",
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/basic_stats?metric_id=lab_multi_kill_rating"
+  },
+  "lab_swing_rating": {
+    "title": "下包前 Swing相对指数",
+    "title_en": "Preplant swing relative index",
+    "definition": "同场同范围内参与回合加权的相对表现",
+    "definition_en": "Within-match, round-weighted relative performance",
+    "formula": "1 + 0.2*(x-mean)/sd; constant cohort = 1",
+    "unit": "index",
+    "sample_unit": "source metric",
+    "numerator_denominator": "同场相对指数无可加分子分母",
+    "inclusion": "整场或分侧；每个参考玩家的该维度输入必须完整",
+    "exclusion": "参考人数不足 2 或缺失输入",
+    "field_dependencies": [
+      "rounds",
+      "events",
+      "player_states"
+    ],
+    "time_requirements": "整场或分侧",
+    "parameters": {
+      "scale": 0.2
+    },
+    "source": "CS2 Demo Lab",
+    "limitations": "未进行经济修正及跨场校准；Swing 限下包前",
+    "algorithm_version": "lab-relative-v1",
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/basic_stats?metric_id=lab_swing_rating"
+  },
+  "lab_rating_3_raw": {
+    "title": "六维综合相对指数",
+    "title_en": "Six-dimension relative index",
+    "definition": "完整六维的等权算术均值",
+    "definition_en": "Mean of six complete indices",
+    "formula": "sum(indices)/6",
+    "unit": "index",
+    "sample_unit": "dimension",
+    "numerator_denominator": "同场相对指数无可加分子分母",
+    "inclusion": "整场或分侧；每个参考玩家的该维度输入必须完整",
+    "exclusion": "参考人数不足 2 或缺失输入",
+    "field_dependencies": [
+      "rounds",
+      "events",
+      "player_states"
+    ],
+    "time_requirements": "整场或分侧",
+    "parameters": {
+      "scale": 0.2
+    },
+    "source": "CS2 Demo Lab",
+    "limitations": "未进行经济修正及跨场校准；Swing 限下包前",
+    "algorithm_version": "lab-relative-v1",
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/basic_stats?metric_id=lab_rating_3_raw"
   }
 }
