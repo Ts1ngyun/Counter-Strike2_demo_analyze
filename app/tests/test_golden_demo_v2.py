@@ -20,7 +20,7 @@ def test_real_recording_end_to_end(tmp_path, name):
     verify(path,FIXTURES[name][0])
     proc = subprocess.run([sys.executable,'-m','backend.cli',str(path),'--modules','basic_stats'],
                           cwd=APP,env={**os.environ,'CS2_DATA_DIR':str(tmp_path),'PYTHONUTF8':'1'},
-                          text=True,capture_output=True,check=True,timeout=180)
+                          encoding="utf-8",capture_output=True,check=True,timeout=180)
     job = json.loads(proc.stdout.strip().splitlines()[-1])
     report = json.loads(Path(job['result']).read_text(encoding='utf8'))
     assert len(report['players']) == 10
