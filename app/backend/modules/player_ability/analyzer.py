@@ -370,7 +370,14 @@ def analyze(ctx, params, cancel, progress):
         for pid in membership:
             rows = states[(states.player_id.astype(str) == pid) &
                           (states.tick >= int(r['live_tick'])) & (states.tick <= int(r.get('end_tick') or r['live_tick']))]
-            weapons = {ctx.providers.weapons.normalize(x) for x in rows.get('active_weapon_name', []).dropna().tolist()}
+            weapon_rows = rows.get('active_weapon_name')
+            observed = weapon_rows.dropna().tolist() if weapon_rows is not None else []
+            weapons = {ctx.providers.weapons.normalize(x) for x in observed}
+            if len(observed) != len(rows) or not observed:
+                if not weapons & SNIPERS:
+                    bump(pid, sides[pid], 'sniper_weapon_unknown')
+                if 'awp' not in weapons:
+                    bump(pid, sides[pid], 'awp_weapon_unknown')
             if weapons & SNIPERS:
                 bump(pid, sides[pid], 'sniper_rounds')
             if 'awp' in weapons:
@@ -541,6 +548,11 @@ def analyze(ctx, params, cancel, progress):
                    n=c['awp_rounds'], d=r, evidence=refs, method='本回合持有 AWP / 参与回合')
         add_metric(metrics, c, pid, side, 'awp_kills_per_round', ratio(c['awp_kills'], r), unit='per_round',
                    n=c['awp_kills'], d=r, evidence=refs, method='AWP 击杀 / 参与回合')
+        for row in metrics[-4:]:
+            count_key = {'sniper_round_share':'sniper_weapon_unknown', 'awp_round_share':'awp_weapon_unknown'}.get(row['metric_id'])
+            if count_key and c[count_key]:
+                row.update(value=None, numerator=None, quality='unknown', unknown_count=c[count_key],
+                           evaluated_count=r-c[count_key], coverage=(r-c[count_key])/r)
         # Utility
         for key, mid in [('smokes', 'smokes_per_round'), ('flashbangs', 'flashbangs_per_round'),
                          ('molotovs', 'molotovs_per_round'), ('hes', 'he_per_round')]:

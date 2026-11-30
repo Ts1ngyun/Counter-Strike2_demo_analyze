@@ -91,3 +91,15 @@ def test_missing_scoring_tables_invalidate_cache_without_blocking_existing_repla
     (tmp_path/'players'/'part.parquet').unlink()
     assert fact_gaps(tmp_path,demo) == ['players']
     assert replay_gaps(tmp_path,demo) == []
+
+
+def test_unavailable_weapon_column_preserves_independent_ability_metrics():
+    from test_player_ability import fixture, pick
+    from backend.modules.player_ability.analyzer import analyze as ability
+    ctx = fixture()
+    ctx.tables['player_states'] = ctx.tables['player_states'].drop(columns='active_weapon_name')
+    result = ability(ctx,{},None,lambda *args:None)
+    assert pick(result,'kills_per_round')['value'] == .5
+    for mid in ('sniper_round_share','awp_round_share'):
+        row = pick(result,mid)
+        assert row['value'] is None and row['coverage']==0
