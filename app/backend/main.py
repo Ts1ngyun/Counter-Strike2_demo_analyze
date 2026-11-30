@@ -252,11 +252,15 @@ def aggregate(body:dict):
                     if m['numerator'] is None and m['denominator']:g['quality']='unknown'
                     if g['quality']=='unknown':g['value']=None
                 elif m['aggregation']=='weighted_mean':
-                    weight=m.get('eligible_count') or 0
+                    weight=m.get('aggregation_weight', m.get('eligible_count')) or 0
                     if m.get('value') is not None and weight>0:
                         g['weighted_sum']+=m['value']*weight;g['weight_total']+=weight
                         g['value']=g['weighted_sum']/g['weight_total']
-                    elif m.get('value') is None:g['unavailable_demos']+=1
+                    if not g['weight_total']:
+                        g['value'] = None
+                        g['quality'] = 'unknown'
+                    elif m['value'] is not None:
+                        g['quality'] = m['quality']
                 else:
                     if g['unavailable_demos']:g['value']=None
                     elif m['value'] is not None:g['value']+=m['value']

@@ -268,7 +268,7 @@ def summarize(rows, map_name=None, player_id=None):
                     group['numerator'] = (group['numerator'] or 0) + (metric.get('numerator') or 0)
                     group['denominator'] = (group['denominator'] or 0) + (metric.get('denominator') or 0)
                 elif metric.get('aggregation') == 'weighted_mean' and metric.get('value') is not None:
-                    weight = metric.get('eligible_count') or 0
+                    weight = metric.get('aggregation_weight', metric.get('eligible_count')) or 0
                     if weight > 0:
                         group['weighted_sum'] += metric['value'] * weight
                         group['weight_total'] += weight

@@ -48,7 +48,8 @@ def relative_ratings(metrics):
                                 method="1 + 0.2 × (x − μ) / σ", evidence=raw["evidence_refs"],
                                 model_version=VERSION, source_metric=source, raw_value=x,
                                 reference_mean=mean, reference_sd=sd, reference_players=len(reference))
-                result["aggregation"] = "within_match_standardization"
+                result["aggregation"] = "weighted_mean"
+                result["aggregation_weight"] = data["participated_rounds"]["value"]
                 components[pid].append(result)
                 output.append(result)
         for rows in components.values():
@@ -60,6 +61,7 @@ def relative_ratings(metrics):
                             method="Mean of six complete within-match indices", model_version=VERSION,
                             evidence=list(dict.fromkeys(ref for r in rows for ref in r["evidence_refs"])),
                             limitations=["同场相对指数；未作经济校准，下包前理论 Swing。"])
-            result["aggregation"] = "mean_of_six_dimensions"
+            result["aggregation"] = "weighted_mean"
+            result["aggregation_weight"] = rows[0]["aggregation_weight"]
             output.append(result)
     return output
