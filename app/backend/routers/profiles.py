@@ -2,6 +2,7 @@
 from ..services.match_eligibility import knife_only
 import json
 from pathlib import Path
+from contextlib import closing
 import sqlite3
 import time
 import uuid
@@ -38,14 +39,35 @@ def connect():
       CREATE TABLE IF NOT EXISTS profiles(id TEXT PRIMARY KEY,name TEXT NOT NULL,note TEXT NOT NULL,created REAL NOT NULL);
       CREATE TABLE IF NOT EXISTS entries(id TEXT PRIMARY KEY,profile_id TEXT NOT NULL,demo_hash TEXT NOT NULL,
         player_id TEXT NOT NULL,job_id TEXT NOT NULL,saved REAL NOT NULL,revision INTEGER NOT NULL,
-        signature TEXT NOT NULL,snapshot TEXT NOT NULL,hidden INTEGER NOT NULL DEFAULT 0,
+        signature TEXT NOT NULL,snapshot TEXT NOT NULL,summary TEXT,hidden INTEGER NOT NULL DEFAULT 0,
         UNIQUE(profile_id,demo_hash,player_id));
       CREATE TABLE IF NOT EXISTS revisions(entry_id TEXT NOT NULL,revision INTEGER NOT NULL,saved REAL NOT NULL,
         snapshot TEXT NOT NULL,PRIMARY KEY(entry_id,revision));
     ''')
     if 'summary' not in {r['name'] for r in con.execute('PRAGMA table_info(entries)')}:
-        con.execute('ALTER TABLE entries ADD COLUMN summary TEXT')
-        con.commit()
+        try:
+            con.execute('BEGIN IMMEDIATE')
+            if 'summary' not in {r['name'] for r in con.execute('PRAGMA table_info(entries)')}:
+                backup_dir = DATA / 'migrations'
+                backup_dir.mkdir(exist_ok=True)
+                # A separate reader sees committed WAL pages while this connection
+                # prevents another writer from changing the snapshot before ALTER.
+                target = backup_dir / ('profiles-before-summary-' + uuid.uuid4().hex + '.sqlite')
+                temporary = target.with_suffix('.part')
+                try:
+                    with closing(sqlite3.connect(DATA / 'profiles.sqlite')) as source:
+                        with closing(sqlite3.connect(temporary)) as dest:
+                            source.backup(dest)
+                            if dest.execute('PRAGMA quick_check').fetchone()[0] != 'ok':
+                                raise sqlite3.DatabaseError('Profile backup integrity check failed')
+                    temporary.replace(target)
+                finally:
+                    temporary.unlink(missing_ok=True)
+                con.execute('ALTER TABLE entries ADD COLUMN summary TEXT')
+            con.commit()
+        except BaseException:
+            con.close()
+            raise
     return con
 
 
