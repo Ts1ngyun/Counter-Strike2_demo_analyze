@@ -16,6 +16,7 @@ from ..core.registry import discover
 from ..services.results import load_result
 from ..services.player_analytics import enrich_snapshot, dashboard
 from ..services.spatial import build_snapshot
+from ..services.workspace import desk_metrics, recent_patterns, recorded_outcome
 
 router = APIRouter(prefix='/api/profiles', tags=['personal archives'])
 
@@ -120,6 +121,8 @@ def player_snapshot(result, player_id):
             'modules': modules, 'source_job_id': result.get('job_id'), 'review_annotations':annotations,'bookmarks':bookmarks,'shared_bookmarks':shared_bookmarks,
             'limitations': ['保存的是所选玩家的指标与证据快照；2D 回放仍需要原任务事实缓存。',
                             '存档时间不是比赛发生时间；不同 SteamID、参数和算法版本不混合统计。']}
+    snapshot['workspace'] = {'filename': result['demo'].get('source_name'),
+                             'outcome': recorded_outcome(result, player_id)}
     snapshot['analytics'] = enrich_snapshot(result, player_id, snapshot)
     snapshot['spatial'] = build_snapshot(result, player_id)
     return snapshot
@@ -140,7 +143,7 @@ def compact_summary(snapshot):
         modules[mid] = {'metrics':metrics,'evidence':evidence}
         if module.get('source_job_id') or (mid == 'player_ability' and snapshot.get('ability_backfilled')):
             modules[mid]['source_job_id'] = module.get('source_job_id')
-    return {**{k:snapshot.get(k) for k in ('player','map_name','patch_version','contract_version')},'modules':modules, 'knife_only':knife_only(snapshot), 'summary_version':2}
+    return {**{k:snapshot.get(k) for k in ('player','map_name','patch_version','contract_version','workspace')},'modules':modules, 'knife_only':knife_only(snapshot), 'summary_version':2}
 
 
 @router.get('')
@@ -302,6 +305,43 @@ def summarize(rows, map_name=None, player_id=None):
             'limitations': ['同一场同一 ID 只计最新保存版本；不同 ID、算法版本和参数各自分组。',
                             '比率用总分子 / 总分母；中位数和分位数只显示逐场趋势，不平均。',
                             '趋势按保存时间排序，不代表比赛实际日期。']}
+
+
+@router.get('/workspace/{player_id}')
+def player_workspace(player_id: str, limit: int = Query(12, ge=1, le=30)):
+    """Newest visible save per demo across archives, including inaccessible source jobs."""
+    with connect() as con:
+        candidates = con.execute("""SELECT id, COUNT(*) OVER () AS total FROM (
+            SELECT id, saved, ROW_NUMBER() OVER (PARTITION BY demo_hash ORDER BY saved DESC, id DESC) AS pos
+            FROM entries WHERE player_id=? AND hidden=0
+            AND COALESCE(json_extract(summary, '$.knife_only'),0)=0)
+            WHERE pos=1 ORDER BY saved DESC,id DESC LIMIT ?""", (player_id, limit)).fetchall()
+        matches, summaries, source_ids = [], [], []
+        for candidate in candidates:
+            row = con.execute('SELECT demo_hash,job_id,saved,summary FROM entries WHERE id=?', (candidate['id'],)).fetchone()
+            summary = json.loads(row['summary']) if row['summary'] else None
+            if not summary or summary.get('summary_version', 0) < 2:
+                snapshot = con.execute('SELECT snapshot FROM entries WHERE id=?', (candidate['id'],)).fetchone()[0]
+                summary = compact_summary(json.loads(snapshot))
+            if summary.get('knife_only'):
+                continue
+            details = summary.get('workspace') or {}
+            matches.append({'demo_hash': row['demo_hash'], 'job_id': None, 'map_name': summary.get('map_name'),
+                            'saved_at': row['saved'], 'filename': details.get('filename'), 'outcome': details.get('outcome'),
+                            **desk_metrics(summary, player_id)})
+            summaries.append(summary)
+            source_ids.append(row['job_id'])
+    if matches:
+        with jobs.connect() as con:
+            placeholders = ','.join('?' for _ in source_ids)
+            sources = {r['id']: r for r in con.execute(
+                f'SELECT id,demo_hash,filename,result FROM jobs WHERE id IN ({placeholders})', source_ids)}
+        for match, jid in zip(matches, source_ids):
+            source = sources.get(jid)
+            if source and source['demo_hash'] == match['demo_hash'] and source['result'] and Path(source['result']).is_file():
+                match.update(job_id=jid, filename=match['filename'] or source['filename'])
+    return {'player_id': player_id, 'total_matches': candidates[0]['total'] if candidates else 0,
+            'matches': matches, 'patterns': recent_patterns(matches, summaries)}
 
 
 @router.get('/{profile_id}')

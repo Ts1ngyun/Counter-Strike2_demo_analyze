@@ -189,3 +189,37 @@ def test_archive_refresh_conflicts_with_newer_saved_revision(client, monkeypatch
     assert entry['revision'] == 2
     assert entry['current_job_id'] == 'new-analysis'
     assert entry['snapshot']['modules']['stop_shooting']['metrics'][0]['value'] == .75
+
+
+def test_workspace_deduplicates_visible_matches_and_preserves_sparse_scores(client, tmp_path, monkeypatch):
+    monkeypatch.setattr(profiles.jobs, 'DATA', tmp_path)
+    first, second = make_profile(client), make_profile(client)
+    save(client, first)
+    save(client, second)
+    save(client, second, 'b')
+    desk = client.get('/api/profiles/workspace/111?limit=1').json()
+    assert desk['total_matches'] == 2 and len(desk['matches']) == 1
+    assert desk['matches'][0]['demo_hash'] == 'b' * 64
+    assert all(desk['matches'][0][key] is None for key in ['job_id', 'swing', 'lab_rating3', 'outcome'])
+    assert client.get('/api/profiles/workspace/222').json()['matches'] == []
+    with profiles.connect() as con:
+        con.execute("UPDATE entries SET hidden=1 WHERE demo_hash=?", ('b' * 64,))
+        con.execute("UPDATE entries SET summary=NULL WHERE profile_id=?", (second,))
+    assert client.get('/api/profiles/workspace/111').json()['total_matches'] == 1
+
+
+def test_workspace_requires_corroborated_match_end_for_outcome():
+    from backend.services.workspace import recorded_outcome
+
+    result = {'rounds': [{'phase': 'official', 'complete': True, 'score_after_by_clan': {'A': 13, 'B': 10},
+                           'participants_json': json.dumps([{'player_id': '111', 'team_clan_name': 'A'}])}],
+              'demo': {'final_state': [{'team_clan_name': 'A', 'team_rounds_total': 13},
+                                       {'team_clan_name': 'B', 'team_rounds_total': 10}],
+                       'event_inventory': {'available': ['cs_win_panel_match']}}}
+    assert recorded_outcome(result, '111') == 'win'
+    assert recorded_outcome(result, '222') is None
+    result['demo']['final_state'][0]['team_rounds_total'] = 12
+    assert recorded_outcome(result, '111') is None
+    result['demo']['final_state'][0]['team_rounds_total'] = 13
+    result['demo']['event_inventory']['available'] = []
+    assert recorded_outcome(result, '111') is None
