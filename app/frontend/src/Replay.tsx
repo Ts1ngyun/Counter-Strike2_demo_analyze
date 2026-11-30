@@ -72,6 +72,9 @@ export function Replay({syncRoute=true, onInteract, obscured, jobId, focus, pane
   const lastRouteUpdate = useRef(0);
   const [grenades, setGrenades] = useState<{key:string; value:ProjectileData} | null>(null);
   const clip = useRef<{start:number; end:number} | null>(null);
+  const [marked,setMarked] = useState<{round:string; start:number; end?:number}|null>(null);
+  const [saving,setSaving] = useState(false);
+  const savedDrawing = useRef<{round:string; lines:Point[][]}|null>(null);
   const [repeatMoment, setRepeatMoment] = useState(false);
   const [retry, setRetry] = useState(0);
   const [meta, setMeta] = useState<Obj | null>(null);
@@ -212,7 +215,11 @@ export function Replay({syncRoute=true, onInteract, obscured, jobId, focus, pane
     const changingRound = loadedRound.current !== key;
     setBusy(true); setPlaying(false); setData(null); setExact(null); setError('');
     clip.current = null;
-    if (changingRound) setLines([]);
+    if (changingRound) {
+      setLines(savedDrawing.current?.round === round ? savedDrawing.current.lines : []);
+      savedDrawing.current = null;
+      setMarked(range=>range?.round===round ? range : null);
+    }
     const query = new URLSearchParams({round_id: round, scene: '3d', compact: 'true'});
     request(base + '/frames?' + query, {signal:controller.signal}).then(d => {
       if (controller.signal.aborted) return;
@@ -325,8 +332,12 @@ export function Replay({syncRoute=true, onInteract, obscured, jobId, focus, pane
   }, [data?.start,data?.end]);
   const togglePlayback = () => {
     if (!data?.tick_seconds || is3d && graphicsLost) return;
-    clip.current = null;
-    if (!playing && tick >= data.end) setTick(data.start);
+    if (!playing) {
+      const range = marked?.round===round && marked.end!==undefined ? {start:marked.start,end:marked.end} : clip.current;
+      clip.current = range;
+      if (range && (tick<range.start || tick>=range.end)) setTick(range.start);
+      else if (!range && tick>=data.end) setTick(data.start);
+    }
     setPlaying(!playing);
   };
   const selectPlayer = (id: string) => { setSelected(id); onSelectPlayer?.(id); };
@@ -340,8 +351,30 @@ export function Replay({syncRoute=true, onInteract, obscured, jobId, focus, pane
     setTick(start);
     setPlaying(true);
   };
-  const gotoBookmark = (b: Obj) => { pendingTick.current = b.tick; setRound(b.round_id); setTick(b.tick); setSelected(b.player_id || ''); setPlaying(false); setTitle(b.title); setNote(b.note); setTimeout(() => setLines(b.lines || []), 0); };
-  const saveBookmark = async () => { const targetJob = jobId; try { const b = await request(base + '/bookmarks', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({round_id: round, tick, player_id: selected || null, title: title.trim() || `${round} · tick ${tick}`, note, lines})}); if (currentJob.current !== targetJob) return; setBookmarks(v => [...v, b]); setMessage(L('片段、备注和绘图已保存到本机。', 'Clip, note and drawing saved locally.', lang)); } catch (e: any) { setError(e.message); } };
+  const gotoBookmark = (bookmark: Obj) => {
+    const strokes = bookmark.lines || [];
+    clip.current = null;
+    pendingTick.current = bookmark.tick;
+    if (bookmark.round_id !== round) savedDrawing.current = {round:bookmark.round_id,lines:strokes};
+    setRound(bookmark.round_id); setTick(bookmark.tick); selectPlayer(bookmark.player_id || '');
+    setPlaying(false); setTitle(bookmark.title); setNote(bookmark.note); setLines(strokes);
+    setMarked(finite(bookmark.end_tick) ? {round:bookmark.round_id,start:bookmark.tick,end:bookmark.end_tick} : null);
+  };
+  const saveBookmark = async () => {
+    if (saving || !data || data.round_id!==round) return;
+    const range = marked?.round===round ? marked : null;
+    const entry = {round_id:round, tick:range?.start ?? tick, end_tick:range?.end,
+      player_id:selected || null, title:title.trim() || round+' · tick '+(range?.start ?? tick), note, lines};
+    setSaving(true); setBookmarkError('');
+    try {
+      const saved = await request(base+'/bookmarks', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(entry)});
+      if (currentJob.current===jobId) {
+        setBookmarks(rows=>[...rows,saved]);
+        setMessage(L('片段、备注和绘图已保存到本机。','Clip, note and drawing saved locally.',lang));
+      }
+    } catch (error:any) { if (currentJob.current===jobId) setBookmarkError(error.message); }
+    finally { if (currentJob.current===jobId) setSaving(false); }
+  };
   const removeBookmark = async (bookmark: Obj, row: HTMLElement | null) => {
     const id = bookmark.id;
     const targetJob = jobId;
@@ -404,7 +437,9 @@ export function Replay({syncRoute=true, onInteract, obscured, jobId, focus, pane
   const inventory = result?.demo?.event_inventory;
   const unextractedBombEvents = ['bomb_dropped','bomb_pickup'].some(name => inventory?.available?.includes(name) && !inventory?.requested?.includes(name));
   const eventLabel = (name: string) => ({player_death: L('击杀与死亡','Kills and deaths',lang), player_hurt: L('伤害','Damage',lang), player_blind: L('致盲','Blind',lang), flashbang_detonate: L('闪光爆开','Flash',lang), grenade_thrown: L('投掷','Throw',lang), bomb_planted: L('下包','Plant',lang), bomb_defused: L('拆包','Defuse',lang), bomb_exploded: L('爆炸','Explosion',lang), bomb_dropped: L('掉落 C4','C4 dropped',lang), bomb_pickup: L('拾取 C4','C4 picked up',lang), weapon_fire:L('开火','Weapon fire',lang), hegrenade_detonate:L('高爆弹爆开','HE detonation',lang), smokegrenade_detonate:L('烟雾弹起烟','Smoke detonation',lang), inferno_startburn:L('燃烧区域起火','Fire started',lang), decoy_detonate:L('诱饵弹爆开','Decoy detonation',lang)} as Obj)[name] || name;
-  const eventRound = meta?.rounds.find((r: Obj) => r.round_id === round);
+  const roundIndex = meta?.rounds.findIndex((r: Obj) => r.round_id === round) ?? -1;
+  const eventRound = meta?.rounds[roundIndex];
+  const changeRound = (id:string) => {pendingTick.current=null;setPlaying(false);setRound(id);setFloor('all');};
   function describe(e: Obj) {
     const isDeath = e.event_name === 'player_death';
     const actorsKnown = !!e.attacker_steamid && e.attacker_steamid !== '0' && !!e.user_steamid && e.user_steamid !== '0';
@@ -578,8 +613,11 @@ export function Replay({syncRoute=true, onInteract, obscured, jobId, focus, pane
           }}>
         <RoundScore round={eventRound} map={meta.map_name} tick={tick} lang={lang}/>
         <div className="replay-controls bench-toolbar">
-          <label>{L('回放回合','Round',lang)}<select value={round} onChange={e => { pendingTick.current = null; setRound(e.target.value); setFloor('all'); }}>{meta.rounds.map((r: Obj) => <option key={r.round_id} value={r.round_id}>{roundCode(r)} · {roundWinner(r, lang)}</option>)}</select></label>
-          <label>{L('关注玩家','Player',lang)}<select value={selected} onChange={e => { setSelected(e.target.value); onSelectPlayer?.(e.target.value); }}><option value="">{L('全部玩家','All players',lang)}</option>{meta.players.map((p: Obj) => <option key={p.player_id} value={p.player_id}>{p.name}</option>)}</select></label>
+          <label>{L('回放回合','Round',lang)}<select value={round} onChange={e=>changeRound(e.target.value)}>{meta.rounds.map((r: Obj) => <option key={r.round_id} value={r.round_id}>{roundCode(r)} · {roundWinner(r, lang)}</option>)}</select></label>
+          <div className="round-step">
+            <button disabled={roundIndex<=0} aria-label={L('上一回合','Previous round',lang)} onClick={()=>changeRound(meta.rounds[roundIndex-1].round_id)}><Icon name="arrow-left" size={14}/></button>
+            <button disabled={roundIndex<0 || roundIndex>=meta.rounds.length-1} aria-label={L('下一回合','Next round',lang)} onClick={()=>changeRound(meta.rounds[roundIndex+1].round_id)}><Icon name="arrow-right" size={14}/></button>
+          </div><label>{L('关注玩家','Player',lang)}<select value={selected} onChange={e => { setSelected(e.target.value); onSelectPlayer?.(e.target.value); }}><option value="">{L('全部玩家','All players',lang)}</option>{meta.players.map((p: Obj) => <option key={p.player_id} value={p.player_id}>{p.name}</option>)}</select></label>
           {document.fullscreenEnabled && <button className="replay-theater-toggle" type="button" aria-pressed={theater.active} onClick={theater.toggle}><Icon name="monitor" size={16}/>{theater.active ? L('退出全屏','Exit fullscreen',lang) : L('全屏观看','Fullscreen',lang)}</button>}
           {theater.failed && <span role="status">{L('浏览器未能切换全屏。','The browser could not switch fullscreen.',lang)}</span>}
           {panel !== '3d' && <><label>{L('地图显示','Map',lang)}<select value={mapMode} onChange={e => { setMapMode(e.target.value); setFloor('all'); }}><option value="radar" disabled={!radarAvailable}>{L('离线雷达底图','Offline radar',lang)}</option><option value="world">{L('世界坐标','World coordinates',lang)}</option><option value="custom" disabled={!calibration}>{L('本地导入底图','Local image',lang)}</option></select></label>
@@ -635,7 +673,10 @@ export function Replay({syncRoute=true, onInteract, obscured, jobId, focus, pane
         <details className="replay-notebook" open={notebookOpen} onToggle={e=>setNotebookOpen(e.currentTarget.open)}><summary>{L('回合事件与片段收藏', 'Round events and saved clips', lang)}</summary>
         {notebookOpen && <div className="replay-bottom">
           <section className="panel replay-events"><div className="row"><h3>{t('replay.events')}</h3><label>{L('事件类型','Event type',lang)}<select value={eventFilter} onChange={e => setEventFilters({...eventFilters, [filterView]:e.target.value})}><option value="">{L('全部事件','All events',lang)}</option>{(meta.scene_event_types || meta.event_types || []).map((x: string) => <option key={x} value={x}>{eventLabel(x)}</option>)}</select></label></div>{unextractedBombEvents && <p className="muted">{L('这份旧分析未提取录像中的 C4 交接事件。可在任务列表中按原配置重新分析。','This analysis predates C4 handover extraction. Rerun it with the original settings from Jobs.',lang)}</p>}<details className="replay-event-details"><summary>{L('展开事件明细','Expand event details',lang)}</summary><div className="replay-events-list">{events.map((e: Obj) => <button key={e.event_id} className={e.tick === tick ? 'selected' : ''} onClick={() => jump(e.tick)}><code>{e.tick}</code><span>{describe(e)}</span></button>)}{!events.length && <p className="muted">{L('此范围没有该类型事件。','No events in this range.',lang)}</p>}</div></details></section>
-          <section className="panel replay-notes"><h3>{L('收藏当前片段','Save current clip',lang)}</h3><label>{L('片段标题','Clip title',lang)}<input maxLength={160} value={title} onChange={e => setTitle(e.target.value)} placeholder={L('例如：B 点补枪时机','e.g. B-site trade timing',lang)} /></label><label>{L('复盘备注','Note',lang)}<textarea maxLength={4000} value={note} onChange={e => setNote(e.target.value)} placeholder={L('发生了什么？下次想怎样调整？','What happened? What will you change?',lang)} /></label><div className="replay-note-actions">{!is3d && <><button type="button" aria-pressed={drawing} onClick={() => { setDrawing(v => !v); setPlaying(false); }}>{drawing ? L('结束画线','Stop drawing',lang) : L('在地图上画线','Draw on map',lang)}</button><button type="button" disabled={!lines.length} onClick={() => setLines(v => v.slice(0, -1))}>{L('撤销一条','Undo stroke',lang)}</button></>}<button type="button" disabled={!data} onClick={saveBookmark}>{L('保存片段与备注','Save clip',lang)}</button></div><small>{L('保存当前 tick、玩家、回合和绘图；相同 demo 的重跑任务共享书签。','Saves tick, player, round and drawing; jobs from the same demo share bookmarks.',lang)}</small>{bookmarkError && <p role="alert" className="form-error">{bookmarkError}</p>}<div className="replay-bookmarks">{bookmarks.map((b: Obj) => <div key={b.id}><button type="button" onClick={() => gotoBookmark(b)}><strong>{b.title}</strong><small>{roundTag(meta?.rounds, b.round_id)} · tick {b.tick} · {b.note || L('无备注','no note',lang)}</small></button><button type="button" disabled={removing.includes(b.id)} aria-busy={removing.includes(b.id)} onClick={e => removeBookmark(b, e.currentTarget.parentElement)} aria-label={L('移除书签','Remove bookmark',lang) + ' ' + b.title}>{L('移除','Remove',lang)}</button></div>)}</div>{trash.length > 0 && <details><summary>{L('已移除的书签','Removed bookmarks',lang)} ({trash.length})</summary>{trash.map(b => <div className="replay-trash" key={b.id}><span>{b.title}</span><button type="button" onClick={() => restoreBookmark(b.id)}>{L('恢复','Restore',lang)}</button></div>)}</details>}</section>
+          <section className="panel replay-notes"><h3>{L('收藏当前片段','Save current clip',lang)}</h3><label>{L('片段标题','Clip title',lang)}<input maxLength={160} value={title} onChange={e => setTitle(e.target.value)} placeholder={L('例如：B 点补枪时机','e.g. B-site trade timing',lang)} /></label><label>{L('复盘备注','Note',lang)}<textarea maxLength={4000} value={note} onChange={e => setNote(e.target.value)} placeholder={L('发生了什么？下次想怎样调整？','What happened? What will you change?',lang)} /></label><div className="clip-range"><span>{marked ? 'tick '+marked.start+' – '+(marked.end ?? '…') : L('当前时间点','Current tick',lang)}</span>
+          <button disabled={!data} onClick={()=>{setPlaying(false);setMarked({round,start:tick});}}>{L('标记起点','Mark in',lang)}</button>
+          <button disabled={!data || !marked || tick<=marked.start} onClick={()=>marked && setMarked({...marked,end:tick})}>{L('标记终点','Mark out',lang)}</button>
+          {marked && <button onClick={()=>{clip.current=null;setMarked(null);}}>{L('清除区间','Clear range',lang)}</button>}</div><div className="replay-note-actions">{!is3d && <><button type="button" aria-pressed={drawing} onClick={() => { setDrawing(v => !v); setPlaying(false); }}>{drawing ? L('结束画线','Stop drawing',lang) : L('在地图上画线','Draw on map',lang)}</button><button type="button" disabled={!lines.length} onClick={() => setLines(v => v.slice(0, -1))}>{L('撤销一条','Undo stroke',lang)}</button></>}<button type="button" disabled={!data || saving || !!marked && marked.end===undefined} onClick={saveBookmark}>{L('保存片段与备注','Save clip',lang)}</button></div><small>{L('保存当前 tick、玩家、回合和绘图；相同 demo 的重跑任务共享书签。','Saves tick, player, round and drawing; jobs from the same demo share bookmarks.',lang)}</small>{bookmarkError && <p role="alert" className="form-error">{bookmarkError}</p>}<div className="replay-bookmarks">{bookmarks.map((b: Obj) => <div key={b.id}><button type="button" onClick={() => gotoBookmark(b)}><strong>{b.title}</strong><small>{roundTag(meta?.rounds, b.round_id)} · tick {b.tick}{finite(b.end_tick) ? '–'+b.end_tick : ''} · {b.note || L('无备注','no note',lang)}</small></button><button type="button" disabled={removing.includes(b.id)} aria-busy={removing.includes(b.id)} onClick={e => removeBookmark(b, e.currentTarget.parentElement)} aria-label={L('移除书签','Remove bookmark',lang) + ' ' + b.title}>{L('移除','Remove',lang)}</button></div>)}</div>{trash.length > 0 && <details><summary>{L('已移除的书签','Removed bookmarks',lang)} ({trash.length})</summary>{trash.map(b => <div className="replay-trash" key={b.id}><span>{b.title}</span><button type="button" onClick={() => restoreBookmark(b.id)}>{L('恢复','Restore',lang)}</button></div>)}</details>}</section>
         </div>}
         </details>
         {!is3d && <details className="panel replay-calibration"><summary>{L('本地底图导入、校准与回放说明','Local map import, calibration and replay notes',lang)}</summary><p>{L('导入俯视雷达图，并填写图片四边对应的世界坐标。只支持无旋转、X 向右 / Y 向上的底图；图片留白也必须计入范围。校准只保存在此浏览器，书签保存在应用数据目录。','Import a top-down radar image and fill the world bounds of its four edges. No rotation; X right / Y up. Calibration stays in this browser; bookmarks stay in app data.',lang)}</p><label>{L('导入底图','Import image',lang)}<input type="file" accept="image/png,image/jpeg,image/webp" onChange={e => { const f = e.target.files?.[0]; if (f) importImage(f); }} /></label>{calibration && <><div className="replay-controls">{(['xMin','xMax','yMin','yMax'] as const).map(k => <label key={k}>{({xMin:L('图片左边 X','Left edge X',lang),xMax:L('图片右边 X','Right edge X',lang),yMin:L('图片下边 Y','Bottom edge Y',lang),yMax:L('图片上边 Y','Top edge Y',lang)})[k]}<input type="number" value={finite(calibration[k]) ? calibration[k] : ''} onChange={e => {setCalibrationNotice(null); setCalibration({...calibration, [k]:e.currentTarget.valueAsNumber});}} /></label>)}<label>{L('上下层 Z 分界（可选）','Z split (optional)',lang)}<input type="number" value={calibration.splitZ ?? ''} onChange={e => {setCalibrationNotice(null); setCalibration({...calibration, splitZ: e.target.value === '' ? undefined : e.currentTarget.valueAsNumber});}} /></label></div><button type="button" onClick={saveCalibration}>{L('保存本地校准','Save calibration',lang)}</button></>}{calibrationNotice && <div role={calibrationNotice.error ? 'alert' : 'status'} className={calibrationNotice.error ? 'alert error' : 'notice'}>{calibrationNotice.text}</div>}{meta.limitations?.map((s: string) => <p className="muted" key={s}>{serverText(s)}</p>)}</details>}

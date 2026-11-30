@@ -22,6 +22,9 @@ export default function ReplayMoments({events, tick, lang, canPlay, repeat, onRe
   const moments = useMemo(() => events.filter(event => momentTypes.includes(event.event_name)), [events]);
   const moment = moments.find(event => event.event_id === chosenId)
     || moments.find(event => event.tick >= tick) || moments[moments.length - 1];
+  const before = moments.reduce<Obj|undefined>((last,e)=>e.tick<tick?e:last,undefined);
+  const after = moments.find(e=>e.tick>tick);
+  const step = (event?: Obj) => {if(event){setChosenId(event.event_id);onJump(event);}};
   if (!moment) return <p className="replay-moments-empty">{L('此回合没有已提取的关键事件。','No key events were extracted for this round.',lang)}</p>;
   return <div className="replay-moments">
     <label><span>{L('关键事件','Key event',lang)}</span>
@@ -32,6 +35,8 @@ export default function ReplayMoments({events, tick, lang, canPlay, repeat, onRe
         {event.tick} · {describe(event)}
       </option>)}</select>
     </label>
+    <button type="button" disabled={!before} aria-label={L('上个关键事件','Previous key event',lang)} onClick={()=>step(before)}><Icon name="arrow-left" size={15}/></button>
+    <button type="button" disabled={!after} aria-label={L('下个关键事件','Next key event',lang)} onClick={()=>step(after)}><Icon name="arrow-right" size={15}/></button>
     <label className="moment-loop"><input type="checkbox" checked={repeat} onChange={e=>onRepeat(e.target.checked)}/>
       {L('循环片段','Loop clip',lang)}</label>
     <button type="button" disabled={!canPlay} onClick={() => {setChosenId(moment.event_id); onWatch(moment);}}>

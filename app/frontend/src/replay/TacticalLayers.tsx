@@ -50,7 +50,7 @@ export function TacticalLayers({controls,lang}: {controls:ReturnType<typeof useT
   return <aside className="tactical-layers" aria-label={tr('战术图层','Tactical layers')}>
     <h3><Icon name="filter" size={16}/>{tr('战术图层','Tactical layers')}</h3>
     <label className="preset-field">{tr('显示预设','Layer preset')}
-      <select value={controls.preset} onChange={e => controls.select(e.target.value)}>
+      <select aria-label={tr('显示预设','Layer preset')} value={controls.preset} onChange={e => controls.select(e.target.value)}>
         {!controls.preset && <option value="">{tr('自定义','Custom')}</option>}
         {presets.map(p => <option value={p.id} key={p.id}>{tr(p.zh,p.en)}</option>)}
       </select>

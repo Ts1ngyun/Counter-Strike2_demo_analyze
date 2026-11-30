@@ -82,7 +82,7 @@ export default function Replay3D({mode, onMode, onIssue, scene, selected, busy, 
         </select></label>
       </div>
       <div className="replay3d-display">
-        <label>{t('画质','Quality')}<select value={quality} onChange={e=>{
+        <label>{t('画质','Quality')}<select aria-label={t('画质','Quality')} value={quality} onChange={e=>{
           const next=e.target.value as SceneQuality; setQuality(next);
           try {localStorage.setItem('demo-lab.replay-quality.v1',next);} catch {}
         }}>

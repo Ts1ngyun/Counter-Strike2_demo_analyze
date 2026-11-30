@@ -90,3 +90,7 @@
 .workbench .replay3d-tools select {width:auto;min-height:30px;padding:3px 7px;border:1px solid #45555c;background:#222f37;color:#edf4ef;}
 .workbench .replay3d-display {flex-wrap:wrap;}
 @media(max-width:850px){.workbench {--stage-h:clamp(270px,50dvh,720px);}}
+.round-step,.clip-range {display:flex;align-items:center;gap:3px;}
+.clip-range {flex-wrap:wrap;margin:6px 0 10px;gap:5px;}
+.clip-range span {font-variant-numeric:tabular-nums;font-size:12px;}
+.clip-range button {font-size:12px;min-height:30px;padding:3px 8px;}
