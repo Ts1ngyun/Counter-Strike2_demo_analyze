@@ -59,7 +59,7 @@ export default function Profiles({jobId, result, currentPlayer, onOpenJob, onRep
     const data = await request('/' + id + '?include_hidden=true');
     if (requestId !== archiveRequest.current) return;
     setArchive(data); setEditName(data.name); setRevision(v => v + 1);
-    setPlayerId(current => data.players?.some((p: Obj) => p.player_id === current) ? current : (data.players?.[0]?.player_id || ''));
+    setPlayerId(current => [current,currentPlayer].find(id=>id && data.players?.some((p:Obj)=>p.player_id===id)) || data.players?.[0]?.player_id || '');
   }
   useEffect(() => { refresh().catch(e => setError(e.message)); }, []);
   useEffect(() => {
@@ -142,7 +142,7 @@ export default function Profiles({jobId, result, currentPlayer, onOpenJob, onRep
         <button aria-pressed={archiveView === 'player'} onClick={() => setArchiveView('player')}>{L('玩家趋势', 'Player trends', lang)}</button>
         <button aria-pressed={archiveView === 'records'} onClick={() => setArchiveView('records')}>{L('收录与快照', 'Collection and snapshots', lang)}</button>
       </div>
-      {archiveView === 'player' ? <PlayerDashboard archive={archive} revision={revision} playerId={playerId} side={side} onSide={setSide} onOpenJob={onOpenJob} onRefresh={() => reloadArchive()} /> : <>
+      {archiveView === 'player' ? <PlayerDashboard archive={archive} revision={revision} playerId={playerId} side={side} onSide={setSide} onOpenJob={onOpenJob} onReplay={onReplay} onRefresh={() => reloadArchive()} /> : <>
 
       <div className="archive-actions">
         <details className="archive-collect">

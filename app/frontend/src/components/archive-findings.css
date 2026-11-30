@@ -1,0 +1,14 @@
+.archive-findings {margin-block:1.1rem;border-block:1px solid var(--border);padding:.8rem 0;}
+.archive-findings header,.finding-list article {display:flex;align-items:baseline;justify-content:space-between;gap:.65rem;flex-wrap:wrap;}
+.archive-findings h3,.archive-findings h4 {margin:0;letter-spacing:-.025em;}
+.archive-findings header span,.archive-findings p,.finding-detail small,.finding-magnitude span{color:var(--muted);font-size:.82rem;}
+.finding-list {display:grid;gap:0;border-top:1px solid var(--border);}
+.finding-list article {align-items:flex-start;flex-wrap:nowrap;justify-content:flex-start;border-bottom:1px solid var(--border);padding:.75rem 0;}
+.finding-magnitude{min-width:5.2rem;border-left:3px solid var(--accent-ink);display:grid;gap:.2rem;padding-left:.55rem;}
+.finding-magnitude strong{font:650 1.6rem/1 var(--font-label);}
+.finding-magnitude strong small{font:inherit;font-size:.62em;}
+.finding-magnitude span{font-variant-numeric:tabular-nums;}
+.finding-detail {min-width:0;}
+.finding-detail p{margin:.2rem 0;}
+.finding-detail small {display:block;}
+.finding-detail button,.archive-findings>button {margin-top:.45rem;font-size:.78rem;}

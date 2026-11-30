@@ -7,6 +7,7 @@ import {AbilityPanels, RatingBadge, SideSwitch, type Side} from './components/an
 import ArchiveAbilityRepair from './components/ArchiveAbilityRepair';
 import {ArchiveTrend, type TrendChoice} from './components/ArchiveTrend';
 import {Callout, EmptyState, Spinner} from './ui/primitives';
+import ArchiveFindings from './components/ArchiveFindings';
 import './PlayerDashboard.css';
 
 type Props = {
@@ -16,6 +17,7 @@ type Props = {
   side: Side;
   onSide: (side: Side) => void;
   onOpenJob: (id: string, player: string, side?: Side, module?: string) => void;
+  onReplay?: (job:string,focus:{tick:number;round_id:string;player_id:string;module:string;evidence:string}) => void;
   onRefresh: () => void;
 };
 
@@ -25,7 +27,7 @@ const fmt = (value: any, ratio = false, lang: Lang = 'zh') => {
 };
 const stamp = (t: number, lang: Lang) => t ? new Date(t * 1000).toLocaleString(lang === 'zh' ? 'zh-CN' : 'en-US', {year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit'}) : L('时间未知', 'Time unknown', lang);
 
-export default function PlayerDashboard({archive, revision, playerId, side, onSide, onOpenJob, onRefresh}: Props) {
+export default function PlayerDashboard({archive, revision, playerId, side, onSide, onOpenJob, onReplay, onRefresh}: Props) {
   const {t, lang} = useI18n();
   const [map, setMap] = useState('');
   const [after, setAfter] = useState('');
@@ -115,7 +117,7 @@ const CORE_UNITS: Record<string, [string,string]> = {kills:['次','count'],death
     {data && <>
       <div className="record-summary">
         <div><span>{L('场次', 'Matches', lang)}</span><strong>{summary.match_count ?? 0}</strong></div>
-        <div><span>{L('回合', 'Rounds', lang)}</span><strong>{summary.rounds ?? 0}</strong></div>
+        <div><span>{L('回合', 'Rounds', lang)}</span><strong>{summary.rounds ?? '—'}</strong></div>
         <div><span>{L('击杀', 'Kills', lang)}</span><strong>{summary.kills ?? '—'}</strong></div>
         <div><span>{L('死亡', 'Deaths', lang)}</span><strong>{summary.deaths ?? '—'}</strong></div>
         <div><span>K/D</span><strong>{fmt(summary.kd, false, lang)}</strong></div>
@@ -135,6 +137,7 @@ const CORE_UNITS: Record<string, [string,string]> = {kills:['次','count'],death
       </nav>
 
       {tab === 'performance' && <>
+        <ArchiveFindings key={playerId+side} data={data} player={playerId} onReplay={onReplay}/>
         <div className="core-grid record-core">{core.map(([id, value, ratio]) => <article className="metric-stat" key={id}><div className="metric-stat-head"><h4>{L(CORE_NAMES[id]?.[0] || id, CORE_NAMES[id]?.[1] || id, lang)}</h4></div><div className="metric-stat-value"><strong>{fmt(value, ratio, lang)}</strong>{CORE_UNITS[id] && <em>{L(CORE_UNITS[id][0], CORE_UNITS[id][1], lang)}</em>}</div></article>)}</div>
         <ArchiveTrend metrics={metrics} matches={data.matches || []} choice={trend} onChoice={setTrend} lang={lang}
           onOpen={(point, module) => onOpenJob(point.job_id, playerId, side, module)}/>
