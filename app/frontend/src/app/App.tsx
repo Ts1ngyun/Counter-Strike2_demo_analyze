@@ -268,7 +268,7 @@ export default function App({appearance, onShowEntrance, launch, onLaunchHandled
     if (!active || !terminal) return;
     setResultLoading(true);
     const controller = new AbortController();
-    api('/jobs/' + active + '/result', {signal: controller.signal}).then(data => {
+    api('/jobs/' + active + '/result?compact=true', {signal: controller.signal}).then(data => {
       if (cancelled) return;
       setResult(data);
       setParams(previous => ({...previous, ...(data.config?.parameters || {})}));
@@ -501,7 +501,7 @@ export default function App({appearance, onShowEntrance, launch, onLaunchHandled
           {(
             <StoryChapter id="overview" continuous={continuous} hidden={!continuous && tab !== 'overview'} eager>
             <Overview
-              continuous={continuous} reportLoading={resultLoading} libraryVisit={libraryVisit} result={result} jobs={libraryJobs} jobsLoaded={jobsLoaded} active={active} modules={modules}
+              continuous={continuous} reportLoading={resultLoading} libraryVisit={libraryVisit} result={result?.job_id === active ? result : null} jobs={libraryJobs} attempts={jobs} jobsLoaded={jobsLoaded} active={active} modules={modules}
               onSelectJob={setActive}
               onOpenAnalysis={openAnalysis}
               onOpenReplay={(round, mode = '2d') => {

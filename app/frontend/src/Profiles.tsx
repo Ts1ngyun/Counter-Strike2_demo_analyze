@@ -75,7 +75,7 @@ export default function Profiles({jobId, result, currentPlayer, onOpenJob, onRep
   useEffect(() => {
     if (!jobId || result?.job_id === jobId) { setFetchedResult(null); return; }
     let live = true;
-    fetch('/api/jobs/' + encodeURIComponent(jobId) + '/result').then(r => r.ok ? r.json() : null).then(data => { if (live) setFetchedResult(data); }).catch(() => { if (live) setFetchedResult(null); });
+    fetch('/api/jobs/' + encodeURIComponent(jobId) + '/result?compact=true').then(r => r.ok ? r.json() : null).then(data => { if (live) setFetchedResult(data); }).catch(() => { if (live) setFetchedResult(null); });
     return () => { live = false; };
   }, [jobId, result?.job_id]);
 

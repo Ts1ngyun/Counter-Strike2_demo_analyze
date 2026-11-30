@@ -52,12 +52,17 @@ function clockStamp(timestamp?: number) {
 
 type OpenAnalysis = (options?: {player?: string; round?: string; scope?: 'match' | 'round'; section?: string; module?: string}) => void;
 
+// Older jobs without a verified digest each have their own match identity.
+function matchIdentity(job:Job) {
+  return /^[a-f0-9]{64}$/.test(job.demo_hash) ? job.demo_hash : job.id;
+}
+
 function readLibrarySettings() {
   try {
     const data = JSON.parse(localStorage.getItem('demo-lab.library.v1') || '{}');
     return {
       search: typeof data.search === 'string' ? String(data.search) : '',
-      status: ['all','ready','partial','pending','failed','cancelled'].includes(data.status) ? String(data.status) : 'all',
+      status: ['all','ready','partial','pending','failed','cancelled','unsupported'].includes(data.status) ? String(data.status) : 'all',
       oldest: data.oldest === true,
       savedOnly: data.savedOnly === true,
       saved: Array.isArray(data.saved) ? data.saved.filter((x:unknown):x is string => typeof x === 'string') as string[] : [],
@@ -66,12 +71,13 @@ function readLibrarySettings() {
 }
 
 export default function Overview({
-  continuous=false, result, jobs, jobsLoaded, active, modules, libraryVisit, reportLoading,
+  continuous=false, result, jobs, attempts, jobsLoaded, active, modules, libraryVisit, reportLoading,
   onSelectJob, onOpenAnalysis, onOpenReplay, onOpenJobs,
   onCancel, onRetry, onOpenConfig, technicalDetails, importPanel, mapNames, mapFilter, onMapFilter,
 }: {
   result: Result | null;
   jobs: Job[];
+  attempts: Job[];
   jobsLoaded: boolean;
   continuous?: boolean;
   libraryVisit: number;
@@ -103,8 +109,18 @@ export default function Overview({
     setFilters(f => ({...f, saved:f.saved.includes(id) ? f.saved.filter(key=>key!==id) : [...f.saved,id]}));
   }
   const [showExcluded, setShowExcluded] = useState(false);
-  const job = jobs.find(item => item.id === active);
-  const orderedJobs = useMemo(() => [...jobs].sort((a, b) => oldest ? a.created-b.created : b.created-a.created), [jobs,oldest]);
+  const job = attempts.find(item => item.id === active);
+  const histories = useMemo(() => {
+    const byMatch = new Map<string,Job[]>();
+    for (const item of attempts) {
+      const key = matchIdentity(item);
+      const history = byMatch.get(key);
+      if (history) history.push(item); else byMatch.set(key,[item]);
+    }
+    for (const history of byMatch.values()) history.sort((a,b)=>b.created-a.created || b.id.localeCompare(a.id));
+    return byMatch;
+  },[attempts]);
+
 
   const teams = useMemo(() => {
     if (!result) return [] as {team: number; name: string; score: number}[];
@@ -146,20 +162,27 @@ export default function Overview({
   const radars = mapName ? '/maps/' + mapName + '.png' : '';
 
   const words = search.toLowerCase().trim().split(/\s+/).filter(Boolean);
-  const filtered = orderedJobs.filter(item => {
+  const accepts = (item:Job) => {
     const text = [item.filename,item.map_name,item.id].join(' ').toLowerCase();
-    if (!words.every(word => text.includes(word)) || (savedOnly && !savedKeys.has(item.demo_hash || item.id))) return false;
+    if (!words.every(word => text.includes(word))) return false;
     if (status === 'ready') return ['succeeded','partial'].includes(item.status);
     if (status === 'pending') return ['queued','running'].includes(item.status);
     return status === 'all' || item.status === status;
-  });
+  };
+  const filtered = jobs.flatMap(representative => {
+    const key = matchIdentity(representative);
+    if (savedOnly && !savedKeys.has(key)) return [];
+    if (accepts(representative)) return [representative];
+    const version = histories.get(key)?.find(accepts);
+    return version ? [{...representative,...version,analysis_count:representative.analysis_count}] : [];
+  }).sort((a,b)=>oldest ? a.created-b.created : b.created-a.created);
   const groups = new Map<string, Job[]>();
   for (const item of filtered) {
     const date = dayStamp(item.created);
     const group = groups.get(date);
     if (group) group.push(item); else groups.set(date,[item]);
   }
-  const pending = orderedJobs.filter(item => ['queued', 'running'].includes(item.status));
+  const pending = attempts.filter(item => ['queued', 'running'].includes(item.status) && (!mapFilter || item.map_name === mapFilter || jobs.some(m=>matchIdentity(m)===matchIdentity(item))));
   const importInput = () => {
     const input = document.getElementById('wb-import-input') as HTMLInputElement | null;
     input?.click();
@@ -169,9 +192,17 @@ export default function Overview({
   const [view, setView] = useState<'library' | 'report'>('library');
   useEffect(() => { setView('library'); }, [libraryVisit]);
   const viewingReport = view === 'report' && !!result;
+  const history = job ? histories.get(matchIdentity(job)) || [] : [];
+  const versionPicker = history.length > 1 && <label className="library-version-picker">
+    {T('分析版本','Analysis version')} · {job?.filename}
+    <select aria-label={T('分析版本','Analysis version')} value={active} onChange={e=>onSelectJob(e.target.value)}>
+      {history.map(item=><option key={item.id} value={item.id}>{dayStamp(item.created)} {clockStamp(item.created)} · {t('status.'+item.status)} · {item.id.slice(0,8)}</option>)}
+    </select>
+  </label>;
   const heading = <header className="library-heading">
     <div><h1>{T('比赛工作台','Match workspace')}</h1>
       <p>{jobsLoaded ? readyCount : '—'} {T('场可复盘','ready for review')} · {jobsLoaded ? pending.length : '—'} {T('个任务进行中','jobs in progress')}</p></div>
+    {versionPicker}
     {!continuous && <div className="workspace-switch">
       <button aria-pressed={!viewingReport} onClick={() => setView('library')}>{T('比赛库','Library')}</button>
       <button disabled={!result} aria-busy={reportLoading} aria-pressed={viewingReport} onClick={() => setView('report')}>{reportLoading ? t('common.loading') : T('比赛报告','Match report')}</button>
@@ -183,7 +214,7 @@ export default function Overview({
     setView('report');
   }
   const favorite = (item: Job) => {
-    const key = item.demo_hash || item.id;
+    const key = matchIdentity(item);
     const saved = savedKeys.has(key);
     const label = (saved ? T('取消收藏','Unsave') : T('收藏','Save')) + ' ' + item.filename;
     return <button type="button" className="save-match" aria-label={label} aria-pressed={saved}
@@ -201,14 +232,19 @@ export default function Overview({
       <div className="library-tools">
         <label className="search-box">
           <Icon name="search" size={13} />
-          <input aria-label={T('搜索比赛','Search matches')} placeholder={T('搜索文件名或地图','Search filename or map')} value={search} onChange={event => setFilters({...filters, search:event.target.value})} />
+          <input aria-label={T('搜索比赛','Search matches')} placeholder={T('文件名、地图或任务 ID','Filename, map or job ID')} type="search" value={search} onChange={event => setFilters({...filters, search:event.target.value})}
+            onKeyDown={e=>{
+              if (e.nativeEvent.isComposing) return;
+              if (e.key==='Enter' && filtered.length===1) {e.preventDefault();openMatch(filtered[0].id);}
+              if (e.key==='Escape' && search) {e.preventDefault();setFilters(f=>({...f,search:''}));}
+            }} />
         </label>
         <label className="status-filter">
           <span className="sr-only">{T('筛选比赛状态','Filter match status')}</span>
           <select aria-label={T('筛选比赛状态','Filter match status')} value={status} onChange={event => setFilters({...filters, status:event.target.value})}>
             <option value="all">{T('全部','All')}</option>
             <option value="ready">{T('完成','Ready')}</option>
-            {['partial','failed','cancelled'].map(value=><option key={value} value={value}>{t('status.'+value)}</option>)}
+            {['partial','failed','cancelled','unsupported'].map(value=><option key={value} value={value}>{t('status.'+value)}</option>)}
             <option value="pending">{T('进行中','In progress')}</option>
           </select>
         </label>
