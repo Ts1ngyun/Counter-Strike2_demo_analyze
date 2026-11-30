@@ -1,6 +1,6 @@
 {
   "id": "player_ability",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "contract_version": 1,
   "title": "能力明细与评分",
   "title_en": "Player ability",
@@ -9,9 +9,9 @@
   "enabled": true,
   "requires": {
     "tables": ["events", "rounds", "players", "player_states"],
-    "capabilities": {"all_of": ["events", "is_alive", "team_num", "active_weapon_name"]}
+    "capabilities": {"all_of": ["events", "is_alive", "team_num"]}
   },
-  "optional_capabilities": ["effective_recoil", "visibility_geometry"],
+  "optional_capabilities": ["active_weapon_name", "effective_recoil", "visibility_geometry"],
   "feature_dependencies": [],
   "raw_fields": ["active_weapon_name", "X", "Y", "Z", "team_num"],
   "parameters_schema": "parameters.schema.json",

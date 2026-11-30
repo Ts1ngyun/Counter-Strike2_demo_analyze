@@ -60,7 +60,7 @@ def prepare(path, data):
             writer.writerow(dict(demo_hash=demo, player_id=player, side=side, map=row['map']))
 
 
-def read_references(path, data):
+def read_references(path, data, *, require_split=True):
     rows = []
     seen = set()
     groups = defaultdict(dict)
@@ -77,7 +77,7 @@ def read_references(path, data):
                 raise ValueError(f'Line {line}: duplicate or unmatched player/map/side')
             seen.add(key)
             split = ref['split']
-            if split not in PARTITIONS or not ref['source'].strip():
+            if (require_split and split not in PARTITIONS) or not ref['source'].strip():
                 raise ValueError(f'Line {line}: missing source or invalid split')
             version = ref['reference_version'].strip()
             versions.add(version)
@@ -99,6 +99,10 @@ def read_references(path, data):
             if not math.isfinite(label) or label < 0:
                 raise ValueError(f'Line {line}: invalid rating')
             rows.append({**ref, **data[key], 'target':label})
+    if not rows:
+        raise ValueError('No matched reference labels')
+    if not require_split:
+        return rows
     if any(not dates[k] for k in PARTITIONS):
         raise ValueError('Need labeled independent train, validation and test groups')
     if any(max(dates[a]) >= min(dates[b]) for a,b in zip(PARTITIONS, PARTITIONS[1:])):
@@ -167,13 +171,24 @@ def evaluate(rows, final):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=['prepare','validate','test'])
+    parser.add_argument('action', choices=['prepare','compare','validate','test'])
     parser.add_argument('references', type=Path)
     parser.add_argument('reports', nargs='+', type=Path)
     args = parser.parse_args()
     data, files = load_reports(args.reports)
     if args.action == 'prepare':
         prepare(args.references, data)
+        return
+    if args.action == 'compare':
+        rows = read_references(args.references, data, require_split=False)
+        results = {}
+        for key in ('rating_estimate','lab_rating_3_raw'):
+            paired = [(r['target'],r[key]) for r in rows if r.get(key) is not None]
+            results[key] = performance(*zip(*paired)) if paired else {'n':0}
+        print(json.dumps({'study_version':1,'analysis':'descriptive comparison without fitting',
+                          'exports':files,'reference_sha256':digest(args.references),
+                          'match_groups':len({r['match_id'] for r in rows}),
+                          'matched_labels':len(rows),'errors':results},indent=2,allow_nan=False))
         return
     rows = read_references(args.references, data)
     print(json.dumps({'study_version':1, 'exports':files, 'reference_sha256':digest(args.references),

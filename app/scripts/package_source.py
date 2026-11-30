@@ -15,7 +15,8 @@ PREVIEW_DOCS = {
     'QUALITY_GATES.md', 'VALIDATION_REPORT.md', 'RESUME.md', 'USER_GUIDE.md',
     'UI_REVIEW.md', 'INDEPENDENT_REVIEW.md', 'RATING_STUDY.md',
     'research/win-probability-pilot.json', 'research/economy-pilot.json',
-    'audit/verify_real.py', 'audit/mirage-basic-cold.jsonl',
+    'research/EXTERNAL_VALIDATION.md', 'research/external-match.json',
+    'research/external-full-map-secondary.json', 'audit/verify_external.py', 'audit/verify_real.py', 'audit/mirage-basic-cold.jsonl',
 }
 SOURCE_DIRS = {'backend', 'tests', 'module_template'}
 EXCLUDED_PARTS = {'__pycache__', 'node_modules', '.venv', 'data', '.pytest_cache',

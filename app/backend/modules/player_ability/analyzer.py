@@ -539,20 +539,17 @@ def analyze(ctx, params, cancel, progress):
                    n=c['clutch_attempts'], d=r, evidence=refs, method='1vN 局面次数 / 参与回合')
         add_metric(metrics, c, pid, side, 'clutch_win_share', ratio(c['clutch_wins'], c['clutch_attempts']), 'ratio',
                    n=c['clutch_wins'], d=c['clutch_attempts'], evidence=refs, method='赢下 1vN 局面 / 1vN 局面')
-        # Sniping
-        add_metric(metrics, c, pid, side, 'sniper_round_share', ratio(c['sniper_rounds'], r), 'ratio',
-                   n=c['sniper_rounds'], d=r, evidence=refs, method='本回合持有 AWP/SSG08 的回合 / 参与回合')
-        add_metric(metrics, c, pid, side, 'sniper_kills_per_round', ratio(c['sniper_kills'], r), unit='per_round',
-                   n=c['sniper_kills'], d=r, evidence=refs, method='AWP/SSG08 击杀 / 参与回合')
-        add_metric(metrics, c, pid, side, 'awp_round_share', ratio(c['awp_rounds'], r), 'ratio',
-                   n=c['awp_rounds'], d=r, evidence=refs, method='本回合持有 AWP / 参与回合')
-        add_metric(metrics, c, pid, side, 'awp_kills_per_round', ratio(c['awp_kills'], r), unit='per_round',
-                   n=c['awp_kills'], d=r, evidence=refs, method='AWP 击杀 / 参与回合')
-        for row in metrics[-4:]:
-            count_key = {'sniper_round_share':'sniper_weapon_unknown', 'awp_round_share':'awp_weapon_unknown'}.get(row['metric_id'])
-            if count_key and c[count_key]:
-                row.update(value=None, numerator=None, quality='unknown', unknown_count=c[count_key],
-                           evaluated_count=r-c[count_key], coverage=(r-c[count_key])/r)
+        # Kill events remain countable independently of held-weapon observations.
+        for key, label in [('sniper','AWP/SSG08'),('awp','AWP')]:
+            unknown = c[key + '_weapon_unknown']
+            count = c[key + '_rounds']
+            add_metric(metrics, c, pid, side, key + '_round_share',
+                       None if unknown else ratio(count, r), 'ratio', n=None if unknown else count, d=r,
+                       unknown=unknown, evaluated_count=r-unknown, quality='unknown' if unknown else 'derived',
+                       evidence=refs, method=f'本回合持有 {label} 的回合 / 参与回合')
+            count = c[key + '_kills']
+            add_metric(metrics, c, pid, side, key + '_kills_per_round', ratio(count, r), unit='per_round',
+                       n=count, d=r, evidence=refs, method=f'{label} 击杀 / 参与回合')
         # Utility
         for key, mid in [('smokes', 'smokes_per_round'), ('flashbangs', 'flashbangs_per_round'),
                          ('molotovs', 'molotovs_per_round'), ('hes', 'he_per_round')]:
