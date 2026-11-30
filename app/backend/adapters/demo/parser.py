@@ -323,15 +323,23 @@ def extract(source,root,demo_hash,requested_fields,progress,cancel):
         fields[prop]={'canonical_name':prop,'raw_path':RAW.get(prop,prop),'unit':'degrees' if prop in ('pitch','yaw','recoil_base') else 'Source units' if prop in ('X','Y','Z') else 'seconds (parser-derived)' if prop=='game_time' else 'field-specific; see raw parser schema',
          'coordinate_convention':'Source right-handed X/Y plane, Z up; pitch positive downward' if prop in ('X','Y','Z','pitch','yaw') else None,
          'type':caps[prop]['dtype'],'source':'demoparser2 '+parser_version,'transformation_version':VERSION,'time_semantics':'end-of-demo-tick observation, not pre-event','null_rule':'absent/unavailable retained as NULL; no zero imputation','valid_range':{'duck_amount':[0,1],'pitch':[-90,90]}.get(prop),'dependencies':['X','Y','Z','continuous_time'] if prop.startswith('velocity') else []}
-    supported=[x for x in props if x in probe.columns]
+    observed_columns = set()
     # Filtered DataFrames, not streaming decoding: each bounded call reparses the file.
     batch=8192;last=container['last_command_tick'];all_time_deltas=[]
     for lo in range(0,last+1,batch):
         check_cancel(cancel);hi=min(lo+batch-1,last)
         progress('高频状态',f'请求 tick {lo}–{hi}，每次最多 {batch} tick；解析库会重扫文件')
-        df=p.parse_ticks([RAW.get(x,x) for x in supported],ticks=list(range(lo,hi+1)))
+        df=p.parse_ticks([RAW.get(x,x) for x in props],ticks=list(range(lo,hi+1)))
         df.rename(columns={v:k for k,v in RAW.items()},inplace=True)
         if df.empty:continue
+        # A spectator-only warmup partition may contain no team or weapon entity.
+        # The probe tests aliases; only the actual partitions determine coverage.
+        present = set(props).intersection(df.columns)
+        for field in present - observed_columns:
+            caps[field]['column_present'] = True
+            caps[field]['dtype'] = str(df[field].dtype)
+            fields[field]['type'] = caps[field]['dtype']
+        observed_columns.update(present)
         df['player_id']=df['steamid'].astype(str);df.drop(columns='steamid',inplace=True)
         df.sort_values(['player_id','tick'],inplace=True)
         df['demo_time']=df['tick']*tick_s;df['net_tick']=None;df['subtick']=None
@@ -347,7 +355,7 @@ def extract(source,root,demo_hash,requested_fields,progress,cancel):
             if r['live_tick'] is not None and lo<=r['live_tick']<=hi:
                 snap = score_snapshots.setdefault(r['round_id'], {})
                 snap['before'], snap['before_by_clan'] = score_snapshot(df[df.tick==r['live_tick']].to_dict('records'))
-                rosters[r['round_id']]=df[df.tick==r['live_tick']][['player_id','name','team_num','team_clan_name','is_alive']].to_dict('records')
+                rosters[r['round_id']]=clean(df[df.tick==r['live_tick']].reindex(columns=['player_id','name','team_num','team_clan_name','is_alive']).to_dict('records'))
         g=df.groupby('player_id',sort=False);dt=g.game_time.diff();tk=g.tick.diff();ok=(tk==1)&dt.notna()
         time_errors.extend((dt[ok]-tick_s).abs().nlargest(4).tolist());all_time_deltas.extend(dt[ok].head(10).tolist())
         for field in props:
@@ -360,7 +368,7 @@ def extract(source,root,demo_hash,requested_fields,progress,cancel):
         total+=len(df)
         weapon_cols=[c for c in ['player_id','tick','demo_time','round_id','weapon_handle','active_weapon_name','active_weapon_ammo','recoil_index','recoil_base','accuracy_penalty','shots_fired','is_scoped'] if c in df]
         write_table(root,'weapon_states',df[weapon_cols],f'{lo:08d}');write_table(root,'player_states',df,f'{lo:08d}')
-        final=df[df.tick==df.tick.max()][['player_id','name','team_num','team_clan_name','team_rounds_total']].to_dict('records')
+        final=df[df.tick==df.tick.max()].reindex(columns=['player_id','name','team_num','team_clan_name','team_rounds_total']).to_dict('records')
         del df;gc.collect()
     time_ok=bool(time_errors and max(time_errors)<max(0.0005,tick_s*0.05))
     for f in props:
@@ -386,7 +394,7 @@ def extract(source,root,demo_hash,requested_fields,progress,cancel):
                'counts':{n:len(df) for n,df in parsed},'extraction_complete':True,
                'unsupported_requested':sorted(set(EVENTS)-set(returned)),
                'requested_but_not_returned':sorted(set(EVENTS)-set(returned))}
-    meta={'demo_hash':demo_hash,'source_name':Path(source).name,'size_bytes':Path(source).stat().st_size,'header':header,'parser':{'name':'demoparser2','version':parser_version},'normalization_version':VERSION,'protocol':header.get('network_protocol'),'container':container,'tick_seconds':tick_s,'state_rows':total,'extracted_fields':supported,'event_inventory':inventory,'final_state':final,'time_contract':{'command_tick':'commands.tick','demo_tick':'player_states.tick; alias to command tick not server tick','net_tick':None,'game_time':'parser-derived time with origin offset; not recording relative','demo_time':'tick * FileInfo interval, subject to continuity checks','subtick':None,'state_semantics':'end-of-tick','event_order':'index within each event type, cross-type order unknown','command_offsets':'available only in command table; cannot map an entity/event to a byte offset'}}
+    meta={'demo_hash':demo_hash,'source_name':Path(source).name,'size_bytes':Path(source).stat().st_size,'header':header,'parser':{'name':'demoparser2','version':parser_version},'normalization_version':VERSION,'protocol':header.get('network_protocol'),'container':container,'tick_seconds':tick_s,'state_rows':total,'extracted_fields':sorted(observed_columns),'event_inventory':inventory,'final_state':final,'time_contract':{'command_tick':'commands.tick','demo_tick':'player_states.tick; alias to command tick not server tick','net_tick':None,'game_time':'parser-derived time with origin offset; not recording relative','demo_time':'tick * FileInfo interval, subject to continuity checks','subtick':None,'state_semantics':'end-of-tick','event_order':'index within each event type, cross-type order unknown','command_offsets':'available only in command table; cannot map an entity/event to a byte offset'}}
     finalize_round_scores(rounds,score_snapshots)
     mark_knife_rounds(rounds,events)
     annotate_overtime(rounds,p,updated_fields)
