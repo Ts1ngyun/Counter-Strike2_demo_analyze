@@ -43,7 +43,8 @@ def make_rounds(events,max_tick):
         warm=flag in (True,1)
         warm_unknown=flag not in (True,False,0,1)
         live_events=[e for e in events if freeze and end and freeze['tick']<=e['tick']<=end['tick']]
-        warm=warm or any(e.get('is_warmup_period') in (True,1) for e in live_events)
+        live_warmup = any(e.get('is_warmup_period') in (True,1) for e in live_events)
+        warm = warm or live_warmup
         # cs_pre_restart is also emitted between ordinary rounds. Only an
         # interruption before a valid round_end invalidates a round.
         restart=any(s['tick']<t<(end['tick'] if end else next_t) for t in restarts)
@@ -51,7 +52,10 @@ def make_rounds(events,max_tick):
         rounds.append({'round_id':f'r{i+1:03d}','raw_round':s.get('round'),'raw_total_rounds':s.get('total_rounds_played'),
          'tick':s['tick'],'start_tick':s['tick'],'live_tick':freeze['tick'] if freeze else None,'end_tick':end['tick'] if end else next_t-1,'next_tick':next_t,
          'phase':phase,'complete':phase=='official','exclusion_reason':None if phase=='official' else phase,
-         'classification_version':'4',
+         'classification_version':'5',
+         'warmup_transition_candidate': bool(flag in (True,1) and freeze and end
+             and freeze.get('is_warmup_period') in (False,0) and end.get('is_warmup_period') in (False,0)
+             and not live_warmup and not restart),
          'winner':end.get('winner') if end else None,'reason':end.get('reason') if end else None,
          'source_start':s['event_id'],'source_end':end['event_id'] if end else None})
     return rounds
@@ -90,6 +94,9 @@ def finalize_round_scores(rounds,snapshots):
         r.update(score_before_total=before,score_after_total=after,score_delta=delta,
                  score_observation_tick=snap.get('after_tick'),
                  score_before_by_clan=snap.get('before_by_clan'), score_after_by_clan=snap.get('after_by_clan'))
+        if (r.get('warmup_transition_candidate') and delta == 1
+                and snap.get('after_tick', -1) >= r['end_tick']):
+            r['phase'] = 'official'
         if r['phase'] in ('official','unknown') and r.get('live_tick') is not None and r.get('source_end'):
             settled=snap.get('after_tick',-1)>=r['end_tick']
             r['phase']=('score_unknown' if delta is None or not settled else
