@@ -293,3 +293,20 @@ def test_backfilled_ability_trend_keeps_its_own_source(source_id):
     tracks = {m['module_id']: m['points'][0] for m in dash([entry])['metrics']}
     assert tracks['stop_shooting']['job_id'] == 'original'
     assert tracks['player_ability']['job_id'] == source_id
+
+
+def test_pattern_occurrences_use_the_selected_side_and_observed_round_roster():
+    first = row('a',[rnd('r1',1),rnd('r2',2,3)],1,2)
+    snapshot = json.loads(first['snapshot'])
+    def clip(eid, rid, side=None):
+        return {'evidence_id':eid,'round_id':rid,'team':side,'algorithm_version':'1',
+                'tick':10,'tags':[{'code':'utility_death','quality':'observed'}]}
+    clips=[clip('t','r1'),clip('ct','r2',3),clip('conflict','r2',2),clip('unlinked',None)]
+    snapshot['modules']['combat_review']={'metrics':[],'evidence':clips}
+    first['snapshot']=json.dumps(snapshot)
+    pattern=dash([first],side='CT')['patterns'][0]
+    assert pattern['count']==1 and pattern['occurrences'][0]['evidence_id']=='ct'
+    assert dash([first])['patterns'][0]['count']==4
+    snapshot.pop('analytics')
+    first['snapshot']=json.dumps(snapshot)
+    assert dash([first],side='CT')['patterns']==[]
