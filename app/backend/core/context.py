@@ -12,7 +12,7 @@ class AnalysisContext:
         self.root=Path(root); self.meta=read_json(self.root/'demos.json')
         self.capabilities=read_json(self.root/'capabilities.json'); self.fields=read_json(self.root/'fields.json')
         self.providers=Providers(self.meta)
-    def query(self,table,player=None,start=None,end=None,round_id=None,limit=None,offset=0):
+    def query(self,table,player=None,start=None,end=None,round_id=None,limit=None,offset=0,ticks=None):
         if table not in TABLES: raise ValueError('未知事实表')
         paths=sorted((self.root/table).glob('*.parquet'))
         if not paths:
@@ -20,6 +20,11 @@ class AnalysisContext:
         cond=[]; args=[]
         for field,val,op in [('player_id',player,'='),('tick',start,'>='),('tick',end,'<='),('round_id',round_id,'=')]:
             if val is not None: cond.append('"'+field+'" '+op+' ?'); args.append(val)
+        if ticks is not None:
+            if not ticks:
+                return pd.DataFrame()
+            cond.append('tick IN (SELECT unnest(?))')
+            args.append(sorted(set(ticks)))
         sql='SELECT * FROM read_parquet(?, union_by_name=true)'
         if cond: sql+=' WHERE '+' AND '.join(cond)
         if limit is not None: sql+=' LIMIT ? OFFSET ?'; args += [int(limit),int(offset)]
