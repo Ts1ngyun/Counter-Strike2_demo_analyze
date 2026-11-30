@@ -3,6 +3,7 @@ import json
 import math
 from collections import defaultdict
 from ...core.common import check_cancel, clean, metric
+from .death_context import death_context, round_context
 from .engagements import first_shot_status, round_episodes, report
 from ..basic_stats.analyzer import enemy
 
@@ -26,7 +27,8 @@ def trade_after(death, events, dt, seconds):
     candidates = [e for e in events if e.get('event_name') == 'player_death' and enemy(e)
         and death['tick'] < e['tick'] <= death['tick'] + seconds/dt
         and e.get('user_steamid') == death.get('attacker_steamid')
-        and e.get('attacker_team_num') == death.get('user_team_num')]
+        and e.get('attacker_team_num') == death.get('user_team_num')
+        and e.get('attacker_steamid') != death.get('user_steamid')]
     if not candidates: return None
     e = min(candidates, key=lambda x: (x['tick'], x['event_id']))
     return {'event_id': e['event_id'], 'tick': e['tick'], 'player_id': e['attacker_steamid'],
@@ -86,10 +88,14 @@ def build_card(pid, start, end, anchor, death, events, shots, state_at, dt, prov
 def analyze(ctx, p, cancel, progress):
     dt = ctx.meta['tick_seconds']; evidence = []
     episodes = []
+    opening_deaths = []
+    ambiguous_openings = []
     for r in ctx.rounds():
         if not r['complete']: continue
         check_cancel(cancel); rid = r['round_id']; progress('交战与死亡复盘', rid)
-        events = clean(ctx.query('events', round_id=rid).to_dict('records'))
+        event_frame = ctx.query('events', round_id=rid)
+        if event_frame.empty: continue
+        events = clean(event_frame.drop_duplicates('event_id').to_dict('records'))
         events = [e for e in events if e.get('in_live_round')]
         if not events: continue
         shots = sorted(clean(ctx.query('shots', round_id=rid).to_dict('records')), key=lambda s:s['tick'])
@@ -121,12 +127,27 @@ def analyze(ctx, p, cancel, progress):
                 windows.append((pid,start,end,ts[-1],None))
         # Only materialize snapshots actually referenced by a card, not every round tick into Python dictionaries.
         ticks={t for _,start,_,anchor,_ in windows for t in (start,anchor-1)}
-        frame=ctx.query('player_states',round_id=rid)
+        ticks.add(r['live_tick'])
+        frame=ctx.query('player_states',round_id=rid,ticks=sorted(ticks))
         states=clean(frame[frame.tick.isin(ticks)].to_dict('records')) if not frame.empty else []
-        state_at={(s['player_id'],s['tick']):s for s in states}
+        unique_states = {}
+        for s in states:
+            key = (s['player_id'],s['tick'])
+            unique_states[key] = None if key in unique_states else s
+        enemy_deaths = [e for e in deaths if enemy(e)]
+        context = round_context(r,states,events,enemy_deaths)
+        if len(context[-1]) > 1:
+            ambiguous_openings.append({'round_id':rid,'event_ids':context[-1]})
         for pid,start,end,anchor,death in windows:
             check_cancel(cancel)
-            evidence.append(build_card(pid,start,end,anchor,death,events,shots,state_at,dt,ctx.providers.weapons,rid,p))
+            card = build_card(pid,start,end,anchor,death,events,shots,unique_states,dt,ctx.providers.weapons,rid,p)
+            if death:
+                card['context'] = death_context(card,death,r,context)
+                if card['context']['opening_status']=='unique':
+                    opening_deaths.append(dict(round_id=rid,tick=anchor,player_id=pid,
+                        attacker_id=death['attacker_steamid'],weapon=death.get('weapon'),event_id=death['event_id'],
+                        evidence_id=card['evidence_id'],context=card['context']))
+            evidence.append(card)
     evidence.sort(key=lambda e: (-e['priority'], e['round_id'], e['anchor_tick'], e['player_id']))
     groups=defaultdict(list)
     for e in evidence:
@@ -142,5 +163,5 @@ def analyze(ctx, p, cancel, progress):
             chosen=[e for e in rows if predicate(e)]
             metrics.append(metric(MID,mid,len(chosen),scope,eligible=len(rows),evidence=[e['evidence_id'] for e in chosen],side_basis=side_basis,sample_unit='clip',
                 method='完整回合中的事件复盘片段；标签不是失误判定',limitations=['片段可能重叠，不能把数量解释为独立交战次数']))
-    return {'status':'succeeded','metrics':metrics,'evidence':evidence,'details':{'first_shot_review':report(episodes, p), 'side_support':{'supported':True,'teams':[2,3],'basis':'observed_round_roster','reason':None},'notes':['默认按可解释的复盘优先级排序。','换弹、手持道具、多名伤害来源等均是情形标签，不自动判错。','前 10 条为本场优先复盘建议；可以人工标注问题、合理选择或不确定。'],
+    return {'status':'succeeded','metrics':metrics,'evidence':evidence,'details':{'opening_deaths':opening_deaths,'ambiguous_openings':ambiguous_openings,'first_shot_review':report(episodes, p), 'side_support':{'supported':True,'teams':[2,3],'basis':'observed_round_roster','reason':None},'notes':['默认按可解释的复盘优先级排序。','换弹、手持道具、多名伤害来源等均是情形标签，不自动判错。','前 10 条为本场优先复盘建议；可以人工标注问题、合理选择或不确定。'],
         'recommended_evidence_ids':[e['evidence_id'] for e in evidence[:10]], 'priority_rule':'reload=3, utility=3, multiple attackers=2, moving first shot=2, blind event=1, trade=1'}}
