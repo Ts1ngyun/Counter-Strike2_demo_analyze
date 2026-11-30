@@ -133,6 +133,12 @@ export default function App({appearance, onShowEntrance, launch, onLaunchHandled
   }, [launch, onLaunchHandled, setTab]);
 
   const [libraryVisit, setLibraryVisit] = useState(0);
+  const [folderVisit,setFolderVisit]=useState(0);
+  const [catalogRevision,setCatalogRevision]=useState(0);
+  const openFolders=()=>{
+    setFolderVisit(n=>n+1);setLibraryVisit(n=>n+1);setTab('overview');
+    if(continuous)scrollToStory('overview','workspace-demo-folders');
+  };
   useEffect(() => {
     if (launch?.view === 'overview') setLibraryVisit(v=>v+1);
   }, [launch]);
@@ -473,7 +479,7 @@ export default function App({appearance, onShowEntrance, launch, onLaunchHandled
         <TopBar title={t(tab === 'overview' ? 'nav.matches' : 'nav.' + tab)}>{topbarActions}</TopBar>
         <main tabIndex={-1} id="main" className="page">
           {continuous && <StoryOpening jobs={matches} loaded={jobsLoaded} result={result} active={active}
-            queue={jobs} player={player} onPlayer={setPlayer} resume={readReplayResume()} onSelect={setActive} onAnalysis={openAnalysis} onLibrary={()=>setTab('overview')}
+            queue={jobs} catalogRevision={catalogRevision} onFolders={openFolders} player={player} onPlayer={setPlayer} resume={readReplayResume()} onSelect={setActive} onAnalysis={openAnalysis} onLibrary={()=>setTab('overview')}
             onJobs={()=>setTab('jobs')} onArchive={()=>setTab('profiles')} onReplay={(id,focus,mode)=>openReplay(focus,id,mode)}/>}
           {(error || notice) && <div className="page-alerts">
           {error && <Callout tone="danger" title={lang === 'zh' ? '操作没有完成' : 'The action did not complete'} action={<><button type="button" onClick={() => setError('')}>{t('common.close')}</button><button type="button" className="primary" onClick={() => window.location.reload()}>{t('common.retry')}</button></>}>{error}</Callout>}
@@ -516,7 +522,7 @@ export default function App({appearance, onShowEntrance, launch, onLaunchHandled
               onOpenConfig={openConfig}
               technicalDetails={prefs.technicalDetails}
               mapNames={mapNames} mapFilter={mapFilter} onMapFilter={changeMap}
-              importPanel={<BatchImport hidden={!continuous && tab !== 'overview'} config={config()} jobs={jobs} onCancelJob={cancelJob} onRetryJob={id => retryJob(id)} onConfig={() => setShowParams(true)} onCreated={onCreated} importFiles={importFiles} onFilesHandled={() => setImportFiles(undefined)} />}
+              importPanel={<BatchImport folderVisit={folderVisit} onCatalogChange={()=>setCatalogRevision(n=>n+1)} hidden={!continuous && tab !== 'overview'} config={config()} jobs={jobs} onCancelJob={cancelJob} onRetryJob={id => retryJob(id)} onConfig={() => setShowParams(true)} onCreated={onCreated} importFiles={importFiles} onFilesHandled={() => setImportFiles(undefined)} />}
             />
             </StoryChapter>
           )}

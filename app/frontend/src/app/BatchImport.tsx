@@ -11,7 +11,7 @@ import DemoFolders from './DemoFolders';
 type Config = {modules: string[]; parameters: object; players: string[]};
 type Item = {id: number; file: File; config: Config; policy: 'reuse' | 'reanalyze'; state: 'waiting' | 'uploading' | 'done' | 'failed' | 'cancelled'; progress: number; error?: string; jobId?: string; reused?: boolean};
 
-export default function BatchImport({importFiles, onFilesHandled, config, jobs, hidden, onCreated, onConfig, onCancelJob, onRetryJob}: {importFiles?: File[]; onFilesHandled: () => void; config: Config; jobs: Job[]; hidden?: boolean; onCreated: (id: string) => void; onConfig: () => void; onCancelJob: (id: string) => void; onRetryJob: (id: string) => void}) {
+export default function BatchImport({folderVisit,onCatalogChange,importFiles, onFilesHandled, config, jobs, hidden, onCreated, onConfig, onCancelJob, onRetryJob}: {folderVisit?:number;onCatalogChange?:()=>void;importFiles?: File[]; onFilesHandled: () => void; config: Config; jobs: Job[]; hidden?: boolean; onCreated: (id: string) => void; onConfig: () => void; onCancelJob: (id: string) => void; onRetryJob: (id: string) => void}) {
   const {lang} = useI18n();
   const T = (zh: string, en: string) => lang === 'zh' ? zh : en;
   const [items, setItems] = useState<Item[]>([]);
@@ -134,7 +134,7 @@ export default function BatchImport({importFiles, onFilesHandled, config, jobs, 
           {!pending && <button type="button" className="ghost" onClick={() => { queue.current = []; publish(true); }}>{T('清空导入记录', 'Clear import list')}</button>}
         </section>
       )}
-      <DemoFolders config={config} onCreated={onCreated}/>
+      <DemoFolders folderVisit={folderVisit} onCatalogChange={onCatalogChange} config={config} onCreated={onCreated}/>
     </section>
   );
 }

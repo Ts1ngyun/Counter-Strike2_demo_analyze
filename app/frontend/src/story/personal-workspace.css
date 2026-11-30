@@ -46,3 +46,15 @@
 .desk-job {color:var(--muted);font-size:.76rem;overflow-wrap:anywhere;}
 @media(max-width:960px){.desk-grid{grid-template-columns:minmax(0,1.25fr) minmax(210px,1fr);gap:1rem;}.desk-numbers>div{padding-inline:.4rem;}}
 @media(max-width:720px){.desk-grid{grid-template-columns:1fr;}.desk-banner{min-height:140px;}.desk-banner>div:first-child{max-width:88%;}.desk-art{width:25%;opacity:.4;}.desk-numbers dd{font-size:1.35rem;}.desk-numbers dt{font-size:.62rem;}.desk-line select {max-width:65%;}}
+.desk-folders {margin-top:.85rem;padding-block:.6rem;border-block:1px solid var(--border);}
+.desk-folders .desk-line h3 {font-size:.92rem;}
+.desk-folders .desk-link,.desk-folders p {font-size:.8rem;}
+.desk-folders p {color:var(--muted);margin:.25rem 0 0;}
+.desk-chart {margin:.45rem 0;}
+.desk-chart figcaption,.desk-chart small {font-size:.72rem;color:var(--muted);}
+.desk-chart>div {display:flex;align-items:stretch;gap:.4rem;}
+.desk-chart svg {width:100%;height:48px;min-width:0;overflow:visible;}
+.desk-chart small {display:flex;justify-content:space-between;flex-direction:column;font-variant-numeric:tabular-nums;}
+.desk-chart polyline {stroke:var(--accent-ink);stroke-width:2;vector-effect:non-scaling-stroke;}
+.desk-chart circle {fill:var(--text);}
+.desk-chart .desk-chart-grid {stroke:var(--border);vector-effect:non-scaling-stroke;}

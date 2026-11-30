@@ -30,10 +30,11 @@ function scanIssue(message: string, lang: string) {
 
 const failure = (error: unknown) => error instanceof Error ? error.message : String(error);
 
-export default function DemoFolders({config, onCreated}: {config: {modules: string[]; parameters: object; players: string[]}; onCreated: (id: string)=>void}) {
+export default function DemoFolders({config, onCreated,folderVisit,onCatalogChange}: {folderVisit?:number;onCatalogChange?:()=>void;config: {modules: string[]; parameters: object; players: string[]}; onCreated: (id: string)=>void}) {
   const {lang} = useI18n();
   const t = (zh:string,en:string) => lang === 'zh' ? zh : en;
   const [open,setOpen] = useState(false);
+  useEffect(()=>{if(folderVisit)setOpen(true);},[folderVisit]);
   const [catalog,setCatalog] = useState<Catalog>();
   const [busy,setBusy] = useState(false);
   const [message,setMessage] = useState('');
@@ -61,7 +62,7 @@ export default function DemoFolders({config, onCreated}: {config: {modules: stri
   async function change(path:string, payload?:object) {
     setBusy(true); setMessage('');
     try {
-      setCatalog(await post(path,payload));
+      setCatalog(await post(path,payload));onCatalogChange?.();
       setSelected([]);
       if (path === '/folders') setPaths('');
     } catch (err) { setMessage(failure(err)); }
@@ -90,7 +91,7 @@ export default function DemoFolders({config, onCreated}: {config: {modules: stri
     if (lastJob) onCreated(lastJob);
   }
 
-  return <details className="demo-folders" onToggle={e=>setOpen(e.currentTarget.open)}>
+  return <details id="workspace-demo-folders" open={open} className="demo-folders" onToggle={e=>setOpen(e.currentTarget.open)}>
     <summary>{t('录像文件夹与 SteamID 筛选','Demo folders and SteamID filter')}</summary>
     {open && <div className="folder-body">
       <div className="folder-actions">

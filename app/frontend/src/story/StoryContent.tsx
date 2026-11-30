@@ -1,8 +1,7 @@
 import PersonalWorkspace, {type WorkspaceProps} from './PersonalWorkspace';
-import Icon from '../ui/Icon';
-import React, { useEffect, useMemo, useState } from "react";
-import type { Job, Obj, Result, Metric } from "../app/format";
-import { metricDisplay, statusText } from "../app/format";
+import React, { useEffect, useState } from "react";
+import type { Job, Obj, Result } from "../app/format";
+import { statusText } from "../app/format";
 import { roundCode, roundWinner } from "../components/analysis";
 import { useI18n } from "../i18n";
 import { scrollToStory } from "./StoryLayout";
