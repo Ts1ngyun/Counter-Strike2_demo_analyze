@@ -66,3 +66,16 @@ def test_ability_rating_zero_opportunities_and_unobserved_state():
     missing = ability(ctx,{},None,lambda *args:None)
     rating = pick(missing,'rating_estimate','2')
     assert rating['value'] is None and rating['coverage'] == .5
+
+
+def test_compact_result_retains_round_lookup_and_full_export(monkeypatch):
+    from backend import main
+    metric = {'metric_id':'kpr', 'identities':{'facts':{'parser':'version'}},'value':1}
+    row = {'round_id':'r1','player_id':'1','team':2,'metrics':[metric]}
+    report = {'modules':{'basic_stats':{'metrics':[metric],'details':{'round_stats':[row]}}}}
+    monkeypatch.setattr(main, 'result_of', lambda jid:report)
+    compact = main.result('job',compact=True)['modules']['basic_stats']
+    assert compact['details']['round_stats'] == [{'round_id':'r1','player_id':'1','team':2}]
+    assert 'identities' not in compact['metrics'][0]
+    assert main.result('job')['modules']['basic_stats']['metrics'][0]['identities']
+    assert main.result('job')['modules']['basic_stats']['details']['round_stats'][0]['metrics'] == [metric]

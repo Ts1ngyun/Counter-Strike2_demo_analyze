@@ -118,13 +118,21 @@ def retry(jid:str,config:dict|None=None):
     except Exception as e:raise HTTPException(422,str(e))
     return public_job(jobs.create(j['demo_hash'],j['filename'],j['source'],cfg))
 @app.get('/api/jobs/{jid}/result')
-def result(jid:str):
+def result(jid:str,compact:bool=False):
     r=result_of(jid)
     # Project without mutating the shared read-only result cache.
     modules={}
     for mid,m in r['modules'].items():
         modules[mid]={**{k:v for k,v in m.items() if k not in ('evidence','metrics')},'evidence_count':len(m.get('evidence',[])),
             'metrics':preview_metrics(mid, m)}
+        if compact:
+            for item in modules[mid]['metrics']:
+                item.pop('identities', None)
+            details = m.get('details', {})
+            if mid == 'basic_stats' and 'round_stats' in details:
+                modules[mid]['details'] = {**details, 'round_stats': [
+                    {k: row.get(k) for k in ('round_id','player_id','team')}
+                    for row in details['round_stats']]}
         review = m.get('details', {}).get('first_shot_review')
         if review:
             # Full episode rows stay in the export. The UI requests only its selected scope.
