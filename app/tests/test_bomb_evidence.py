@@ -32,7 +32,7 @@ def test_ambiguous_threshold_missing_flags_and_ongoing_defuse():
     for bounds, kit, defusing, expected in [
         ([9.99,10.01],False,False,None),([4.5,4.7],None,False,0),
         ([4.5,4.7],None,None,None),([10.1,10.2],None,None,.2),
-        (None,True,False,None),(None,None,True,.2)
+        (None,True,False,None),(None,None,True,None),([12,13],False,True,.2)
     ]:
         credit,residual,_ = kill_credit(.2,planted=True,seconds_bounds=bounds,kit=kit,defusing=defusing)
         assert credit == expected

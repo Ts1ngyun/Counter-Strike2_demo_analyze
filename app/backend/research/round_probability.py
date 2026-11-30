@@ -57,7 +57,7 @@ def probabilities(model, state):
 
 def kill_credit(delta_for_attacker, *, planted, seconds_left=None, kit=None, defusing=None, seconds_bounds=None):
     """Signed model residual remains visible even when player attribution is unsupported."""
-    if planted and defusing is not True:
+    if planted:
         bounds = seconds_bounds if seconds_bounds is not None else (seconds_left, seconds_left)
         if any(x is None or not math.isfinite(x) or x < 0 for x in bounds) or bounds[0] > bounds[1]:
             return None, delta_for_attacker, "unknown_defuse_window"

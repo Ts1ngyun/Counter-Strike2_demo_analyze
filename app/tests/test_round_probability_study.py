@@ -21,7 +21,7 @@ def test_calibration_and_empty_set():
 
 
 @pytest.mark.parametrize("seconds,kit,defusing,expected",[(5,True,False,.2),(4.9,True,False,0),
-    (9.9,False,False,0),(10,False,False,.2),(1,False,True,.2),(9,None,False,None)])
+    (9.9,False,False,0),(10,False,False,.2),(1,False,True,None),(9,None,False,None)])
 def test_defuse_condition_retains_delta_in_residual(seconds,kit,defusing,expected):
     credit,residual,_ = kill_credit(.2,planted=True,seconds_left=seconds,kit=kit,defusing=defusing)
     assert credit == expected
