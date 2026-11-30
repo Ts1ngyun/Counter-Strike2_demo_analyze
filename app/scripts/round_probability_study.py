@@ -8,6 +8,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from backend.core.context import AnalysisContext
+from backend.research.bomb_window import BombEvidence
 from backend.modules.basic_stats.experimental import elimination_probability
 from backend.research.round_probability import State, calibration, fit, probabilities, kill_credit
 
@@ -56,10 +57,11 @@ def extract(root):
                 samples=sum(len(xs) for _,xs in rows), excluded=dict(excluded)), rows
 
 
-def event_ledger(root, model):
+def event_ledger(root, model, demo=None):
     """Local evidence export. Keep mixed-tick, time and objective changes in a CT residual."""
     ctx = AnalysisContext(root)
     results = []
+    bomb = BombEvidence(demo, ctx.meta["demo_hash"]) if demo else None
     for r in ctx.rounds():
         if not r["complete"] or r["winner_team_num"] not in (2, 3):
             continue
@@ -68,6 +70,8 @@ def event_ledger(root, model):
         ev = ev[ev.tick.between(start, end) & ev.event_name.isin(
             ["player_death", "bomb_planted", "bomb_defused", "bomb_exploded", "player_disconnect"])]
         plants = ev[ev.event_name.eq("bomb_planted")]
+        plant = int(plants.tick.min()) if not plants.empty else None
+        bomb_states = bomb.read(plant, ev.loc[ev.event_name.eq("player_death"),"tick"]) if bomb else {}
         ticks = {start, end}
         for tick in ev.tick:
             ticks.update([max(start, int(tick)-1), int(tick)])
@@ -96,7 +100,10 @@ def event_ledger(root, model):
                 if (team in (2,3) and victim == 5-team and k.attacker_steamid and k.user_steamid
                         and k.attacker_steamid != k.user_steamid and before is not None
                         and before.ct-state.ct == int(victim==3) and before.t-state.t == int(victim==2)):
-                    credit, _, reason = kill_credit(side_sign*delta, planted=state.planted)
+                    context = bomb_states.get(tick, {})
+                    credit, _, reason = kill_credit(side_sign*delta, planted=state.planted,
+                        seconds_bounds=context.get("seconds_bounds"), kit=context.get("kit"),
+                        defusing=context.get("defusing"))
                     if credit is not None:
                         ct_credit = side_sign*credit
                         shares = {str(k.attacker_steamid):credit, str(k.user_steamid):-credit}
@@ -105,7 +112,7 @@ def event_ledger(root, model):
             results.append(dict(model_version=model["version"], demo_hash=ctx.meta["demo_hash"],
                                 round_id=r["round_id"], tick=tick, previous_tick=last[0] if last else None,
                                 phase="terminal" if terminal else "live", observed_state=vars(state) if state else None,
-                                ct_before=last[1] if last else None, ct_after=p, ct_delta=delta,
+                                bomb_evidence=bomb_states.get(tick), ct_before=last[1] if last else None, ct_after=p, ct_delta=delta,
                                 ct_player_credit=ct_credit if delta is not None else None,
                                 ct_residual=None if delta is None else delta-ct_credit,
                                 signed_player_credit=shares, reason=reason, event_ids=batch.event_id.tolist()))
@@ -153,10 +160,17 @@ if __name__ == "__main__":
     for arg in ("train","validation"):
         parser.add_argument("--"+arg, nargs=2, action="append", required=True, metavar=("MATCH_GROUP","FACT_DIR"))
     parser.add_argument("--ledger", type=Path, help="Save validation event evidence locally (contains player IDs)")
+    parser.add_argument("--validation-demo", action="append", nargs=2, metavar=("DEMO_HASH","DEMO"),
+                        default=[], help="Optional hash-matched raw replay for bomb clock and kit evidence")
     args = parser.parse_args()
     report = study(args.train,args.validation)
     if args.ledger:
-        ledger = [row for _,root in args.validation for row in event_ledger(root, report["model"])]
+        demos = dict(args.validation_demo)
+        expected = {m["hash"] for m in report["dataset"]["validation"]}
+        if not demos.keys() <= expected:
+            parser.error("--validation-demo hash must belong to validation partition")
+        ledger = [row for (_,root),meta in zip(args.validation,report["dataset"]["validation"])
+                  for row in event_ledger(root,report["model"],demos.get(meta["hash"]))]
         with args.ledger.open("x", encoding="utf-8") as f:
             json.dump(ledger, f, allow_nan=False)
     print(json.dumps(report,indent=2,allow_nan=False))

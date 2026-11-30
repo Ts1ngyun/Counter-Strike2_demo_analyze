@@ -55,13 +55,18 @@ def probabilities(model, state):
     return {"CT": prior, "T": 1-prior}
 
 
-def kill_credit(delta_for_attacker, *, planted, seconds_left=None, kit=None, defusing=None):
+def kill_credit(delta_for_attacker, *, planted, seconds_left=None, kit=None, defusing=None, seconds_bounds=None):
     """Signed model residual remains visible even when player attribution is unsupported."""
-    if planted and (defusing is None or (not defusing and
-                        (seconds_left is None or kit is None or not math.isfinite(seconds_left) or seconds_left < 0))):
-        return None, delta_for_attacker, "unknown_defuse_window"
-    if planted and not defusing and seconds_left < (5 if kit else 10):
-        return 0.0, delta_for_attacker, "bomb_too_late"
+    if planted and defusing is not True:
+        bounds = seconds_bounds if seconds_bounds is not None else (seconds_left, seconds_left)
+        if any(x is None or not math.isfinite(x) or x < 0 for x in bounds) or bounds[0] > bounds[1]:
+            return None, delta_for_attacker, "unknown_defuse_window"
+        minimum = 10 if kit is False else 5
+        maximum = 5 if kit is True else 10
+        if bounds[1] < minimum and defusing is False:
+            return 0.0, delta_for_attacker, "bomb_too_late"
+        if bounds[0] < maximum:
+            return None, delta_for_attacker, "unknown_defuse_window"
     credit = max(0.0, delta_for_attacker)
     return credit, delta_for_attacker-credit, "enemy_kill" if credit else "nonpositive_model_delta"
 
