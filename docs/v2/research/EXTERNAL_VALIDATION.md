@@ -31,3 +31,16 @@
 ```
 
 其他候选中，CS2DemoKit 只包含已经用于开发的 Nuke。demoinfocs 的测试仓库包含大量旧版 CS:GO 回放和已损坏样本。OpenCS2 有带 CC BY 4.0 数据卡的 CS2 录像与元数据；部分表中的 rating 是数据处理方计算值，需要独立核对来源，页面中的 SteamID 数字还须避免在 JavaScript 浮点解析中丢失精度。[OpenCS2 数据卡](https://huggingface.co/datasets/blanchon/opencs2_dataset_demo)
+
+## 修复回合边界后的次要分析
+
+提交 bcae42e 后从同一原片重新生成缓存。R1 的 freeze_end、round_end、0→1 比分变化使正式回合可恢复，左端的 round_start 仍未观测。此轮验证经过首次结果检查，应与上方已冻结的主要分析分开报告。23 回合共纳入 443 个有效快照；仍有一个快照未满足阵容条件。使用原参数且不重新拟合时，Logistic 的 Brier/Log loss/ECE 为 0.1901/0.5640/0.1348，经验表为 0.2341/0.6636/0.1053，常数训练先验为 0.2325/0.6596/0.0751。结果另存。[全图次要分析与可靠性分箱](external-full-map-secondary.json)
+
+在完整 23 局上重算 basic_stats 与 player_ability，逐人配对官方单图 Both 评分，10/10 有效。此处是一次同图、同选手的描述性误差对照。未回归新权重、未拆分同一比赛中的玩家做训练和测试。
+
+| 指标 | 样本数 | MAE | RMSE | Pearson | Spearman | 绝对误差 ≤0.05 | 绝对误差 ≤0.10 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Lab Rating 同场六维 | 10 | 0.1412 | 0.1734 | 0.8659 | 0.8207 | 10% | 50% |
+| Rating 2 估算 | 10 | 0.1218 | 0.1389 | 0.8533 | 0.6261 | 20% | 30% |
+
+本图中 Lab 相对指数的排序相关更高，绝对误差更大。十人共享同一场比赛，因此有效比赛组数为 1；不能推算未来赛事或职业之外的人群精度。官方参考值展示到两位小数且会随后续修订改变。复算时用地图页面 Both 表、检查十人原始 K/D 及比分，再通过 `rating_study.performance` 对普通结果导出中的 `basic_stats.lab_rating_3_raw`、`player_ability.rating_estimate` 与按 Demo 哈希、SteamID、side 配对的参考列计算。在至少另有两个不同赛事及日期顺序适宜的参考组前，无法执行不泄漏的有监督训练、验证、最终测试三划分。

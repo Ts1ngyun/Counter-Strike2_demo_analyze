@@ -1,0 +1,154 @@
+{
+  "schema_version": 1,
+  "match_group": "ESL-S4-EU-2367082",
+  "dataset": {
+    "hash": "0dbf057b8615f83eae5dc65890c1bbaa1d12406837c521d0d1504fe1bb6f16cb",
+    "map": "de_mirage",
+    "cache_version": "1.2.0",
+    "rounds": 23,
+    "samples": 443,
+    "excluded": {
+      "snapshots_without_playable_5v5_roster": 1
+    }
+  },
+  "model_sha256": "de0a12d09725db1f2ae9d745c231b537f6d672b44cdbac7bce9cfa126f429256",
+  "logistic_sha256": "49a7db7c362fd9bbc51bd50c63a2128babbe787c8889ff462412748a70c5e4f3",
+  "metrics": {
+    "empirical": {
+      "brier": 0.23409129154739802,
+      "log_loss": 0.6636284695718314,
+      "ece": 0.1053455172267004,
+      "reliability": [
+        {
+          "lower": 0.1,
+          "upper": 0.2,
+          "samples": 31,
+          "weight": 1.4475339475339477,
+          "predicted": 0.1917909798199564,
+          "observed": 0.23446354399642147
+        },
+        {
+          "lower": 0.2,
+          "upper": 0.3,
+          "samples": 412,
+          "weight": 21.552466052466094,
+          "predicted": 0.24588504799242342,
+          "observed": 0.35543988525292297
+        }
+      ]
+    },
+    "logistic": {
+      "brier": 0.19011783393651221,
+      "log_loss": 0.5640435510739086,
+      "ece": 0.1347766124032857,
+      "reliability": [
+        {
+          "lower": 0.1,
+          "upper": 0.2,
+          "samples": 13,
+          "weight": 0.8201970443349752,
+          "predicted": 0.17430206110808344,
+          "observed": 0.0
+        },
+        {
+          "lower": 0.2,
+          "upper": 0.3,
+          "samples": 270,
+          "weight": 13.65098080689398,
+          "predicted": 0.2567736369525066,
+          "observed": 0.22352358958899252
+        },
+        {
+          "lower": 0.3,
+          "upper": 0.4,
+          "samples": 65,
+          "weight": 3.51342128081258,
+          "predicted": 0.34481104781125044,
+          "observed": 0.18947357287533279
+        },
+        {
+          "lower": 0.4,
+          "upper": 0.5,
+          "samples": 69,
+          "weight": 3.7253856260250164,
+          "predicted": 0.4283774015211961,
+          "observed": 0.8033981831837708
+        },
+        {
+          "lower": 0.5,
+          "upper": 0.6,
+          "samples": 21,
+          "weight": 1.002433542586995,
+          "predicted": 0.5138294356844174,
+          "observed": 1.0
+        },
+        {
+          "lower": 0.7,
+          "upper": 0.8,
+          "samples": 5,
+          "weight": 0.28758169934640526,
+          "predicted": 0.7468976954769184,
+          "observed": 1.0
+        }
+      ]
+    },
+    "training_prior": {
+      "brier": 0.23248293208767468,
+      "log_loss": 0.6596117321660886,
+      "ece": 0.07509881422924708,
+      "reliability": [
+        {
+          "lower": 0.2,
+          "upper": 0.3,
+          "samples": 443,
+          "weight": 23.00000000000009,
+          "predicted": 0.27272727272727365,
+          "observed": 0.34782608695652073
+        }
+      ]
+    },
+    "neutral": {
+      "brier": 0.25,
+      "log_loss": 0.6931471805599411,
+      "ece": 0.15217391304347927,
+      "reliability": [
+        {
+          "lower": 0.5,
+          "upper": 0.6,
+          "samples": 443,
+          "weight": 23.00000000000009,
+          "predicted": 0.5,
+          "observed": 0.34782608695652073
+        }
+      ]
+    }
+  },
+  "analysis": "Post-hoc full map after observed left-truncated opening round correction, frozen win-probability models",
+  "player_reference": {
+    "maps": 1,
+    "players": 10,
+    "side": "both",
+    "mapstatsid": "164693",
+    "source": "https://www.hltv.org/stats/matches/mapstatsid/164693/navi-javelins-vs-9-pandas-fearless",
+    "comparisons": {
+      "lab_rating_3_raw": {
+        "n": 10,
+        "mae": 0.14124760208016546,
+        "rmse": 0.17341341388648338,
+        "pearson": 0.8659151875139703,
+        "spearman": 0.8206724839680872,
+        "error_le_005": 0.1,
+        "error_le_010": 0.5
+      },
+      "rating_estimate": {
+        "n": 10,
+        "mae": 0.12184288695652176,
+        "rmse": 0.1388655788958876,
+        "pearson": 0.8533298696345186,
+        "spearman": 0.6261427099904666,
+        "error_le_005": 0.2,
+        "error_le_010": 0.3
+      }
+    }
+  }
+}
