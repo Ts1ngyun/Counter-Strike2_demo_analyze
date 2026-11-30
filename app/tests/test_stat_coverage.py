@@ -35,3 +35,19 @@ def test_prior_tick_lookup_ignores_duplicates_dead_and_missing_health():
               (11, False, 0), (12, True, None), (13, True, 101)]
     frame = pd.DataFrame(states, columns=['tick','is_alive','health']).assign(player_id='6')
     assert prior_health(Context({'player_states': frame}), events) == {(9,'6'): 50}
+
+
+def test_old_swing_evidence_has_side_and_kind_before_pagination(monkeypatch):
+    from fastapi.testclient import TestClient
+    from backend import main
+    from backend.services.results import without_retired_impact
+    basic = {'details': {'round_stats': [{'round_id':'r1','player_id':'9','team':3}]},
+             'metrics': [], 'evidence': [
+                 {'evidence_id': str(n), 'player_id':'9', 'round_id':'r1','kind':kind}
+                 for n,kind in enumerate(['damage','round_swing','round_swing'])]}
+    projected = without_retired_impact({'modules': {'basic_stats':basic}})
+    monkeypatch.setattr(main, 'result_of', lambda jid: projected)
+    client = TestClient(main.app)
+    result = client.get('/api/jobs/x/evidence/basic_stats?side=CT&kind=round_swing&offset=1&limit=1').json()
+    assert result['total'] == 2 and result['rows'][0]['evidence_id'] == '2'
+    assert 'team' not in basic['evidence'][0]

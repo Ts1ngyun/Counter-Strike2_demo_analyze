@@ -153,7 +153,6 @@ def worker(jid):
                     analyzer=Analyzer(m);report=analyzer.validate(context,params);analyzer.plan(context,params)
                     result=analyzer.analyze(context,params,cancel,progress) if report['requirements_met'] else {'status':'unsupported','metrics':[],'evidence':[],'details':{'reason':'依赖能力缺失'}}
                     cache_hit=False
-                annotate_sides(result,context)
                 validate(result,m['result_schema_body'])
                 for metric in result['metrics']:
                     metric.update(parameter_snapshot=params,algorithm_version=m['version'],identities=identity,config_hash=key,definition=m.get('metric_definitions',{}).get(metric['metric_id'],{}))
@@ -179,6 +178,7 @@ def worker(jid):
                 result['evidence']=[e for e in result['evidence'] if e.get('player_id') in config['players']]
         elapsed=time.perf_counter()-started
         output={'contract_version':1,'job_id':jid,'demo':context.meta,'facts_path':str(root),'capabilities':context.capabilities,'fields':context.fields,'players':context.query('players').to_dict('records'),'rounds':context.rounds(),'config':config,'modules':results,'performance':{'wall_seconds':elapsed,'peak_sampled_worker_rss_bytes':peak[0],'rss_sample_interval_ms':50,'facts_bytes':sum(f.stat().st_size for f in root.rglob('*') if f.is_file()),'facts_cache_hit':reused},'limitations':['仅验证一个真实 demo 的补丁/地图','未完成 TrueView 客户端预测重建','没有职业/段位对比基线']}
+        annotate_sides(output,context)
         check_cancel(cancel)
         destination=DATA/'results'/jid/'result.json';save(destination,output)
         save(destination.with_name('summary.json'),{'map_name':context.meta['header'].get('map_name'),'patch_version':context.meta['header'].get('patch_version')})

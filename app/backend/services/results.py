@@ -140,6 +140,17 @@ def without_retired_impact(result):
     parameters = ((result.get('config') or {}).get('parameters') or {}).get('basic_stats') or {}
     projected = project_round_evidence(basic, parameters, (result.get('demo') or {}).get('tick_seconds'))
     samples = _damage_samples(basic)
+    if any(row.get('team') is None for row in projected.get('evidence', [])):
+        sides = {}
+        for row in details.get('round_stats', []):
+            sides.setdefault((row.get('round_id'), row.get('player_id')), set()).add(row.get('team'))
+        evidence = []
+        for row in projected['evidence']:
+            observed = sides.get((row.get('round_id'), row.get('player_id')))
+            if row.get('team') is None and observed in ({2}, {3}):
+                row = {**row, 'team': next(iter(observed))}
+            evidence.append(row)
+        projected = {**projected, 'evidence': evidence}
 
     def project_metrics(metrics):
         kept = []

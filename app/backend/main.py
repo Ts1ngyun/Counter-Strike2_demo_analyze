@@ -162,7 +162,7 @@ def evidence_item(jid:str,module:str,evidence_id:str):
         'team_names':round_row.get('team_names')}}
 
 @app.get('/api/jobs/{jid}/evidence/{module}')
-def evidence(jid:str,module:str,player:str|None=None,round_id:str|None=None,weapon:str|None=None,judgement:str|None=None,pose:str|None=None,team:str|None=None,side:str|None=None,distance:str|None=None,metric_id:str|None=None,weapon_set:str|None=None,analysis_mode:str|None=None,attack_input_status:str|None=None,offset:int=0,limit:int=50):
+def evidence(jid:str,module:str,player:str|None=None,round_id:str|None=None,weapon:str|None=None,judgement:str|None=None,pose:str|None=None,team:str|None=None,side:str|None=None,distance:str|None=None,metric_id:str|None=None,weapon_set:str|None=None,analysis_mode:str|None=None,attack_input_status:str|None=None,offset:int=0,limit:int=50,kind:str|None=None):
     r=result_of(jid);m=r['modules'].get(module)
     if m is None:raise HTTPException(404,'无该模块结果')
     if side not in (None,'','both','T','CT'):
@@ -176,7 +176,7 @@ def evidence(jid:str,module:str,player:str|None=None,round_id:str|None=None,weap
     if weapon_set:rows=[e for e in rows if weapon_set in e.get('weapon_sets',['all'])]
     if analysis_mode:rows=[e for e in rows if e.get('analysis_mode','experimental_geometry')==analysis_mode]
     if attack_input_status:rows=[e for e in rows if e.get('attack_input_status')==attack_input_status]
-    for field,value in [('player_id',player),('round_id',round_id),('weapon',weapon),('judgement',judgement),('self_pose',pose),('distance_bucket',distance)]:
+    for field,value in [('kind',kind),('player_id',player),('round_id',round_id),('weapon',weapon),('judgement',judgement),('self_pose',pose),('distance_bucket',distance)]:
         if value:rows=[e for e in rows if str(e.get(field))==value]
     if wanted is not None:
         rows=[e for e in rows if e.get('team')==wanted]
