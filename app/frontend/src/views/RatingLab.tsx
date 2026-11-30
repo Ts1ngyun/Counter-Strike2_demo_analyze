@@ -5,6 +5,8 @@ import {roundCode, SideSwitch, sideNum, type Side} from '../components/analysis'
 import {useI18n} from '../i18n';
 import './rating-lab.css';
 
+const RatingValidation = React.lazy(()=>import('./RatingValidation'));
+
 const dimensions = [
   ['击杀', 'Kills per round', 'kpr', 'lab_kill_rating'],
   ['伤害', 'Raw ADR', 'adr_raw', 'lab_damage_rating'],
@@ -65,6 +67,7 @@ export default function RatingLab({result, player, side, onPlayer, onSide, onRep
   const w = (zh:string,en:string)=>lang==='zh'?zh:en;
   const [model,setModel] = useState('lab');
   const [events,setEvents] = useState(false);
+  const [validation,setValidation] = useState(false);
   const wanted = sideNum(side);
   const scoped = (module?:Obj):ModelMetric[] => (module?.metrics || []).filter((m:Metric) =>
     String(m.scope.player_id) === player && (m.scope.team ?? null) === wanted &&
@@ -92,7 +95,7 @@ export default function RatingLab({result, player, side, onPlayer, onSide, onRep
       <small>{model==='lab' ? lab?.model_version || recordedModel?.model_version || w('此报告未计算','Absent from this report') : legacyModel?.id || w('版本未记录','Version unavailable')}</small>
     </div>
     {model==='lab' ? <>
-      <p>{w('按所选阵营比较整场表现。经济修正与外部评分验证仍待完成。','Match-level comparison within the selected side. Economy adjustment and external rating validation are pending.')}</p>
+      <p>{w('按所选阵营比较该场玩家的六项表现。下方可查独立装备修正实验的验证误差。','Six dimensions compare players within this match and side. The validation table below reports the separate equipment-adjustment experiment.')}</p>
       {recordedModel && !lab && <p>{w('该玩家在此阵营没有参与回合。','No participating rounds on this side for this player.')}</p>}
       {lab && lab.value == null && <p>{w('可计算维度','Available dimensions')} {lab.evaluated_count} / {lab.eligible_count}</p>}
       {!recordedModel && <button type="button" onClick={onRerun}>{w('重新分析以生成评分','Re-analyse for Lab scores')}</button>}
@@ -113,5 +116,9 @@ export default function RatingLab({result, player, side, onPlayer, onSide, onRep
     {result.modules.basic_stats && <details onToggle={e=>setEvents(e.currentTarget.open)}><summary>{w('下包前 Swing 事件与回放','Pre-plant Swing events and replay')}</summary>
       <p>{w('理论模型假设每次对枪五五开。选择事件可跳至对应回放时间步。','This baseline assigns a 50% chance to each side per duel. Select an event to replay its tick.')}</p>
       {events && <SwingEvents key={[result.job_id,player,side].join('/')} job={result.job_id} player={player} side={side} rounds={result.rounds} onReplay={onReplay}/>}</details>}
+    <details open={validation} onToggle={e=>setValidation(e.currentTarget.open)}>
+      <summary>{w('外部验证 · 4 张职业地图','External validation · 4 professional maps')}</summary>
+      {validation && <React.Suspense fallback={<p role="status">{w('读取研究结果…','Loading study…')}</p>}><RatingValidation/></React.Suspense>}
+    </details>
   </div>;
 }
