@@ -51,3 +51,18 @@ def test_old_swing_evidence_has_side_and_kind_before_pagination(monkeypatch):
     result = client.get('/api/jobs/x/evidence/basic_stats?side=CT&kind=round_swing&offset=1&limit=1').json()
     assert result['total'] == 2 and result['rows'][0]['evidence_id'] == '2'
     assert 'team' not in basic['evidence'][0]
+
+
+def test_ability_rating_zero_opportunities_and_unobserved_state():
+    from test_player_ability import fixture, pick
+    from backend.modules.player_ability.analyzer import analyze as ability
+    ctx = fixture()
+    ctx.meta['event_inventory'] = {'extraction_complete':True,'returned':['player_death','player_hurt']}
+    # Player 2 records neither an enemy kill nor damage; both event streams exist.
+    recorded = ability(ctx,{},None,lambda *args:None)
+    assert pick(recorded,'rating_estimate','2')['value'] is not None
+    states = ctx.tables['player_states']
+    ctx.tables['player_states'] = states[~((states.player_id=='2') & (states.tick==500))]
+    missing = ability(ctx,{},None,lambda *args:None)
+    rating = pick(missing,'rating_estimate','2')
+    assert rating['value'] is None and rating['coverage'] == .5
