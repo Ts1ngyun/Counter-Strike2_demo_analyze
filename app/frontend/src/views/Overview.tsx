@@ -50,7 +50,7 @@ function clockStamp(timestamp?: number) {
   return new Date(timestamp * 1000).toLocaleTimeString('zh-CN', {hour: '2-digit', minute: '2-digit'});
 }
 
-type OpenAnalysis = (options?: {player?: string; round?: string; scope?: 'match' | 'round'; module?: string}) => void;
+type OpenAnalysis = (options?: {player?: string; round?: string; scope?: 'match' | 'round'; section?: string; module?: string}) => void;
 
 function readLibrarySettings() {
   try {
@@ -305,7 +305,7 @@ export default function Overview({
           {result && <section className="review-shortcuts">
             <span>{T('当前比赛','Current match')}</span><h2>{mapLabel(mapName)}</h2>
             <p>{players.length} {T('名玩家','players')} · {includedRounds.length} {T('个正式回合','counted rounds')}</p>
-            <div><button onClick={()=>onOpenAnalysis({scope:'match'})}>{T('分析玩家','Analyse players')}</button><button onClick={() => onOpenReplay()}>{T('查看回放','Open replay')}</button><button onClick={() => onOpenReplay(undefined, '3d')}>{T('3D 回放','3D replay')}</button></div>
+            <div><button onClick={()=>onOpenAnalysis({scope:'match'})}>{T('分析玩家','Analyse players')}</button><button onClick={()=>onOpenAnalysis({section:'rating',scope:'match'})}>Rating Lab</button><button onClick={() => onOpenReplay()}>{T('查看回放','Open replay')}</button><button onClick={() => onOpenReplay(undefined, '3d')}>{T('3D 回放','3D replay')}</button></div>
           </section>}
           <button onClick={onOpenJobs}>{T('查看任务队列','View job queue')} <Icon name="arrow-right" size={14}/></button>
         </div>

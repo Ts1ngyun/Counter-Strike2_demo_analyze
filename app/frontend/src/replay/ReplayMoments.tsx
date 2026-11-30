@@ -8,6 +8,8 @@ type Props = {
   tick: number;
   lang: Lang;
   canPlay: boolean;
+  repeat: boolean;
+  onRepeat: (value:boolean) => void;
   describe: (event: Obj) => string;
   onJump: (event: Obj) => void;
   onWatch: (event: Obj) => void;
@@ -15,7 +17,7 @@ type Props = {
 
 const momentTypes = ['player_death', 'bomb_planted', 'bomb_defused', 'bomb_exploded', 'flashbang_detonate', 'hegrenade_detonate', 'smokegrenade_detonate', 'inferno_startburn'];
 
-export default function ReplayMoments({events, tick, lang, canPlay, describe, onJump, onWatch}: Props) {
+export default function ReplayMoments({events, tick, lang, canPlay, repeat, onRepeat, describe, onJump, onWatch}: Props) {
   const [chosenId, setChosenId] = useState('');
   const moments = useMemo(() => events.filter(event => momentTypes.includes(event.event_name)), [events]);
   const moment = moments.find(event => event.event_id === chosenId)
@@ -30,6 +32,8 @@ export default function ReplayMoments({events, tick, lang, canPlay, describe, on
         {event.tick} · {describe(event)}
       </option>)}</select>
     </label>
+    <label className="moment-loop"><input type="checkbox" checked={repeat} onChange={e=>onRepeat(e.target.checked)}/>
+      {L('循环片段','Loop clip',lang)}</label>
     <button type="button" disabled={!canPlay} onClick={() => {setChosenId(moment.event_id); onWatch(moment);}}>
       <Icon name="play" size={15}/>{L('回看前 3 秒','Watch 3s lead-in',lang)}
     </button>

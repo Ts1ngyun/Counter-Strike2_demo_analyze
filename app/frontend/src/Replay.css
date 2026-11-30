@@ -262,3 +262,5 @@
 @media (max-width: 620px) {
   .replay-kill-feed { top: 46px; right: 6px; max-width: 86%; }
 }
+
+.replay-moments label.moment-loop {flex:0 0 auto;display:inline-flex;align-items:center;gap:5px;min-height:34px;}

@@ -7,6 +7,7 @@ import Icon from '../ui/Icon';
 import {L, useI18n} from '../i18n';
 import {RoundCoverageNote, AbilityPanels, Awards, RatingBadge, RoundLabel, roundCode, SideSwitch, type Side, sideNum} from '../components/analysis';
 import {MetricStat} from '../components/metrics';
+import RatingLab from './RatingLab';
 import Heatmap from '../components/Heatmap';
 import FirstShotFinding from './FirstShotFinding';
 import MatchHighlights from './MatchHighlights';
@@ -18,7 +19,7 @@ import './analysis-ledger.css';
 type ScopeMode = 'match' | 'round';
 type OpenReplay = (focus: {tick: number; round_id?: string; player_id?: string; module?: string; evidence?: string}, jobId?: string) => void;
 
-const NAV_SECTIONS = ['overview','abilities','aim','stop','spray','flash','heatmap','awards'] as const;
+const NAV_SECTIONS = ['overview','rating','abilities','aim','stop','spray','flash','heatmap','awards'] as const;
 type Section = typeof NAV_SECTIONS[number];
 
 const CORE = ['kills','deaths','assists','kd','kpr','dpr','adr_raw','adr_effective','kast_local','hs_kill_pct','opening_difference','multi_kill_rate','survival_rate'];
@@ -206,7 +207,7 @@ export default function Analysis({
   };
   const [chapterQuery,setChapterQuery] = useState('');
   const sections: {id: Section; label: string}[] = [
-    {id:'overview', label:t('analysis.overview')}, {id:'abilities', label:t('analysis.abilities')},
+    {id:'overview', label:t('analysis.overview')}, {id:'rating', label:'Rating Lab'}, {id:'abilities', label:t('analysis.abilities')},
     {id:'aim', label:t('analysis.aim')}, {id:'stop', label:t('analysis.stop')},
     {id:'spray', label:t('analysis.spray')}, {id:'flash', label:t('analysis.flash')},
     {id:'heatmap', label:t('analysis.heatmap')}, {id:'awards', label:t('analysis.awards')},
@@ -275,6 +276,11 @@ export default function Analysis({
             roundLabel={id => roundOptions.find(r => r.id === id)?.label || id}
             onReplay={row => onReplay({tick: row.tick, round_id: row.round_id, player_id: String(current)}, active)}/>
           <p className="section-footnote">{L('颜色仅表示同场同位置表现；未知保持中性。','Colours compare like-for-like in this match; unknown stays neutral.',lang)}</p>
+        </section>
+
+        <section className="ledger-section" id="section-rating" ref={el => {refs.current.rating = el;}}>
+          <RatingLab result={result} player={String(current)} side={side} onSide={onSide} onPlayer={onPlayer} onRerun={onRerun}
+            onReplay={row => onReplay({tick:row.tick, round_id:row.round_id, player_id:String(current), module:'basic_stats', evidence:row.evidence_id},active)}/>
         </section>
 
         <MatchHighlights result={result} player={String(current)} roundId={scopeMode === 'round' ? round : undefined} team={sideNum(side) === null ? undefined : String(sideNum(side))} onOpenDetails={() => onOpenDetails(String(current))} onReplay={focus => onReplay(focus, active)} onRerun={onRerun} />

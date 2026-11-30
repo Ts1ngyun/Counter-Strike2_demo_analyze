@@ -63,7 +63,8 @@ export function Replay({syncRoute=true, onInteract, obscured, jobId, focus, pane
   const loadedRound = useRef('');
   const lastRouteUpdate = useRef(0);
   const [grenades, setGrenades] = useState<{key:string; value:ProjectileData} | null>(null);
-  const clipEnd = useRef<number | null>(null);
+  const clip = useRef<{start:number; end:number} | null>(null);
+  const [repeatMoment, setRepeatMoment] = useState(false);
   const [retry, setRetry] = useState(0);
   const [meta, setMeta] = useState<Obj | null>(null);
   const [data, setData] = useState<Obj | null>(null);
@@ -121,7 +122,7 @@ export function Replay({syncRoute=true, onInteract, obscured, jobId, focus, pane
 
   useEffect(() => {
     let cancelled = false;
-    loadedRound.current = ''; clipEnd.current = null;
+    loadedRound.current = ''; clip.current = null;
     setCalibrationNotice(null); setCalibration(null);
     setMeta(null); setData(null); setRound(''); setError(''); setPlaying(false); setLines([]); setMapMode('radar'); setFloor('all'); setTrash([]); setBookmarks([]); setBookmarkError(''); setSelected(focus?.player_id || '');
     const evidenceOnly = !!focus?.evidence && !focus?.round_id;
@@ -182,7 +183,7 @@ export function Replay({syncRoute=true, onInteract, obscured, jobId, focus, pane
     const key = jobId + '/' + round;
     const changingRound = loadedRound.current !== key;
     setBusy(true); setPlaying(false); setData(null); setExact(null); setError('');
-    clipEnd.current = null;
+    clip.current = null;
     if (changingRound) setLines([]);
     const query = new URLSearchParams({round_id: round});
     if (is3d) query.set('scene', '3d');
@@ -217,15 +218,19 @@ export function Replay({syncRoute=true, onInteract, obscured, jobId, focus, pane
       const now = performance.now();
       fraction += (now - last) / 1000 / data.tick_seconds * speed; last = now;
       const advance = Math.floor(fraction); fraction -= advance;
-      const stop = clipEnd.current ?? data.end;
+      const segment = clip.current;
+      const stop = segment?.end ?? data.end;
       if (advance) setTick(current => {
+        if (segment && repeatMoment && current + advance > stop) {
+          return segment.start + (current - segment.start + advance) % (stop - segment.start + 1);
+        }
         const next = Math.min(stop, current + advance);
-        if (next === stop) setPlaying(false);
+        if (next === stop && !(repeatMoment && segment)) setPlaying(false);
         return next;
       });
     }, 40);
     return () => clearInterval(timer);
-  }, [playing, speed, data]);
+  }, [playing, speed, data, repeatMoment]);
 
   useEffect(() => {
     setExact(null);
@@ -262,10 +267,10 @@ export function Replay({syncRoute=true, onInteract, obscured, jobId, focus, pane
   const imageUrl = useCustom ? calibration!.image : useRadar ? `/maps/${meta?.map_name}.png` : null;
   const project = (x: number, y: number): Point => ({x: 32 + (x - bounds.xMin) / (bounds.xMax - bounds.xMin) * 960, y: 32 + (bounds.yMax - y) / (bounds.yMax - bounds.yMin) * 960});
   const visible = (s: Obj) => !finite(splitZ) || floor === 'all' || (floor === 'lower' ? s.Z < splitZ : s.Z >= splitZ);
-  const jump = (n: number) => { clipEnd.current = null; setPlaying(false); setTick(Math.max(data?.start ?? 0, Math.min(data?.end ?? n, n))); };
+  const jump = (n: number) => { clip.current = null; setPlaying(false); setTick(Math.max(data?.start ?? 0, Math.min(data?.end ?? n, n))); };
   const togglePlayback = () => {
     if (!data?.tick_seconds) return;
-    clipEnd.current = null;
+    clip.current = null;
     if (!playing && tick >= data.end) setTick(data.start);
     setPlaying(!playing);
   };
@@ -275,8 +280,9 @@ export function Replay({syncRoute=true, onInteract, obscured, jobId, focus, pane
     const seconds = data.tick_seconds;
     const actor = event.attacker_steamid || event.user_steamid;
     if (actor && actor !== '0' && meta?.players.some((person: Obj) => person.player_id === actor)) selectPlayer(actor);
-    clipEnd.current = Math.min(data.end, event.tick + Math.round(1.5 / seconds));
-    setTick(Math.max(data.start, event.tick - Math.round(3 / seconds)));
+    const start = Math.max(data.start, event.tick - Math.round(3 / seconds));
+    clip.current = {start, end:Math.min(data.end,event.tick + Math.round(1.5 / seconds))};
+    setTick(start);
     setPlaying(true);
   };
   const gotoBookmark = (b: Obj) => { pendingTick.current = b.tick; setRound(b.round_id); setTick(b.tick); setSelected(b.player_id || ''); setPlaying(false); setTitle(b.title); setNote(b.note); setTimeout(() => setLines(b.lines || []), 0); };
@@ -532,7 +538,7 @@ export function Replay({syncRoute=true, onInteract, obscured, jobId, focus, pane
         <div className={panel === '3d' ? 'replay-layout replay-layout-3d' : 'replay-layout' + (wide && rosterVisible ? ' with-roster' : '')}>
           <div className="replay-stage">
             <div className="replay-transport"><button type="button" disabled={!data?.tick_seconds} onClick={togglePlayback} aria-label={playing ? t('replay.pause') : t('replay.play')}>{playing ? 'Ⅱ ' + t('replay.pause') : '▶ ' + t('replay.play')}</button><button type="button" disabled={!data} onClick={() => jump(tick - 1)}>−1</button><button type="button" disabled={!data} onClick={() => jump(tick + 1)}>+1</button><label>{t('replay.speed')}<select value={speed} onChange={e => setSpeed(Number(e.target.value))}>{[.25,.5,1,2,4].map(x => <option key={x} value={x}>{x}×</option>)}</select></label><label>{L('定位时间步','Tick',lang)}<input type="number" min={data?.start} max={data?.end} value={tick} onChange={e => jump(Number(e.target.value))} /></label><span>{time}</span></div>
-            <ReplayTimeline key={jobId + round} label={L('回放时间轴','Replay timeline',lang)} disabled={!data} start={data?.start ?? 0} end={data?.end ?? 1} tick={tick} tickSeconds={data?.tick_seconds} onSeek={jump} />
+            <ReplayTimeline key={jobId + round} label={L('回放时间轴','Replay timeline',lang)} disabled={!data} start={data?.start ?? tick} end={data?.end ?? tick} tick={tick} tickSeconds={data?.tick_seconds} onSeek={jump} />
             <div className="replay-event-track" aria-label={L('回合事件标记','Round event markers',lang)}>{trackEvents.map((e: Obj) => <button key={e.event_id} className={'event-mark ' + e.event_name} style={{left: `${data ? 100 * (e.tick - data.start) / Math.max(1, data.end - data.start) : 0}%`}} title={`${e.tick} · ${describe(e)}`} aria-label={`${e.tick} · ${describe(e)}`} onClick={() => jump(e.tick)} />)}</div>
 
             {is3d ? <React.Suspense fallback={<p className="replay-scene-loading" role="status">{L('正在打开三维场景…','Opening 3D scene…',lang)}</p>}>
@@ -560,7 +566,7 @@ export function Replay({syncRoute=true, onInteract, obscured, jobId, focus, pane
           </div>
           {panel !== '3d' && <div id="replay-roster" className="replay-roster" hidden={!rosterVisible}><h3>{L('此刻玩家状态','Players now',lang)}</h3>{players.map((p: Obj) => <button key={p.player_id} type="button" aria-pressed={selected === p.player_id} className={(selected === p.player_id ? 'selected ' : '') + (p.is_alive === false ? 'dead' : '')} onClick={() => { setSelected(p.player_id); onSelectPlayer?.(p.player_id); }}><span><i className={p.team_num === 2 ? 't' : 'ct'} />{p.name}<b>{p.health ?? '—'} HP</b></span><small>{p.active_weapon_name || L('武器未知','weapon unknown',lang)} · Z {finite(p.Z) ? p.Z.toFixed(0) : L('未知','unknown',lang)}</small></button>)}{!players.length && <p>{L('当前 tick 无可用玩家状态。','No player states at this tick.',lang)}</p>}</div>}
         </div>
-        {is3d && data && <ReplayMoments key={jobId + round} events={data.events} tick={tick} lang={lang} canPlay={!!data.tick_seconds} describe={describe} onJump={e => jump(e.tick)} onWatch={watchMoment}/>}
+        {data && <ReplayMoments repeat={repeatMoment} onRepeat={setRepeatMoment} key={jobId + round} events={data.events} tick={tick} lang={lang} canPlay={!!data.tick_seconds} describe={describe} onJump={e => jump(e.tick)} onWatch={watchMoment}/>}
         </div>
         {evidencePanel}
         <details className="replay-notebook"><summary>{L('回合事件与片段收藏', 'Round events and saved clips', lang)}</summary>
