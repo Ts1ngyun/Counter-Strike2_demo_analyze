@@ -2,7 +2,7 @@
 from ..services.match_eligibility import knife_only
 import json
 from pathlib import Path
-from contextlib import closing
+from ..core.backup import backup_before_migration
 import sqlite3
 import time
 import uuid
@@ -48,21 +48,8 @@ def connect():
         try:
             con.execute('BEGIN IMMEDIATE')
             if 'summary' not in {r['name'] for r in con.execute('PRAGMA table_info(entries)')}:
-                backup_dir = DATA / 'migrations'
-                backup_dir.mkdir(exist_ok=True)
-                # A separate reader sees committed WAL pages while this connection
-                # prevents another writer from changing the snapshot before ALTER.
-                target = backup_dir / ('profiles-before-summary-' + uuid.uuid4().hex + '.sqlite')
-                temporary = target.with_suffix('.part')
-                try:
-                    with closing(sqlite3.connect(DATA / 'profiles.sqlite')) as source:
-                        with closing(sqlite3.connect(temporary)) as dest:
-                            source.backup(dest)
-                            if dest.execute('PRAGMA quick_check').fetchone()[0] != 'ok':
-                                raise sqlite3.DatabaseError('Profile backup integrity check failed')
-                    temporary.replace(target)
-                finally:
-                    temporary.unlink(missing_ok=True)
+                backup_before_migration(DATA / 'profiles.sqlite',
+                                        DATA / 'migrations' / 'profiles-before-summary-v1.sqlite')
                 con.execute('ALTER TABLE entries ADD COLUMN summary TEXT')
             con.commit()
         except BaseException:

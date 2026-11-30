@@ -1,5 +1,6 @@
 import sqlite3,json,time,uuid,threading,multiprocessing,os
 from pathlib import Path
+from .backup import backup_before_migration
 from .fact_cache import replay_gaps
 from .common import APP,DATA,VERSION,dumps,read_json,fingerprint,hash_file,check_cancel
 import importlib.metadata
@@ -43,15 +44,10 @@ def _migrate(c):
             time.sleep(.05)
     c.executescript('CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY, demo_hash TEXT, filename TEXT, source TEXT, status TEXT, stage TEXT, detail TEXT, config TEXT, result TEXT, error TEXT, created REAL, updated REAL); CREATE TABLE IF NOT EXISTS module_runs(job_id TEXT,module_id TEXT,status TEXT,cache_key TEXT,error TEXT,PRIMARY KEY(job_id,module_id));')
     c.execute('CREATE TABLE IF NOT EXISTS job_import_identity(job_id TEXT PRIMARY KEY,identity TEXT NOT NULL)')
+    c.execute('BEGIN IMMEDIATE')
     if not c.execute("SELECT 1 FROM sqlite_master WHERE name='matches'").fetchone():
-        c.commit()
-        backup = DATA / 'migrations' / 'before-match-index.sqlite'
-        backup.parent.mkdir(exist_ok=True)
-        if not backup.exists():
-            with sqlite3.connect(backup, factory=_Connection) as destination:
-                c.backup(destination)
-    c.executescript(f'''
-      BEGIN IMMEDIATE;
+        backup_before_migration(DATA/'jobs.sqlite', DATA/'migrations'/'before-match-index.sqlite')
+    statements = f'''
       CREATE TABLE IF NOT EXISTS matches(match_key TEXT PRIMARY KEY, demo_hash TEXT, created REAL);
       CREATE TABLE IF NOT EXISTS match_jobs(job_id TEXT PRIMARY KEY, match_key TEXT NOT NULL);
       CREATE TRIGGER IF NOT EXISTS register_match AFTER INSERT ON jobs BEGIN
@@ -62,8 +58,16 @@ def _migrate(c):
       INSERT OR IGNORE INTO match_jobs SELECT id,CASE WHEN length(demo_hash)=64 AND demo_hash NOT GLOB '*[^0-9a-f]*' THEN demo_hash ELSE id END FROM jobs;
       CREATE INDEX IF NOT EXISTS queued_jobs ON jobs(created, id) WHERE status='queued';
       PRAGMA user_version = {_JOB_SCHEMA_VERSION};
-      COMMIT;
-    ''')
+    '''
+    # executescript commits the existing writer transaction. Execute complete
+    # statements individually to keep the backup and schema upgrade serialized.
+    statement = ''
+    for line in statements.splitlines(keepends=True):
+        statement += line
+        if sqlite3.complete_statement(statement):
+            c.execute(statement)
+            statement = ''
+    c.commit()
 
 def list_matches():
     """One file identity with all analysis versions retained as jobs."""

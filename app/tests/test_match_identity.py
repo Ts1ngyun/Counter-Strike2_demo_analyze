@@ -71,3 +71,17 @@ def test_interrupted_upload_leaves_no_match_and_can_retry(tmp_path, monkeypatch)
     assert not list((tmp_path/'uploads').glob('*.part'))
     asyncio.run(main.upload(UploadFile(io.BytesIO(b'PBDEMS2\0'+b'\0'*32), filename='same.dem'), '{"modules":["basic_stats"]}', 'reuse'))
     assert len(jobs.list_matches()) == 1
+
+
+def test_interrupted_old_backup_does_not_block_a_verified_replacement(tmp_path, monkeypatch):
+    monkeypatch.setattr(jobs, 'DATA', tmp_path)
+    job = jobs.create('b'*64, 'match.dem', tmp_path/'match.dem', {})
+    with jobs.connect() as con:
+        con.executescript('DROP TRIGGER register_match; DROP TABLE matches; DROP TABLE match_jobs; PRAGMA user_version=0;')
+    existing = tmp_path/'migrations'/'before-match-index.sqlite'
+    existing.write_bytes(b'incomplete legacy backup')
+    assert jobs.list_matches()[0]['id'] == job['id']
+    verified, = existing.parent.glob('before-match-index-*.sqlite')
+    with sqlite3.connect(verified) as con:
+        assert con.execute('SELECT id FROM jobs').fetchone() == (job['id'],)
+    assert existing.read_bytes() == b'incomplete legacy backup'
