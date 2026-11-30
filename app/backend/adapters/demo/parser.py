@@ -30,6 +30,17 @@ def make_rounds(events,max_tick):
     ends=[e for e in events if e['event_name']=='round_end']
     freezes=[e for e in events if e['event_name']=='round_freeze_end']
     restarts=[e['tick'] for e in events if e['event_name']=='cs_pre_restart']
+    # GOTV can start during freeze time. Keep r001 and later IDs stable for
+    # saved bookmarks; reserve r000 for a single unambiguous leading segment.
+    first_start = starts[0]['tick'] if starts else max_tick + 1
+    early_freezes = [e for e in freezes if e['tick'] < first_start]
+    early_ends = [e for e in ends if e['tick'] < first_start]
+    leading = (len(early_freezes) == len(early_ends) == 1
+               and early_freezes[0]['tick'] < early_ends[0]['tick']
+               and early_ends[0].get('winner') in (2,3,'T','CT')
+               and all(e.get('is_warmup_period') in (False,0) for e in (early_freezes[0], early_ends[0])))
+    if leading:
+        starts.insert(0, early_freezes[0])
     rounds=[]
     for i,s in enumerate(starts):
         next_t=starts[i+1]['tick'] if i+1<len(starts) else max_tick+1
@@ -49,15 +60,17 @@ def make_rounds(events,max_tick):
         # interruption before a valid round_end invalidates a round.
         restart=any(s['tick']<t<(end['tick'] if end else next_t) for t in restarts)
         phase='warmup' if warm else 'restart' if restart else 'unknown' if warm_unknown else 'official' if freeze and end else 'incomplete'
-        rounds.append({'round_id':f'r{i+1:03d}','raw_round':s.get('round'),'raw_total_rounds':s.get('total_rounds_played'),
+        rounds.append({'round_id':f'r{i+1-int(leading):03d}', 'recorded_round_number':i+1,'raw_round':s.get('round'),'raw_total_rounds':s.get('total_rounds_played'),
          'tick':s['tick'],'start_tick':s['tick'],'live_tick':freeze['tick'] if freeze else None,'end_tick':end['tick'] if end else next_t-1,'next_tick':next_t,
          'phase':phase,'complete':phase=='official','exclusion_reason':None if phase=='official' else phase,
-         'classification_version':'5',
+         'classification_version':'6',
          'warmup_transition_candidate': bool(flag in (True,1) and freeze and end
              and freeze.get('is_warmup_period') in (False,0) and end.get('is_warmup_period') in (False,0)
              and not live_warmup and not restart),
          'winner':end.get('winner') if end else None,'reason':end.get('reason') if end else None,
-         'source_start':s['event_id'],'source_end':end['event_id'] if end else None})
+         'source_start':s['event_id'] if s['event_name']=='round_start' else None,
+         'start_basis':s['event_name'], 'source_freeze':freeze['event_id'] if freeze else None,
+         'source_end':end['event_id'] if end else None})
     return rounds
 
 def score_snapshot(rows):
