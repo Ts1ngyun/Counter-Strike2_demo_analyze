@@ -10,6 +10,13 @@ APP = Path(__file__).resolve().parents[1]
 ROOT_FILES = {'.gitignore', 'README.md', 'requirements.lock', 'setup.cmd',
               'setup.ps1', 'start.cmd', 'start.ps1', 'stop.cmd', 'stop.ps1', 'VERSION', 'dev-mac.sh'}
 OUTER_FILES = {'START.cmd', 'STOP.cmd', '使用说明.txt', 'DEV-MAC.command', 'README.md', 'README.zh-CN.md'}
+PREVIEW_DOCS = {
+    'ROADMAP.md', 'BACKLOG.md', 'ARCHITECTURE.md', 'RESEARCH_LOG.md', 'DECISIONS.md',
+    'QUALITY_GATES.md', 'VALIDATION_REPORT.md', 'RESUME.md', 'USER_GUIDE.md',
+    'UI_REVIEW.md', 'INDEPENDENT_REVIEW.md', 'RATING_STUDY.md',
+    'research/win-probability-pilot.json', 'research/economy-pilot.json',
+    'audit/verify_real.py', 'audit/mirage-basic-cold.jsonl',
+}
 SOURCE_DIRS = {'backend', 'tests', 'module_template'}
 EXCLUDED_PARTS = {'__pycache__', 'node_modules', '.venv', 'data', '.pytest_cache',
                   '.git', '.npm-cache', '.pip-cache'}
@@ -29,11 +36,12 @@ def included(path):
         if 'HANDOFF' in rel.name or rel.name.startswith(('TEAM_PLAN_', 'INTEGRATION_API_')) or rel.name == 'REPLAY_3D_CONTRACT.md':
             return False
         return (path.suffix == '.md' or rel.name.startswith('ui-redesign-') or
-                rel.name in {'glass-ui-preview.png','terminal-ui-preview.png','openapi.json','test-results.txt','ui-evidence.png','revision-ui-stop.png','revision-validation.json','ui-appearance-light.png','ui-appearance-dark.png','replay-ui-map.png','review-ui-flash.png','review-ui-combat.png','review-ui-profiles.png','review-v3-validation.json','flash-validation.json'})
+                rel.name in {'glass-ui-preview.png','terminal-ui-preview.png','openapi.json','ui-evidence.png','revision-ui-stop.png','revision-validation.json','ui-appearance-light.png','ui-appearance-dark.png','replay-ui-map.png','review-ui-flash.png','review-ui-combat.png','review-ui-profiles.png','review-v3-validation.json','flash-validation.json'})
     if rel.parts[0] == 'scripts':
         return path.suffix == '.py' and rel.name != 'probe.py'
     if rel.parts[0] == 'frontend':
         return (rel.parts[1] in {'src', 'dist', 'public'} or
+                (len(rel.parts) == 3 and rel.parts[1] == 'tests' and path.suffix in {'.mjs','.cjs'}) or
                 (rel.parts[1] == 'scripts' and path.suffix == '.mjs') or
                 (len(rel.parts) == 2 and rel.name in {
                     'package.json', 'package-lock.json', 'tsconfig.json',
@@ -57,15 +65,16 @@ def main():
     stamp = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')
     version = (APP/'VERSION').read_text(encoding='utf-8').strip()
     import re
-    if not re.fullmatch(r'\d+\.\d+\.\d+', version):
+    if not re.fullmatch(r'\d+\.\d+\.\d+(?:-alpha\.\d+)?', version):
         raise SystemExit('Invalid release version')
     target = args.output_dir / f'CS2-Demo-Lab-{version}-{args.platform}.zip'
-    for name in OUTER_FILES:
+    outer_files = OUTER_FILES | {'docs/v2/' + name for name in PREVIEW_DOCS}
+    for name in outer_files:
         if not (APP.parent/name).is_file():
             raise SystemExit(f'Missing outer launcher/readme: {name}')
     entries = []
     with ZipFile(target, 'x', compression=ZIP_DEFLATED, compresslevel=9) as archive:
-        for name in sorted(OUTER_FILES):
+        for name in sorted(outer_files):
             body = (APP.parent/name).read_bytes()
             from zipfile import ZipInfo
             info = ZipInfo(name)

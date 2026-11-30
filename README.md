@@ -1,6 +1,6 @@
 # CS2 Demo Evidence Lab
 
-**1.3.0** · Windows x64 release with prebuilt Web UI; requires Python 3.12 x64. Apple Silicon Mac is a development host only. See [Mac development](app/docs/MAC_DEVELOPMENT.md).
+**2.0.0-alpha.1 local preview.** Read the [preview guide](docs/v2/USER_GUIDE.md) and [validation report](docs/v2/VALIDATION_REPORT.md). Windows hardware acceptance is pending.
 **An offline workspace for Counter-Strike 2 demo analysis and match review.**
 
 English · [简体中文](README.zh-CN.md)

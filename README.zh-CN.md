@@ -1,6 +1,6 @@
 # CS2 Demo Evidence Lab
 
-**1.3.0** · Windows x64 运行包内置 Web UI，需 Python 3.12 x64。Mac M 系列仅作为开发环境，见 [Mac 开发工作流](app/docs/MAC_DEVELOPMENT.md)。
+**2.0.0-alpha.1 本地预览版**。参阅[使用手册](docs/v2/USER_GUIDE.md)和[验收报告](docs/v2/VALIDATION_REPORT.md)。Windows 真机验证仍待完成。
 **用于 Counter-Strike 2 demo 分析与比赛复盘的离线工作台。**
 
 [English](README.md) · 简体中文
