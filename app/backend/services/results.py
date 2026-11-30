@@ -3,6 +3,7 @@ from functools import lru_cache
 import json
 from pathlib import Path
 from fastapi import HTTPException
+from ..adapters.demo.parser import supplement_players
 from ..core import jobs
 from ..modules.basic_stats.kast import project_round_evidence
 from ..core.common import official_round_numbers, read_json
@@ -101,7 +102,8 @@ def _result_projection(result):
         projected.append({**_round_identity(row), 'round_number': number,
                           'recorded_round_number': recorded,
                           'round_number_basis': 'scoreboard' if number is not None else 'recording_only'})
-    return without_retired_impact({**result, 'rounds': projected,
+    identities = {'players': supplement_players(result['players'], projected)} if 'players' in result else {}
+    return without_retired_impact({**result, **identities, 'rounds': projected,
                                    'round_coverage': scored_round_coverage(result['rounds'])})
 
 

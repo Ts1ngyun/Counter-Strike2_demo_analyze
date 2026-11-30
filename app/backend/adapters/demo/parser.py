@@ -188,6 +188,36 @@ def annotate_overtime(rounds, parser, updated_fields):
     for r in rounds:
         r['overtime_period'] = periods.get(r['live_tick']) if r['complete'] else None
 
+def supplement_players(players, rounds):
+    """Recover missing player-info identities only from observed scored-round rosters."""
+    known = {str(p.get('player_id')) for p in players}
+    recovered = {}
+    official = [r for r in rounds if r.get('complete')]
+    for index, r in enumerate(official):
+        try:
+            roster = json.loads(r.get('participants_json') or '[]')
+        except (ValueError, TypeError):
+            continue
+        if not isinstance(roster, list):
+            continue
+        observations = {}
+        for row in roster:
+            if not isinstance(row, dict):
+                continue
+            pid = str(row.get('player_id'))
+            if pid in known or not pid.isdecimal() or int(pid) == 0 or row.get('team_num') not in (2, 3):
+                continue
+            observations.setdefault(pid, []).append(row)
+        for pid, rows in observations.items():
+            if len(rows) != 1:
+                continue
+            row = rows[0]
+            recovered[pid] = dict(player_id=pid, steamid=pid, name=row.get('name'),
+                                  team_number=row['team_num'] if index == len(official)-1 else None,
+                                  identity_source='round_freeze_roster', identity_round_id=r.get('round_id'))
+    return [*players, *recovered.values()]
+
+
 def extract(source,root,demo_hash,requested_fields,progress,cancel):
     root=Path(root);root.mkdir(parents=True,exist_ok=True)
     progress('校验容器','扫描命令边界和文件完整性')
@@ -219,7 +249,7 @@ def extract(source,root,demo_hash,requested_fields,progress,cancel):
         types={type(x) for x in values}
         if str in types and len(types)>1:event_df[col]=event_df[col].map(lambda x:None if x is None or isinstance(x,float) and np.isnan(x) else str(x))
     write_table(root,'events',event_df);write_table(root,'rounds',pd.DataFrame(rounds))
-    players=p.parse_player_info();players['steamid']=players['steamid'].astype(str);players['player_id']=players['steamid'];write_table(root,'players',players)
+    players=p.parse_player_info();players['steamid']=players['steamid'].astype(str);players['player_id']=players['steamid']
     duration=container.get('playback_seconds');ticks=container.get('playback_ticks')
     tick_s=duration/ticks if duration and ticks else None
     if not tick_s or not 0.001<=tick_s<=0.1:raise ValueError('缺少可信 FileInfo 时间比例，不能执行高频机械分析')
@@ -295,7 +325,6 @@ def extract(source,root,demo_hash,requested_fields,progress,cancel):
       'effective_recoil':{'usable':False,'reason':'baseAngle 非当前生效 punch；base tick/velocity/interpolation 未还原'},
       'input_buttons':{'usable':False,'reason':'未验证网络输入语义；没有原始键盘日志'},
       'movement_accuracy':{'usable':False,'reason':'accuracy_penalty 含连续射击等混合因素，不等于纯移动误差'}})
-    players['name_history_json']=players.player_id.map(lambda x:json.dumps(name_history.get(x,{}),ensure_ascii=False));write_table(root,'players',players)
     returned=[n for n,df in parsed]
     # list_game_events() is not exhaustive for every demoparser2 build (for
     # example round_end can parse while being absent from that listing). Keep
@@ -314,6 +343,10 @@ def extract(source,root,demo_hash,requested_fields,progress,cancel):
         event_df.loc[event_df.round_id==r['round_id'],'in_live_round']=bool(r['complete']) & event_df.loc[event_df.round_id==r['round_id'],'tick'].between(r['live_tick'] if r['live_tick'] is not None else -1,r['end_tick'])
     write_table(root,'events',event_df)
     for r in rounds:r['participants_json']=json.dumps(clean(rosters.get(r['round_id'],[])),ensure_ascii=False)
+    records = supplement_players(players.to_dict('records'), rounds)
+    players = pd.DataFrame(records, columns=list(dict.fromkeys([*players.columns,'identity_source','identity_round_id'])))
+    players['name_history_json'] = players.player_id.map(lambda pid: json.dumps(name_history.get(pid, {}), ensure_ascii=False))
+    write_table(root, 'players', players)
     for r in rounds:round_team_identity(r,rosters.get(r['round_id'],[]))
     write_table(root,'rounds',pd.DataFrame(rounds))
     save(root/'fields.json',enrich_catalog(fields,VERSION,tick_s));save(root/'capabilities.json',caps);save(root/'demos.json',meta)
