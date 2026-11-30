@@ -1,4 +1,5 @@
 from pathlib import Path
+import json
 import duckdb
 import pandas as pd
 from .common import read_json
@@ -35,6 +36,9 @@ class AnalysisContext:
         # A round without freeze end makes the column nullable, so parquet returns float ticks and NaN.
         rows=self.query('rounds').to_dict('records')
         for row in rows:
+            equipment = row.pop('opening_equipment_json', None)
+            if isinstance(equipment, str):
+                row['opening_equipment'] = json.loads(equipment)
             for field in ROUND_TICK_FIELDS:
                 if field in row:row[field]=None if pd.isna(row[field]) else int(row[field])
         return rows

@@ -201,6 +201,44 @@ def annotate_overtime(rounds, parser, updated_fields):
     for r in rounds:
         r['overtime_period'] = periods.get(r['live_tick']) if r['complete'] else None
 
+EQUIPMENT_FIELD = 'CCSPlayerPawn.m_unCurrentEquipmentValue'
+
+
+def annotate_opening_equipment(rounds, rosters, parser, updated_fields):
+    """Read current inventory value only at each scored freeze end."""
+    eligible = [r for r in rounds if r['complete'] and r.get('live_tick') is not None]
+    ticks = sorted({r['live_tick'] for r in eligible})
+    lookup = {}
+    reason = None
+    if ticks and EQUIPMENT_FIELD in updated_fields:
+        try:
+            frame = parser.parse_ticks([EQUIPMENT_FIELD], ticks=ticks)
+            if {'tick','steamid',EQUIPMENT_FIELD}.issubset(frame):
+                unique = frame.drop_duplicates(['tick','steamid'], keep=False)
+                for tick, pid, value in unique[['tick','steamid',EQUIPMENT_FIELD]].itertuples(index=False, name=None):
+                    if pd.notna(value) and np.isfinite(value) and value >= 0 and int(value) == value:
+                        lookup[int(tick), str(pid)] = int(value)
+            else:
+                reason = 'equipment_column_unavailable'
+        except Exception as error:
+            reason = 'equipment_read_failed:' + type(error).__name__
+    else:
+        reason = 'equipment_field_unavailable'
+    for r in eligible:
+        teams = {}
+        roster = rosters.get(r['round_id'], [])
+        for team in (2,3):
+            ids = [str(row.get('player_id')) for row in roster if row.get('team_num') == team
+                   and row.get('is_alive') in (True,1)]
+            players = [{'player_id':pid, 'value':lookup.get((r['live_tick'],pid))}
+                       for pid in ids if pid.isdecimal() and int(pid)>0 and ids.count(pid)==1]
+            amounts = [player['value'] for player in players if player['value'] is not None]
+            teams[str(team)] = {'players':players, 'observed':len(amounts),
+                                'value':sum(amounts) if len(ids)==len(amounts)==5 else None}
+        r['opening_equipment_json'] = json.dumps({'basis':'freeze_end','tick':r['live_tick'],
+            'field':EQUIPMENT_FIELD,'teams':teams,'reason':reason})
+
+
 def supplement_players(players, rounds):
     """Recover missing player-info identities only from observed scored-round rosters."""
     known = {str(p.get('player_id')) for p in players}
@@ -352,6 +390,7 @@ def extract(source,root,demo_hash,requested_fields,progress,cancel):
     finalize_round_scores(rounds,score_snapshots)
     mark_knife_rounds(rounds,events)
     annotate_overtime(rounds,p,updated_fields)
+    annotate_opening_equipment(rounds,rosters,p,updated_fields)
     for r in rounds:
         event_df.loc[event_df.round_id==r['round_id'],'in_live_round']=bool(r['complete']) & event_df.loc[event_df.round_id==r['round_id'],'tick'].between(r['live_tick'] if r['live_tick'] is not None else -1,r['end_tick'])
     write_table(root,'events',event_df)
