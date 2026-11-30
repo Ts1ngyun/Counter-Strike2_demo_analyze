@@ -1,4 +1,5 @@
 import React, {useEffect, useMemo, useState} from 'react';
+import type {ScoreFocus} from './ScoreEvidence';
 import ScoreDesk from './ScoreDesk';
 import type {Side} from '../components/analysis';
 import EconomyTimeline from './EconomyTimeline';
@@ -75,7 +76,7 @@ function readLibrarySettings() {
 
 export default function Overview({
   continuous=false, result, jobs, attempts, jobsLoaded, active, modules, libraryVisit, reportLoading,
-  onSelectJob, onOpenAnalysis, onOpenReplay, onOpenJobs,
+  onSelectJob, onOpenAnalysis, onOpenReplay, onPlayerReplay, onOpenJobs,
   onCancel, onRetry, onOpenConfig, technicalDetails, importPanel, mapNames, mapFilter, onMapFilter,
 }: {
   result: Result | null;
@@ -89,6 +90,7 @@ export default function Overview({
   modules: Obj[];
   onSelectJob: (id: string) => void;
   onOpenAnalysis: OpenAnalysis;
+  onPlayerReplay:(focus:ScoreFocus)=>void;
   onOpenReplay: (round?: Obj, mode?: '2d' | '3d', tick?:number) => void;
   onOpenJobs: () => void;
   onCancel: () => void;
@@ -376,8 +378,8 @@ export default function Overview({
             </Callout>
           )}
 
-          <ScoreDesk key={result.job_id} result={result}
-            onOpen={(player,side,round)=>onOpenAnalysis({player,side,round,scope:round?'round':'match',section:'overview'})}/>
+          <ScoreDesk result={result}
+            onReplay={onPlayerReplay} onOpen={(player,side,round,section='overview')=>onOpenAnalysis({player,side,round,scope:round?'round':'match',section})}/>
 
           <section className="round-band" aria-label={T('回合脉络','Round ledger')}>
             <div className="round-band-head">
@@ -414,7 +416,7 @@ export default function Overview({
             </div>
           </section>
 
-          <EconomyTimeline key={active} rounds={result.rounds} players={result.players}
+          <EconomyTimeline rounds={result.rounds} players={result.players}
             onReplay={(r,tick)=>onOpenReplay(r,'2d',tick)}/>
 
           <section className="modules">

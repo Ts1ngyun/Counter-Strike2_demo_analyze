@@ -36,7 +36,7 @@ export default function OpeningReview({result,player,side,round,onReplay,onRerun
   const ambiguous=(details?.ambiguous_openings || []).filter((r:Obj)=>rounds.has(r.round_id)).length;
   const names=new Map(result.players.map(p=>[String(p.player_id),p.name || String(p.player_id)]));
   const value=(n:unknown,places=0)=>typeof n==='number' && Number.isFinite(n)?n.toLocaleString(lang==='zh'?'zh-CN':'en-US',{maximumFractionDigits:places}):'—';
-  const shot:Record<string,string>={ready:w('达到速度阈值','Within speed threshold'),moving:w('移动中','Moving'),unknown:w('样本不足','Insufficient samples'),no_shot:w('未记录开枪','No shot recorded'),airborne_or_unknown:w('离地或状态未知','Airborne or unknown'),transition:w('速度跨越阈值','Speed crossed threshold')};
+  const shot:Record<string,string>={ready:w('达到速度阈值','Within speed threshold'),moving:w('移动中','Moving'),unknown:w('样本不足','Insufficient samples'),no_shot:w('未记录开枪','No shot recorded'),airborne_or_unknown:w('离地或状态未知','Airborne or unknown'),ambiguous:w('接近或跨越阈值','Near or crossing the threshold')};
   return <section className="opening-review" aria-label={w('首死复盘','Opening death review')}>
     <header><h3>{w('首死复盘','Opening death review')}</h3>{available && <b>{rows.length} / {resolved}</b>}</header>
     {!available ? <p>{w('此报告未保存首死的交战上下文。','This report has no opening-death context.')} <button type="button" onClick={onRerun}>{w('重新分析','Re-analyse')}</button></p> :
