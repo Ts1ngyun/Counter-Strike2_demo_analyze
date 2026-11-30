@@ -1,3 +1,4 @@
+import {readReplayResume} from '../replay/replayResume';
 import {StoryChapter, StoryNav, correspondingModule, scrollToStory, useOnScreen} from '../story/StoryLayout';
 import {StoryOpening, RoundLedger, MethodIndex, RecordLabel, ReviewNotes, StoryEnd} from '../story/StoryContent';
 import {useBackgroundLayer} from '../theme/Background';
@@ -372,10 +373,11 @@ export default function App({appearance, onShowEntrance, launch, onLaunchHandled
     setSelectedModules(previous => enabled ? Array.from(new Set([...previous, id])) : previous.filter(item => item !== id));
   }
 
-  const openAnalysis = useCallback((options?: {player?: string; round?: string; scope?: ScopeMode; section?: string; module?: string}) => {
+  const openAnalysis = useCallback((options?: {side?:Side; player?: string; round?: string; scope?: ScopeMode; section?: string; module?: string}) => {
     if (options?.section) setSection(options.section);
     else if (options?.module) setSection(mapSection(options.module));
     else if (options?.round) setSection('overview');
+    if (options?.side) setSide(options.side);
     if (options?.player) setPlayer(options.player);
     if (options?.round) {
       setRound(options.round);
@@ -471,7 +473,8 @@ export default function App({appearance, onShowEntrance, launch, onLaunchHandled
         <TopBar title={t(tab === 'overview' ? 'nav.matches' : 'nav.' + tab)}>{topbarActions}</TopBar>
         <main tabIndex={-1} id="main" className="page">
           {continuous && <StoryOpening jobs={matches} loaded={jobsLoaded} result={result} active={active}
-            onSelect={setActive} onAnalysis={openAnalysis} onLibrary={()=>setTab('overview')}/>}
+            queue={jobs} player={player} onPlayer={setPlayer} resume={readReplayResume()} onSelect={setActive} onAnalysis={openAnalysis} onLibrary={()=>setTab('overview')}
+            onJobs={()=>setTab('jobs')} onArchive={()=>setTab('profiles')} onReplay={(id,focus,mode)=>openReplay(focus,id,mode)}/>}
           {(error || notice) && <div className="page-alerts">
           {error && <Callout tone="danger" title={lang === 'zh' ? '操作没有完成' : 'The action did not complete'} action={<><button type="button" onClick={() => setError('')}>{t('common.close')}</button><button type="button" className="primary" onClick={() => window.location.reload()}>{t('common.retry')}</button></>}>{error}</Callout>}
           {notice && <Callout tone="ok" action={<button type="button" onClick={() => setNotice('')}>{t('common.close')}</button>}>{notice}</Callout>}

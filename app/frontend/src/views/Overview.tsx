@@ -1,4 +1,6 @@
 import React, {useEffect, useMemo, useState} from 'react';
+import ScoreDesk from './ScoreDesk';
+import type {Side} from '../components/analysis';
 import EconomyTimeline from './EconomyTimeline';
 import Icon from '../ui/Icon';
 import {Badge, Callout, EmptyState, Segmented} from '../ui/primitives';
@@ -51,7 +53,7 @@ function clockStamp(timestamp?: number) {
   return new Date(timestamp * 1000).toLocaleTimeString('zh-CN', {hour: '2-digit', minute: '2-digit'});
 }
 
-type OpenAnalysis = (options?: {player?: string; round?: string; scope?: 'match' | 'round'; section?: string; module?: string}) => void;
+type OpenAnalysis = (options?: {side?:Side; player?: string; round?: string; scope?: 'match' | 'round'; section?: string; module?: string}) => void;
 
 // Older jobs without a verified digest each have their own match identity.
 function matchIdentity(job:Job) {
@@ -128,23 +130,11 @@ export default function Overview({
     const map = new Map<number, {team: number; name: string; score: number}>();
     for (const state of result.demo.final_state || []) {
       if (![2, 3].includes(state.team_num)) continue;
-      if (!map.has(state.team_num)) map.set(state.team_num, {team: state.team_num, name: state.team_clan_name || tr('未知队伍', 'Unknown team'), score: state.team_rounds_total});
+      if (!map.has(state.team_num)) map.set(state.team_num, {team: state.team_num, name: state.team_clan_name || '', score: state.team_rounds_total});
     }
     return Array.from(map.values()).sort((a, b) => a.team - b.team);
   }, [result]);
 
-  const coreMetrics = useMemo(() => {
-    const map = new Map<string, Metric>();
-    for (const metric of result?.modules?.basic_stats?.metrics || []) {
-      if (metric.scope?.player_id && !metric.scope.weapon && !metric.scope.team && !metric.scope.self_pose && !metric.scope.distance_bucket) {
-        const key = metric.scope.player_id + ':' + metric.metric_id;
-        if (!map.has(key)) map.set(key, metric);
-      }
-    }
-    return map;
-  }, [result]);
-
-  const metricFor = (playerId: string, metricId: string): Metric | null => coreMetrics.get(playerId + ':' + metricId) || null;
   const counts = result?.demo?.event_inventory?.counts || {};
   const includedRounds = result?.rounds?.filter(round => round.complete) || [];
   const overtimeRounds = includedRounds.filter(r => r.overtime_period > 0).length;
@@ -153,6 +143,7 @@ export default function Overview({
     const period = round.overtime_period;
     if (Number.isInteger(period) && period > 0 && !overtimeStarts.has(period)) overtimeStarts.set(period, round);
   }
+  const teamCaption = (team: {name:string;team:number}) => team.name || (team.team===2 ? T('最终 T 方','Final T side') : T('最终 CT 方','Final CT side'));
   function scoreboard(values: Obj | null | undefined) {
     if (teams.length !== 2 || !values || !teams.every(t => Number.isInteger(values[t.name]))) return '';
     return teams.map(t => values[t.name]).join('–');
@@ -351,63 +342,42 @@ export default function Overview({
       {(continuous || viewingReport) && result &&
       <div className="dossier-main">
         <section className="match-report" key={active}>
-          <div className="match-hero">
-            <div className="match-map-plate">
-              {radars && <img src={radars} alt="" onError={event => { event.currentTarget.style.display = 'none'; }} />}
-              <span className="map-plate-grid" aria-hidden="true" />
-              <span className="map-plate-code">MAP PLATE / {mapCode(mapName)}</span>
-              <span className="map-plate-name">{mapLabel(mapName)}</span>
-              <span className="map-plate-foot">{dayStamp(job?.created)} · {result.demo.header?.patch_version || 'PATCH —'}</span>
+          <header className="report-banner">
+            <div className="report-map">
+              {radars && <img alt="" src={radars} onError={e=>e.currentTarget.hidden=true}/>}
+              <div><span>{T('比赛报告','Match report')}</span><h2>{mapLabel(mapName)}</h2></div>
             </div>
-            <div className="match-hero-main">
-              <div className="report-label"><span className="tag-no">REP</span><span>{T('比赛档案 / MATCH REPORT','MATCH DOSSIER')}</span>{job && <Badge status={job.status} />}<span>{job ? 'JOB ' + job.id.slice(0, 8) : ''}</span></div>
-              <div className="match-title-row">
-                <div>
-                  <span className="eyebrow">FINAL SCORE / RECORDED</span>
-                  <h2>{teams.length === 2 ? teams[0].name + ' vs ' + teams[1].name : mapLabel(mapName)}</h2>
-                  <RoundCoverageNote coverage={result.round_coverage} lang={lang}/>
-                  <p className="match-sub">{players.length} {T('名玩家','players')}{result.round_coverage?.status !== 'partial' && <> · {includedRounds.length} {T('个完整正式回合','complete official rounds')} · {T('只统计通过边界检查的回合','only rounds passing boundary checks')}</>}</p>
-                </div>
-                <div className="scoreboard">
-                  {teams.length ? teams.map(team => (
-                    <div className={'score-team team-' + team.team} key={team.team}>
-                      <span className="score-name">{team.name}</span>
-                      <strong className="score-value">{formatNumber(team.score, 0)}</strong>
-                    </div>
-                  )) : <div className="score-team"><span className="score-name">{T('比分不可用','score unavailable')}</span><strong className="score-value">—</strong></div>}
-                </div>
+            <div className="report-main">
+              <div className="report-final" aria-label={T('录像最终比分','Recorded final score')}>
+                {teams.length===2 ? teams.map(team=><div key={team.team}><strong>{formatNumber(team.score,0)}</strong><span>{teamCaption(team)}</span></div>)
+                  : <span>{T('最终比分不可用','Final score unavailable')}</span>}
               </div>
-              <p className="score-note">{T('录像记录的最终队伍比分','Recorded final team score')} <Explain term="raw_score"/> {T('不按回合推算；未计入回合不进入统计分母。','Not derived from rounds; excluded rounds never enter a denominator.')}</p>
-              <div className="match-actions">
-                <button type="button" className="primary" onClick={() => onOpenAnalysis({scope: 'match'})}><Icon name="pulse" size={14}/>{T('打开比赛分析','Open match analysis')}</button>
-                <button type="button" onClick={() => onOpenReplay()}><Icon name="play" size={14}/>{T('2D 回放','2D replay')}</button>
-                <button type="button" onClick={() => onOpenReplay(undefined, '3d')}><Icon name="stack" size={14}/>{T('3D 回放','3D replay')}</button>
-                <button type="button" onClick={onOpenJobs}>{T('任务与数据','Jobs & data')}</button>
-                <select className="export-select overview-export" aria-label={T('导出这场比赛的报告','Export this match')} defaultValue="" onChange={event => {
-                  if (event.target.value) window.open('/api/jobs/' + active + '/export/' + event.target.value, '_blank');
-                  event.target.value = '';
-                }}>
-                  <option value="">{T('导出报告','Export report')}</option>
-                  <option value="json">{T('完整 JSON + 证据','Full JSON + evidence')}</option>
-                  <option value="csv">{T('指标 CSV','Metrics CSV')}</option>
-                  <option value="html">{T('离线 HTML 报告','Offline HTML report')}</option>
-                </select>
-              </div>
+              <div className="report-metadata"><b>{players.length} {T('名玩家','players')}</b><span>{includedRounds.length} {T('个计入回合','counted rounds')}</span>
+                {result.demo.container?.playback_seconds>0 && <span>{formatNumber(result.demo.container.playback_seconds/60,1)} {T('分钟','min')}</span>}
+                {job && <Badge status={job.status}/>}</div>
+              <RoundCoverageNote coverage={result.round_coverage} lang={lang}/>
             </div>
-            <aside className="match-facts">
-              <div><span>{T('完整正式回合','Complete rounds')}</span><strong>{includedRounds.length}</strong><small>{overtimeRounds ? T(`其中 ${overtimeRounds} 个加时回合`, `${overtimeRounds} in overtime`) : T('进入统计分母','In denominators')}</small></div>
-              <div><span>{T('未计入回合','Excluded rounds')}</span><strong>{excludedRounds.length}</strong><small>{T('热身 / 重开 / 边界','warmup / restart / boundary')}</small></div>
-              <div><span>{T('击杀事件','Kill events')}</span><strong>{formatNumber(counts.player_death, 0)}</strong><small>{T('录像原始计数','raw demo count')}</small></div>
-              <div><span>{T('录像时长','Demo duration')}</span><strong>{result.demo.container?.playback_seconds ? formatNumber(result.demo.container.playback_seconds / 60, 0) : '—'}<em>{T('分','min')}</em></strong><small>{T('按实际录像时间','by recorded playback time')}</small></div>
-              {technicalDetails && <div><span>{T('分析耗时','Run time')}</span><strong>{formatNumber(result.performance?.wall_seconds, 1)}<em>s</em></strong><small>{result.performance?.facts_cache_hit ? T('复用事实缓存','facts cache reused') : T('本次运行','this run')}</small></div>}
-            </aside>
-          </div>
+            <div className="report-jumps">
+              <button type="button" onClick={()=>onOpenAnalysis({section:'rating',scope:'match'})}>Rating Lab ↗</button>
+              <button type="button" onClick={()=>onOpenReplay()}>{T('2D 回放','2D replay')} ↗</button>
+              <button type="button" onClick={()=>onOpenReplay(undefined,'3d')}>{T('3D 回放','3D replay')} ↗</button>
+            </div>
+          </header>
+          <details className="report-provenance"><summary>{T('录像信息与统计口径','Demo information and counting rules')}</summary>
+            <p>{job?.filename} · {job?.id} · {job?.created?dayStamp(job.created):'—'} · {result.demo.header?.patch_version || '—'}</p>
+            <p>{T('比分取录像最后一次观测。只有正式、完整且通过边界检查的回合进入统计。','Scores use the final recorded team state. Statistics count complete official rounds that passed boundary checks.')}</p>
+            <p>{T('未计入回合','Excluded rounds')} {excludedRounds.length} · {T('原始击杀事件','Raw death events')} {formatNumber(counts.player_death,0)}
+              {technicalDetails && <> · {T('分析用时','Analysis time')} {formatNumber(result.performance?.wall_seconds,1)} s</>}</p>
+          </details>
 
           {running && (
             <Callout tone="info" title={job?.status === 'queued' ? T('任务在排队','Job queued') : T('正在分析','Analysing')} action={<button type="button" onClick={onCancel}>{T('取消任务','Cancel job')}</button>}>
               {job?.stage || tr('等待工作进程', 'Waiting for worker')}。{job?.detail ? <span className="muted"> {String(job.detail).split(String.fromCharCode(10))[0]}</span> : null}
             </Callout>
           )}
+
+          <ScoreDesk key={result.job_id} result={result}
+            onOpen={(player,side,round)=>onOpenAnalysis({player,side,round,scope:round?'round':'match',section:'overview'})}/>
 
           <section className="round-band" aria-label={T('回合脉络','Round ledger')}>
             <div className="round-band-head">
@@ -446,40 +416,6 @@ export default function Overview({
 
           <EconomyTimeline key={active} rounds={result.rounds} players={result.players}
             onReplay={(r,tick)=>onOpenReplay(r,'2d',tick)}/>
-
-          <section className="lineups">
-            <div className="lineups-head"><span className="rule-code">LINEUPS / 05</span><h2>{T('双方阵容','Lineups')}</h2><p>{T('按录像最终队伍分组；点击玩家进入对局分析。','Grouped by the recorded teams; open a player to analyse the match.')}</p></div>
-            <div className="team-grid">
-              {teams.map(team => {
-                const roster = players.filter(player => player.team_number === team.team);
-                return (
-                  <section className="team-card" key={team.team}>
-                    <header className="team-head">
-                      <div><span className={'team-dot team-' + team.team} aria-hidden="true"/><h3>{team.name}</h3><small>{roster.length} {T('名玩家','players')}</small></div>
-                      <span className="team-score-small">{formatNumber(team.score, 0)}</span>
-                    </header>
-                    <div className="team-table-scroll" tabIndex={0} role="region" aria-label={T('队伍球员表，可横向滚动','Team roster table, horizontally scrollable')}>
-                      <table className="team-table">
-                        <thead><tr><th>{T('玩家','Player')}</th><th className="num">{T('击杀','Kills')}</th><th className="num">{T('死亡','Deaths')}</th><th className="num">K/D <Explain metricId="kd"/></th><th className="num">ADR <Explain metricId="adr_raw"/></th><th className="num">KAST <Explain metricId="kast_local"/></th></tr></thead>
-                        <tbody>
-                          {roster.map(player => {
-                            const cell = (id: string) => { const metric = metricFor(player.player_id, id); return metric ? metricDisplay(metric).text + metricDisplay(metric).suffix : '—'; };
-                            return (
-                              <tr key={player.player_id} onClick={() => onOpenAnalysis({player: player.player_id, scope: 'match'})} className="clickable">
-                                <td><button type="button" className="player-name" onClick={event => { event.stopPropagation(); onOpenAnalysis({player: player.player_id, scope: 'match'}); }}>{player.name}</button>{technicalDetails && <small>{player.player_id}</small>}</td>
-                                <td className="num">{cell('kills')}</td><td className="num">{cell('deaths')}</td><td className="num">{cell('kd')}</td><td className="num">{cell('adr_raw')}</td><td className="num">{cell('kast_local')}</td>
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
-                    <button type="button" className="team-open" onClick={() => onOpenAnalysis({player: roster[0]?.player_id, scope: 'match'})}>{T('打开对局分析','Open match analysis')} <Icon name="arrow-right" size={12}/></button>
-                  </section>
-                );
-              })}
-            </div>
-          </section>
 
           <section className="modules">
             <div className="section-head"><div><span className="rule-code">MODULES / 06</span><h2>{T('分析模块','Analysis modules')}</h2><p>{T('已实现模块与当前结果状态。','Implemented modules and their result state.')}</p></div><button type="button" onClick={onOpenConfig}>{T('调整参数','Edit parameters')}</button></div>

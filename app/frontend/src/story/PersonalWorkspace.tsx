@@ -1,0 +1,132 @@
+import React,{useEffect,useState} from 'react';
+import {api} from '../app/api';
+import {metricDisplay,type Metric,type Result,type Job} from '../app/format';
+import {useI18n} from '../i18n';
+import Icon from '../ui/Icon';
+import {patternText} from '../components/reviewPatterns';
+import './personal-workspace.css';
+
+type Person={player_id:string;name:string};
+type RecordedMatch={demo_hash:string;job_id:string|null;map_name:string|null;filename:string|null;saved_at:number;
+  rounds:number|null;outcome:'win'|'loss'|'draw'|null;rating2:number|null;lab_rating3:number|null;swing:number|null;versions:Record<string,string|null>};
+type HistoricalEvent={job_id:string|null;round_id:string;tick:number;evidence_id:string};
+type PlayerHistory={player_id:string;total_matches:number;matches:RecordedMatch[];patterns:{
+  key:string;code:string;count:number;match_count:number;algorithm_version:string;example:HistoricalEvent|null;
+}[]};
+export type WorkspaceProps={
+  jobs:Job[];queue:Job[];loaded:boolean;result:Result|null;active:string;player:string;
+  onSelect:(job:string)=>void;onPlayer:(id:string)=>void;onLibrary:()=>void;onJobs:()=>void;onArchive:()=>void;
+  onAnalysis:(options:{player?:string;scope?:'match';section?:string})=>void;
+  onReplay:(job:string,focus:{tick:number;round_id?:string;player_id?:string;module?:string;evidence?:string},panel?:'2d'|'3d')=>void;
+  resume?:{jobId:string;round:string;tick:number;player?:string;panel:'2d'|'3d'}|null;
+};
+const pinKey='demo-lab.workspace-player.v1';
+const finite=(n:unknown):n is number=>typeof n==='number' && Number.isFinite(n);
+const mapName=(s?:string|null)=>s?.replace(/^(de_|cs_)/,'').replace(/^\w/,c=>c.toUpperCase());
+function readPerson():Person|null{
+  try {const p=JSON.parse(localStorage.getItem(pinKey)||'null');return p && typeof p.player_id==='string' && typeof p.name==='string'?p:null;}catch{return null;}
+}
+export default function PersonalWorkspace({jobs,queue,loaded,result,active,player,onSelect,onPlayer,onLibrary,onJobs,onArchive,onAnalysis,onReplay,resume}:WorkspaceProps){
+  const {lang,t}=useI18n();
+  const w=(zh:string,en:string)=>lang==='zh'?zh:en;
+  const [pinned,setPinned]=useState<Person|null>(readPerson);
+  const roster:Person[]=(result?.players || []).map(p=>({player_id:String(p.player_id),name:p.name || String(p.player_id)}));
+  const person=roster.find(p=>p.player_id===player) || roster.find(p=>p.player_id===pinned?.player_id) || pinned || roster[0];
+  const options=pinned && !roster.some(p=>p.player_id===pinned.player_id)?[pinned,...roster]:roster;
+  const pid=person?.player_id || '';
+  const [reload,setReload]=useState(0);
+  const [history,setHistory]=useState<PlayerHistory|null>(null);
+  const [error,setError]=useState('');
+  const [series,setSeries]=useState<'rating2'|'lab_rating3'|'swing'>('rating2');
+  useEffect(()=>{
+    setHistory(null);setError('');if(!pid)return;
+    const c=new AbortController();
+    api('/profiles/workspace/'+encodeURIComponent(pid)+'?limit=12',{signal:c.signal})
+      .then(d=>{if(!c.signal.aborted)setHistory(d);})
+      .catch(e=>{if(!c.signal.aborted)setError(String(e.message || e));});
+    return ()=>c.abort();
+  },[pid,reload]);
+  const recent=history?.player_id===pid ? history.matches : [];
+  const tag=history?.player_id===pid?history.patterns[0]:undefined;
+  const selected=jobs.find(j=>j.id===active) || queue.find(j=>j.id===active);
+  const recorded=(result?.modules.basic_stats?.metrics || []) as Metric[];
+  function matchValue(id:string){
+    const m=recorded.find(m=>m.metric_id===id && m.scope.player_id===pid && Object.keys(m.scope).length===1);
+    const formatted=metricDisplay(m);return formatted.unavailable?'—':formatted.text+formatted.suffix;
+  }
+  const recentMetric=recent.find(r=>finite(r[series]) && r.versions[series]);
+  const comparable=recent.filter(r=>finite(r[series]) && recentMetric && r.versions[series]===recentMetric.versions[series]);
+  const best=comparable.length>1?comparable.reduce((a,b)=>a[series]!>=b[series]!?a:b):undefined;
+  const outcomes=recent.filter(r=>r.outcome!=null);
+  const waiting=queue.filter(j=>j.status==='queued'||j.status==='running');
+  const latest=[...jobs].sort((a,b)=>b.created-a.created).slice(0,4);
+  function openPlayerMatch(job:string,who=pid){
+    onSelect(job);onAnalysis({player:who,scope:'match',section:'overview'});
+  }
+  const stamp=(unix:number)=>new Date(unix*1000).toLocaleDateString(lang==='zh'?'zh-CN':'en-US',{month:'short',day:'numeric'});
+  const metricName=series==='swing'?'Swing':series==='rating2'?w('Rating 2 估算','Rating 2 est.'):'Lab Rating 3';
+  const metricValue=(r:RecordedMatch)=>finite(r[series])?r[series]!.toFixed(2)+(series==='swing'?' pp':''):'—';
+  return <div className="personal-workspace">
+    <header id="story-base" className="desk-banner">
+      <div><h1>{w('复盘工作台','Match review desk')}</h1><p>{selected ? selected.filename : w('本地录像库','Local demo library')}</p>
+        <div className="desk-actions"><button className="desk-primary" type="button" onClick={onLibrary}><Icon name="archive" size={16}/>{w('打开录像库','Open match library')}</button>
+          {resume && queue.some(j=>j.id===resume.jobId) && <button type="button" onClick={()=>onReplay(resume.jobId,{round_id:resume.round,tick:resume.tick,player_id:resume.player},resume.panel)}>
+            <Icon name="play" size={15}/>{w('继续上次回放','Resume replay')} · {resume.tick}</button>}
+        </div>
+      </div>
+      <div className="desk-art" aria-hidden="true"><img src="/story/street-800.webp" alt=""/></div>
+    </header>
+    <div className="desk-grid">
+      <section id="story-roster" className="desk-person">
+        <header className="desk-line"><h2>{w('玩家表现','Player form')}</h2>
+          <select aria-label={w('工作台玩家','Workspace player')} value={pid} disabled={!options.length} onChange={e=>{
+            const p=options.find(p=>p.player_id===e.target.value);if(!p)return;
+            setPinned(p);try{localStorage.setItem(pinKey,JSON.stringify(p));}catch{}
+            if(roster.some(r=>r.player_id===p.player_id))onPlayer(p.player_id);else onPlayer('');
+          }}>{options.map(p=><option key={p.player_id} value={p.player_id}>{p.name}</option>)}</select>
+        </header>
+        <div className="desk-match-label"><b>{mapName(selected?.map_name)||w('当前录像','Current demo')}</b><span>{w('本场全部回合','All recorded rounds')}</span></div>
+        <dl className="desk-numbers">
+          {[['Lab Rating 3','lab_rating_3_raw'],['Swing','round_swing'],['ADR','adr_raw'],['KAST','kast_local']].map(([label,id])=>
+            <div key={id}><dt>{label}</dt><dd>{matchValue(id)}</dd></div>)}
+        </dl>
+        <div className="desk-history"><header className="desk-line"><h3>{w('存档走势','Archived form')}</h3>
+          <select aria-label={w('走势指标','History metric')} value={series} onChange={e=>setSeries(e.target.value as typeof series)}>
+            <option value="rating2">{w('Rating 2 估算','Rating 2 estimate')}</option><option value="lab_rating3">Lab Rating 3</option><option value="swing">Swing</option>
+          </select></header>
+          {error?<p role="alert">{error} <button type="button" onClick={()=>setReload(n=>n+1)}>{w('重试','Retry')}</button></p>:
+            pid && history?.player_id!==pid?<p role="status">{w('读取玩家历史…','Loading player history…')}</p>:
+            !recent.length?<p>{w('该玩家尚无已保存的比赛。','No saved matches for this player.')} <button className="desk-link" type="button" onClick={onArchive}>{w('打开档案','Open archives')} ↗</button></p>:
+            <>
+              <div className="desk-history-facts"><span>{w('最近保存','Recently saved')} <b>{recent.length}</b> / {history?.total_matches}</span>
+                {outcomes.length>0 && <span>{w('胜率','Win rate')} <b>{Math.round(100*outcomes.filter(r=>r.outcome==='win').length/outcomes.length)}%</b> · {outcomes.length} {w('场有胜负记录','with known outcome')}</span>}
+              </div>
+              <ol className="desk-form-list">{recent.slice(0,4).map(r=><li key={r.demo_hash}><time>{stamp(r.saved_at)}</time>
+                <button type="button" disabled={!r.job_id} onClick={()=>r.job_id&&openPlayerMatch(r.job_id)}>{mapName(r.map_name)||w('地图未知','Unknown map')}</button>
+                <b>{metricValue(r)}</b><small>{r.outcome ? {win:w('胜','Win'),loss:w('负','Loss'),draw:w('平','Draw')}[r.outcome] : '—'}</small></li>)}</ol>
+              {best && <p className="desk-best">{w('同版本最高','Best comparable')} {metricName} · <button type="button" className="desk-link" disabled={!best.job_id} onClick={()=>best.job_id&&openPlayerMatch(best.job_id)}>{mapName(best.map_name)} {metricValue(best)}</button> · {comparable.length} {w('场可比','comparable matches')}</p>}
+            </>}
+        </div>
+        {tag?.example && <div className="desk-proof"><div><small>{w('存档复盘线索','Archive review cue')}</small><b>{patternText(tag.code,lang).label}</b></div>
+          <span>{tag.count} {w('段','clips')} · {tag.match_count} {w('场','matches')}</span>
+          <button className="desk-link" type="button" disabled={!tag.example.job_id} onClick={()=>{
+            const e=tag.example;if(e?.job_id)onReplay(e.job_id,{tick:e.tick,round_id:e.round_id,player_id:pid,module:'combat_review',evidence:e.evidence_id});
+          }}>{w('看片段','Open clip')} ↗</button></div>}
+      </section>
+      <section id="story-films" className="desk-library">
+        <header className="desk-line"><h2>{w('最近录像','Recent demos')}</h2><span>{loaded?jobs.length:'—'} {w('场','matches')}</span></header>
+        <ol>{latest.map(j=><li key={j.id}><button type="button" data-selected={j.id===active} onClick={()=>{
+          onSelect(j.id);if(['succeeded','partial'].includes(j.status))onAnalysis({scope:'match',section:'overview'});else onJobs();
+        }}>
+          <span className="desk-map-icon" aria-hidden="true">{j.map_name && <img alt="" src={'/maps/'+encodeURIComponent(j.map_name)+'.png'} onError={e=>e.currentTarget.hidden=true}/>}</span>
+          <span className="desk-match-copy"><b>{mapName(j.map_name)||w('地图待识别','Map pending')}</b><small>{j.filename}</small></span>
+          <span className="desk-match-date">{stamp(j.created)} <i>↗</i></span>
+        </button></li>)}</ol>
+        {!latest.length&&<p>{loaded?w('尚未导入录像。','No demos imported yet.'):w('正在读取录像库…','Loading library…')}</p>}
+        <div className="desk-queue"><Icon name="stack" size={16}/><span>{w('任务队列','Job queue')} · {loaded?waiting.length:'—'} {w('待完成','pending')}</span>
+          <button type="button" className="desk-link" onClick={onJobs}>{w('查看','View')} ↗</button></div>
+        {waiting.slice(0,2).map(j=><p className="desk-job" key={j.id}>{j.filename} · {t('status.'+j.status)}</p>)}
+      </section>
+    </div>
+  </div>;
+}

@@ -7,10 +7,10 @@ import "./expedition.css";
 import "./story.css";
 
 const sections = [
-  ["base", "复盘总部", "Headquarters", "target"],
-  ["roster", "参赛阵容", "Roster", "users"],
+  ["base", "复盘工作台", "Review desk", "target"],
+  ["roster", "玩家表现", "Player form", "users"],
+  ["films", "最近录像", "Recent demos", "play"],
   ["atlas", "地图图册", "Map atlas", "map"],
-  ["films", "录像选集", "Demo shelf", "play"],
   ["overview", "比赛库", "Matches", "archive"],
   ["rounds", "回合日志", "Rounds", "clock"],
   ["methods", "分析手册", "Methods", "file"],
