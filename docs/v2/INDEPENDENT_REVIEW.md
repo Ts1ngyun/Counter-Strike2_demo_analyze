@@ -54,3 +54,5 @@ app/.venv/bin/python docs/v2/audit/verify_real.py "$DEMO_PATH" "$REPORT_PATH"
 在同一原片上交错测量六次 scan，v1.3.0 和 640d41d 的 229,234 行 command、七列字段、播放时间、最后 tick 均一致。分块版进程峰值 RSS 中位数由 322.9 MiB 降至 245.9 MiB，扫描中位时间由 0.283 秒增至 0.314 秒。Mirage 单模块缓存另核对 60,445 条命令、10 人、10 条全部阶段回合和 579,700 行武器状态。临时移出实验库 rounds 分片后精确报缺，恢复后通过。
 
 首轮 2.0.0-alpha.1 两个平台包各 509 个清单文件均通过完整 SHA-256、CRC、文件大小、入口静态资源及缺失文件核验。Mac 开发包在新目录独立解压，实际运行安装、生产构建、DEV-MAC.command 启动和本机 8765 服务。通过 HTTP 上传 Nuke，报告 succeeded，分项独立复算 140 个 Rating 值通过，退出服务成功。两平台源码包不同修订须重新验清单。Windows CPython 3.12、x64、仅二进制的依赖求解结果与锁文件 44 项完全一致，PyPI 逐项检索均有未撤回且兼容该平台的 wheel。真实 Windows 启动、显卡与系统缩放仍待用户环境验证。
+
+用正式 CLI 再次分析完整的第三场录像，启用 basic_stats 与 player_ability；按 SteamID 将全场输出与十条人工核对的全图参考分对齐。独立重算两模型的 MAE、RMSE、Pearson、Spearman、误差 ≤0.05 与 ≤0.10 的占比，与次要分析报告逐项一致。Lab Rating 3 的 MAE 0.14125、Spearman 0.82067，Rating 2 估算的 MAE 0.12184、Spearman 0.62614。此为单图的描述性比较。对同一份报告，按原生冻结结束 tick 读取装备字段、存活和阵营，核对 230 个个人装备值、46 个团队合计与回放定位 tick，均匹配。[比赛地图与官方 Both 表](https://www.hltv.org/stats/matches/mapstatsid/164693/navi-javelins-vs-9-pandas-fearless)
