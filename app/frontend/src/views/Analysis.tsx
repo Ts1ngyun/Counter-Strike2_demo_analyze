@@ -8,6 +8,7 @@ import {L, useI18n} from '../i18n';
 import {RoundCoverageNote, AbilityPanels, Awards, RatingBadge, RoundLabel, roundCode, SideSwitch, type Side, sideNum} from '../components/analysis';
 import {MetricStat} from '../components/metrics';
 import RatingLab from './RatingLab';
+import OpeningReview from './OpeningReview';
 import Heatmap from '../components/Heatmap';
 import FirstShotFinding from './FirstShotFinding';
 import MatchHighlights from './MatchHighlights';
@@ -268,6 +269,8 @@ export default function Analysis({
         <section className="ledger-section" id="section-overview" ref={el => {refs.current.overview = el;}}>
           <div className="section-title"><div><span className="section-no">01</span><h2>{t('analysis.basic')}</h2><p>{scopeMode === 'round' ? L('基础统计只显示所选回合。','Core stats show the selected round.',lang) : L('本场表现概览。','A quick read of this match.',lang)}</p></div><span className="section-meta">{scopeMode === 'round' ? <RoundLabel round={selectedRound} lang={lang} compact /> : L('全部回合','all rounds',lang)}</span></div>
           {scopeMode === 'round' && <p className="muted">{L('基础统计、热力图和对局明细按所选回合筛选。能力、瞄准、射击、闪光汇总和奖项采用整场所选阵营。','Core stats, the heatmap and match details use the selected round. Ability, aim, shooting, flash summaries and awards use the selected side across the match.',lang)}</p>}
+          <OpeningReview key={[active,current,side,scopeMode,round].join('/')} result={result} player={String(current)} side={side} round={scopeMode==='round'?round:undefined}
+            onReplay={focus=>onReplay(focus,active)} onRerun={onRerun}/>
           {scopeMode === 'round' && roundLoading && <p className="muted"><Spinner label={t('common.loading')} /></p>}
           {roundError && <Callout tone="danger" title={L('单回合读取失败','Round stats failed',lang)}>{roundError}</Callout>}
           {scopeMode === 'round' && roundLoading ? <div className="core-skeleton" role="status" aria-live="polite"><Spinner label={t('common.loading')} /></div> : <div className="core-grid">{coreMetrics.map((m: Metric) => <MetricStat key={m.metric_id + JSON.stringify(m.scope)} metric={m} lang={lang} peers={corePeers(m)} onEvidence={m.damage_sample || (scopeMode === 'round' && m.metric_id === 'kast_local') ? () => openEvidence('basic_stats', m) : undefined} />)}</div>}
