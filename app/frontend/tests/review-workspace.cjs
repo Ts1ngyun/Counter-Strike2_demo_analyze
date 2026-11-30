@@ -35,7 +35,7 @@ async function verify() {
     assert.ok(await page.locator('.section-rail button').count()>1);
 
     await page.locator('.station-bar nav button').nth(3).click();
-    await page.locator('.replay-tabs button').last().click();
+    await page.locator('.replay-tabs [data-panel="3d"]').click();
     await page.locator('.replay3d-view canvas').waitFor();
     await page.waitForFunction(()=>new URLSearchParams(location.search).get('panel')==='3d');
     const tick = new URL(page.url()).searchParams.get('tick');

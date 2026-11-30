@@ -3,17 +3,19 @@ import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {ActorKit} from './actors';
 import {ReplayEffects} from './effects';
 import {WallIndex} from './walls';
-import type {Bounds, CameraMode, ProjectileTrack, Scene, ScenePlayer, SpatialEvent} from './scene';
+import type {Bounds, CameraAnchor, CameraMode, ProjectileTrack, Scene, ScenePlayer, SpatialEvent} from './scene';
 
 type Actor = ReturnType<ActorKit['make']> & {button: HTMLButtonElement; name: HTMLSpanElement; player: ScenePlayer};
 type Snapshot = {
-  scene: Scene; selected: string; mode: CameraMode; names: boolean;
+  scene: Scene; selected: string; mode: CameraMode; names: boolean; anchor: CameraAnchor | null;
   events: SpatialEvent[]; tracks: ProjectileTrack[]; windowTicks: number;
 };
 const world = (p: ScenePlayer) => new T.Vector3(p.position.x,p.position.z,-p.position.y);
 const radians = T.MathUtils.degToRad;
 const orbitVector = new T.Vector3(.42, 1.08, 1).normalize();
+const tacticalVector = new T.Vector3(0,1,.001).normalize();
 const orbitFov = 41;
+export type SceneQuality = 'low'|'medium'|'high';
 
 export class ReplayStage {
   readonly canvas = document.createElement('canvas');
@@ -76,7 +78,7 @@ export class ReplayStage {
     this.width = Math.max(1,this.host.clientWidth); this.height = Math.max(1,this.host.clientHeight);
     this.camera.aspect = this.width / this.height;
     this.camera.updateProjectionMatrix(); this.renderer.setSize(this.width,this.height,false);
-    if (this.current && this.current.mode === 'overview' && !this.overviewTouched) this.fit(this.current.scene.bounds);
+    if (this.current && ['overview','tactical'].includes(this.current.mode) && !this.overviewTouched) this.fit(this.current.scene.bounds);
     this.invalidate();
   };
   private touchCamera = () => {this.overviewTouched = true;};
@@ -93,6 +95,15 @@ export class ReplayStage {
       this.positionLabels();
     });
   };
+
+  setQuality(quality: SceneQuality) {
+    const device = window.devicePixelRatio || 1;
+    const ratio = quality === 'low' ? Math.min(.85, device) : quality === 'high'
+      ? Math.min(2.25, Math.max(1.5, device)) : Math.min(1.5, device);
+    if (ratio !== this.renderer.getPixelRatio()) this.renderer.setPixelRatio(ratio);
+    this.host.dataset.pixelRatio = String(ratio);
+    this.invalidate();
+  }
 
   setMap(layer: T.Group | null) {
     if (this.layer === layer) {this.invalidate(); return;}
@@ -135,15 +146,16 @@ export class ReplayStage {
     this.host.dataset.projectiles = String(count);
     this.host.dataset.spatialEvents = String(s.events.length);
     this.grid.position.y = s.scene.bounds.min.z - 20;
-    const cameraKey = [s.scene.map.name,mode,mode === 'overview' ? '' : s.selected].join('|');
+    const cameraKey = [s.scene.map.name,mode,s.anchor?.key ?? (mode === 'follow' || mode === 'pov' ? s.selected : '')].join('|');
     const reset = this.lastCameraKey !== cameraKey;
     this.lastCameraKey = cameraKey;
     this.controls.enabled = mode !== 'pov';
-    this.controls.enablePan = mode === 'overview';
+    this.controls.enablePan = mode === 'overview' || mode === 'tactical';
     this.grid.visible = mode !== 'pov';
     const fov = mode === 'pov' ? 74 : orbitFov;
     if (this.camera.fov !== fov) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); }
-    if (mode === 'overview' && reset) this.fit(s.scene.bounds);
+    if ((mode === 'overview' || mode === 'tactical') && reset) this.fit(s.scene.bounds);
+    if (s.anchor) this.observe(s.anchor,reset);
     if (focus && mode === 'follow') this.follow(focus,reset);
     if (focus && mode === 'pov') this.pointOfView(focus);
     this.invalidate();
@@ -153,17 +165,32 @@ export class ReplayStage {
     const center = new T.Vector3((b.min.x+b.max.x)/2,(b.min.z+b.max.z)/2,-(b.min.y+b.max.y)/2);
     // Solve the perspective frustum inequalities for all eight corners; the fit stays
     // anchored to match bounds even when individual players die, spawn or disappear.
-    const right = new T.Vector3().crossVectors(new T.Vector3(0,1,0),orbitVector).normalize();
-    const up = new T.Vector3().crossVectors(orbitVector,right).normalize();
+    const direction = this.current?.mode === 'tactical' ? tacticalVector : orbitVector;
+    const right = new T.Vector3().crossVectors(new T.Vector3(0,1,0),direction).normalize();
+    const up = new T.Vector3().crossVectors(direction,right).normalize();
     const tan = Math.tan(radians(orbitFov)/2);
     let distance = 280;
     for (const x of [b.min.x,b.max.x]) for (const y of [b.min.y,b.max.y]) for (const z of [b.min.z,b.max.z+72]) {
       const v = new T.Vector3(x,z,-y).sub(center);
-      distance = Math.max(distance,v.dot(orbitVector) + Math.max(Math.abs(v.dot(right))/(tan*this.camera.aspect),Math.abs(v.dot(up))/tan));
+      distance = Math.max(distance,v.dot(direction) + Math.max(Math.abs(v.dot(right))/(tan*this.camera.aspect),Math.abs(v.dot(up))/tan));
     }
     this.controls.target.copy(center);
-    this.camera.position.copy(center).addScaledVector(orbitVector,distance*1.06);
+    this.camera.position.copy(center).addScaledVector(direction,distance*1.06);
     this.controls.update(); this.overviewTouched = false;
+  }
+
+  private observe(anchor:CameraAnchor, reset:boolean) {
+    const p = anchor.position;
+    const center = new T.Vector3(p.x,p.z+24,-p.y);
+    if (reset) {
+      const distance = anchor.span / (Math.tan(radians(orbitFov)/2)*Math.min(1,this.camera.aspect));
+      this.controls.target.copy(center);
+      this.camera.position.copy(center).addScaledVector(orbitVector,Math.max(320,distance*.6));
+    } else {
+      const delta = center.clone().sub(this.followAnchor);
+      this.controls.target.add(delta); this.camera.position.add(delta);
+    }
+    this.followAnchor.copy(center); this.controls.update();
   }
 
   private follow(p: ScenePlayer, reset: boolean) {

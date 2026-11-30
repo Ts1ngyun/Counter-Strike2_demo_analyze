@@ -1,5 +1,13 @@
-import React, {useEffect, useMemo, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import './Replay.css';
+import './replay/workbench.css';
+import {TacticalLayers, useTacticalLayers} from './replay/TacticalLayers';
+import TacticalOverlay from './replay/TacticalOverlay';
+import ReplayInspector from './replay/ReplayInspector';
+import RoundScore from './replay/RoundScore';
+import {cameraModes, playbackSpeeds, readReplayResume, saveReplayResume, type ReplayResume} from './replay/replayResume';
+import {unpackFrames} from './replay/frames';
+import type {CameraMode} from './components/replay3d/scene';
 import ReplayTimeline from './replay/ReplayTimeline';
 import ReplayRecovery from './replay/ReplayRecovery';
 import MapAnalysis from './MapAnalysis';
@@ -71,8 +79,19 @@ export function Replay({syncRoute=true, onInteract, obscured, jobId, focus, pane
   const [round, setRound] = useState('');
   const [tick, setTick] = useState(0);
   const [playing, setPlaying] = useState(false);
+  const [graphicsLost,setGraphicsLost] = useState(false);
+  const graphicsIssue = useCallback((failed:boolean)=>{
+    setGraphicsLost(failed); if(failed) setPlaying(false);
+  },[]);
   useEffect(() => { if (obscured) setPlaying(false); }, [obscured]);
-  const [speed, setSpeed] = useState(1);
+  const [resume] = useState(() => readReplayResume(jobId));
+  const [speed, setSpeed] = useState(resume?.speed ?? 1);
+  const [camera, setCamera] = useState<CameraMode>(() => {
+    const query = new URLSearchParams(location.search).get('camera') as CameraMode;
+    return cameraModes.includes(query) ? query : resume?.camera ?? 'overview';
+  });
+  const lastPosition = useRef<Omit<ReplayResume, 'updatedAt'> | null>(null);
+  const lastSavedTime = useRef(0);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [selected, setSelected] = useState('');
@@ -82,7 +101,13 @@ export function Replay({syncRoute=true, onInteract, obscured, jobId, focus, pane
   const [lines, setLines] = useState<Point[][]>([]);
   const [drawing, setDrawing] = useState(false);
   const [drawActive, setDrawActive] = useState(false);
-  const [showNames, setShowNames] = useState(true);
+  const tactics = useTacticalLayers();
+  const layers = tactics.layers;
+  const [layerPreference,setLayerPreference] = useState<{wide?:boolean;narrow?:boolean}>({});
+  const layersVisible = !is3d && (layerPreference[space] ?? wide);
+  const [zoom,setZoom] = useState(1);
+  const [notebookOpen,setNotebookOpen] = useState(false);
+  const needTrajectories = is3d || layers.has('trajectory');
   const [eventFilters, setEventFilters] = useState({plan:'', scene:''});
   const filterView = is3d ? 'scene' : 'plan';
   const eventFilter = eventFilters[filterView];
@@ -125,15 +150,18 @@ export function Replay({syncRoute=true, onInteract, obscured, jobId, focus, pane
     loadedRound.current = ''; clip.current = null;
     setCalibrationNotice(null); setCalibration(null);
     setMeta(null); setData(null); setRound(''); setError(''); setPlaying(false); setLines([]); setMapMode('radar'); setFloor('all'); setTrash([]); setBookmarks([]); setBookmarkError(''); setSelected(focus?.player_id || '');
+    const initial = focus ?? (resume && {round_id: resume.round, tick: resume.tick, player_id: resume.player});
+    if (!focus && resume && !new URLSearchParams(location.search).has('panel') && panel === '2d') onPanel(resume.panel);
+    setSelected(initial?.player_id || '');
     const evidenceOnly = !!focus?.evidence && !focus?.round_id;
-    pendingTick.current = evidenceOnly ? null : (focus?.tick ?? null);
+    pendingTick.current = evidenceOnly ? null : (initial?.tick ?? null);
     Promise.all([request(base + '/meta'), request(base + '/bookmarks')]).then(([m, b]) => {
       if (cancelled) return;
       setMeta(m); setBookmarks(b.bookmarks || []); setTrash(b.trash || []);
       if (evidenceOnly) { setSelected(focus?.player_id || ''); return; }
-      const target = roundForFocus(m.rounds, focus);
+      const target = roundForFocus(m.rounds, initial ?? undefined);
       setRound(target?.round_id || '');
-      setTick(focus?.tick ?? target?.live_tick ?? target?.start_tick ?? 0);
+      setTick(initial?.tick ?? target?.live_tick ?? target?.start_tick ?? 0);
       try {
         const c = JSON.parse(localStorage.getItem('cs2-replay-map:' + m.map_name) || 'null');
         if (c && c.image?.startsWith('data:image/') && validCalibration(c)) { setCalibration(c); setMapMode('custom'); } else setCalibration(null);
@@ -171,11 +199,11 @@ export function Replay({syncRoute=true, onInteract, obscured, jobId, focus, pane
       u.set('view', 'replay'); u.set('job', jobId); u.set('tick', String(tick));
       if (round) u.set('round', round); else u.delete('round');
       if (selected) u.set('player', selected); else u.delete('player');
-      if (panel !== '3d') u.delete('camera');
+      if (panel === '3d') u.set('camera', camera); else u.delete('camera');
       if (panel && panel !== '2d') u.set('panel', panel); else u.delete('panel');
       window.history.replaceState(null, '', window.location.pathname + (u.toString() ? '?' + u.toString() : ''));
     } catch {}
-  }, [meta, jobId, tick, round, playing, selected, panel, focus, syncRoute, detailFilters.roundId, detailFilters.side, detailTab]);
+  }, [meta, jobId, tick, round, playing, selected, panel, camera, focus, syncRoute, detailFilters.roundId, detailFilters.side, detailTab]);
 
   useEffect(() => {
     if (!round || !meta || meta.recovery) return;
@@ -185,12 +213,11 @@ export function Replay({syncRoute=true, onInteract, obscured, jobId, focus, pane
     setBusy(true); setPlaying(false); setData(null); setExact(null); setError('');
     clip.current = null;
     if (changingRound) setLines([]);
-    const query = new URLSearchParams({round_id: round});
-    if (is3d) query.set('scene', '3d');
+    const query = new URLSearchParams({round_id: round, scene: '3d', compact: 'true'});
     request(base + '/frames?' + query, {signal:controller.signal}).then(d => {
       if (controller.signal.aborted) return;
       loadedRound.current = key;
-      setData(d);
+      setData({...unpackFrames(d), round_id: round});
       if (changingRound) {
         const r = meta.rounds.find((x: Obj) => x.round_id === round);
         setTick(Math.max(d.start, Math.min(d.end, pendingTick.current ?? r?.live_tick ?? d.start)));
@@ -199,17 +226,17 @@ export function Replay({syncRoute=true, onInteract, obscured, jobId, focus, pane
     }).catch(e => { if (!controller.signal.aborted) setError(e.message); })
       .finally(() => { if (!controller.signal.aborted) setBusy(false); });
     return () => controller.abort();
-  }, [jobId, round, meta, is3d]);
+  }, [jobId, round, meta]);
 
   const projectileKey = jobId + '/' + round;
   useEffect(() => {
-    if (!is3d || !round || !meta || meta.recovery) return;
+    if (!needTrajectories || !round || !meta || meta.recovery || grenades?.key === projectileKey) return;
     const controller = new AbortController();
     request(base + '/projectiles?round_id=' + encodeURIComponent(round), {signal:controller.signal})
       .then(value => { if (!controller.signal.aborted) setGrenades({key:projectileKey, value}); })
       .catch(() => { if (!controller.signal.aborted) setGrenades({key:projectileKey, value:{status:'unavailable', reason:'fetch_failed', tracks:[]}}); });
     return () => controller.abort();
-  }, [base, projectileKey, round, is3d, meta]);
+  }, [base, projectileKey, round, needTrajectories, meta, grenades?.key]);
 
   useEffect(() => {
     if (!playing || !data?.tick_seconds) return;
@@ -237,12 +264,27 @@ export function Replay({syncRoute=true, onInteract, obscured, jobId, focus, pane
     if (playing || !data || tick < data.start || tick > data.end) return;
     const controller = new AbortController();
     const timer = setTimeout(() => {
-      const suffix = is3d ? '&scene=3d' : '';
+      const suffix = '&scene=3d&compact=true&states_only=true';
       request(base + `/frames?round_id=${encodeURIComponent(round)}&start=${tick}&end=${tick}&step=1` + suffix, {signal: controller.signal})
-        .then(d => { if (!controller.signal.aborted) setExact({tick, round, states: d.states}); }).catch(() => {});
+        .then(d => { if (!controller.signal.aborted) setExact({tick, round, states: unpackFrames(d).states}); }).catch(() => {});
     }, 160);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [tick, playing, data, round, jobId, is3d]);
+  }, [tick, playing, data, round, jobId]);
+
+  useEffect(() => {
+    if (!syncRoute || obscured || !data || data.round_id !== round || busy || (panel !== '2d' && panel !== '3d')) return;
+    lastPosition.current = {jobId, round, tick, player: selected, speed, panel, camera};
+    const now = performance.now();
+    if (!playing || now - lastSavedTime.current >= 1000) {
+      saveReplayResume(lastPosition.current);
+      lastSavedTime.current = now;
+    }
+  }, [jobId, syncRoute, obscured, data, round, busy, tick, selected, speed, panel, camera, playing]);
+  useEffect(() => {
+    const flush = () => { if (lastPosition.current) saveReplayResume(lastPosition.current); };
+    window.addEventListener('pagehide', flush);
+    return () => window.removeEventListener('pagehide', flush);
+  }, []);
 
   const frames = useMemo(() => { const map = new Map<number, Obj[]>(); for (const s of data?.states || []) { if (!map.has(s.tick)) map.set(s.tick, []); map.get(s.tick)!.push(s); } return map; }, [data]);
   const ticks = useMemo(() => Array.from(frames.keys()).sort((a, b) => a - b), [frames]);
@@ -264,19 +306,32 @@ export function Replay({syncRoute=true, onInteract, obscured, jobId, focus, pane
   const world = {xMin: b ? (b.x_min + b.x_max - worldSize) / 2 : -2500, xMax: b ? (b.x_min + b.x_max + worldSize) / 2 : 2500, yMin: b ? (b.y_min + b.y_max - worldSize) / 2 : -2500, yMax: b ? (b.y_min + b.y_max + worldSize) / 2 : 2500};
   const bounds = useCustom ? calibration! : useRadar ? {xMin: radar.pos_x, xMax: radar.pos_x + 1024 * radar.scale, yMin: radar.pos_y - 1024 * radar.scale, yMax: radar.pos_y} : world;
   const splitZ = useCustom ? calibration?.splitZ : useRadar && radar.verticalsections?.lower ? Number(radar.verticalsections.lower.AltitudeMax) : undefined;
-  const imageUrl = useCustom ? calibration!.image : useRadar ? `/maps/${meta?.map_name}.png` : null;
-  const project = (x: number, y: number): Point => ({x: 32 + (x - bounds.xMin) / (bounds.xMax - bounds.xMin) * 960, y: 32 + (bounds.yMax - y) / (bounds.yMax - bounds.yMin) * 960});
-  const visible = (s: Obj) => !finite(splitZ) || floor === 'all' || (floor === 'lower' ? s.Z < splitZ : s.Z >= splitZ);
-  const jump = (n: number) => { clip.current = null; setPlaying(false); setTick(Math.max(data?.start ?? 0, Math.min(data?.end ?? n, n))); };
+  const imageUrl = useCustom ? calibration!.image : useRadar ? `/maps/${meta?.map_name}${floor === 'lower' && finite(splitZ) ? '_lower' : ''}.png` : null;
+  const project = useCallback((x: number, y: number): Point => ({
+    x: 32 + (x - bounds.xMin) / (bounds.xMax - bounds.xMin) * 960,
+    y: 32 + (bounds.yMax - y) / (bounds.yMax - bounds.yMin) * 960,
+  }), [bounds.xMin,bounds.xMax,bounds.yMin,bounds.yMax]);
+  const onFloor = useCallback((z: unknown) => !finite(splitZ) || floor === 'all' ||
+    (finite(z) && (floor === 'lower' ? z < splitZ : z >= splitZ)), [splitZ,floor]);
+  const activePosition = players.find((s:Obj) => s.player_id === selected && finite(s.X) && finite(s.Y) && onFloor(s.Z));
+  const center = activePosition ? project(activePosition.X,activePosition.Y) : {x:512,y:512};
+  const sideSize = 1024 / zoom;
+  const clampOrigin = (n:number) => Math.max(0, Math.min(1024-sideSize, n-sideSize/2));
+  const viewBox = [clampOrigin(center.x),clampOrigin(center.y),sideSize,sideSize].join(' ');
+  const jump = useCallback((n: number) => {
+    if (!Number.isFinite(n)) return;
+    clip.current = null; setPlaying(false);
+    setTick(Math.max(data?.start ?? 0, Math.min(data?.end ?? n, Math.round(n))));
+  }, [data?.start,data?.end]);
   const togglePlayback = () => {
-    if (!data?.tick_seconds) return;
+    if (!data?.tick_seconds || is3d && graphicsLost) return;
     clip.current = null;
     if (!playing && tick >= data.end) setTick(data.start);
     setPlaying(!playing);
   };
   const selectPlayer = (id: string) => { setSelected(id); onSelectPlayer?.(id); };
   const watchMoment = (event: Obj) => {
-    if (!data?.tick_seconds) return;
+    if (!data?.tick_seconds || is3d && graphicsLost) return;
     const seconds = data.tick_seconds;
     const actor = event.attacker_steamid || event.user_steamid;
     if (actor && actor !== '0' && meta?.players.some((person: Obj) => person.player_id === actor)) selectPlayer(actor);
@@ -343,8 +398,8 @@ export function Replay({syncRoute=true, onInteract, obscured, jobId, focus, pane
   };
   const events = useMemo(() => (data?.events || []).filter((e: Obj) => !eventFilter || e.event_name === eventFilter), [data, eventFilter]);
   const deaths = useMemo(() => (data?.events || []).filter((event: Obj) => event.event_name === 'player_death'), [data]);
-  const trackEvents = useMemo(() => is3d && !eventFilter ? events.filter((e: Obj) => e.event_name !== 'weapon_fire') : events, [events, is3d, eventFilter]);
-  const currentEvents = (data?.events || []).filter((e: Obj) => e.tick <= tick && e.tick >= tick - (data?.tick_seconds ? 2 / data.tick_seconds : 128)).slice(-10);
+  const trackEvents = useMemo(() => !eventFilter ? events.filter((e: Obj) => e.event_name !== 'weapon_fire') : events, [events, is3d, eventFilter]);
+  const currentEvents = (data?.events || []).filter((e: Obj) => e.tick <= tick && e.tick >= tick - (data?.tick_seconds ? 2 / data.tick_seconds : 0));
   const time = data?.tick_seconds ? ((tick - data.start) * data.tick_seconds).toFixed(2) + (lang === 'zh' ? ' 秒' : ' s') : L('时间尺度未知', 'time scale unknown', lang);
   const inventory = result?.demo?.event_inventory;
   const unextractedBombEvents = ['bomb_dropped','bomb_pickup'].some(name => inventory?.available?.includes(name) && !inventory?.requested?.includes(name));
@@ -397,10 +452,10 @@ export function Replay({syncRoute=true, onInteract, obscured, jobId, focus, pane
     request(`/jobs/${encodeURIComponent(jobId)}/evidence-item/${encodeURIComponent(focus.module)}/${encodeURIComponent(focus.evidence)}`, {signal: controller.signal})
       .then(d => {
         setEvidenceDetail(d);
-        const at = focus.tick;
-        const clip = d.evidence?.trade_clip;
-        const restoreClip = clip && finite(at) && focus.round_id === d.context?.round_id && [clip.death_tick, clip.trade_tick].includes(at);
-        const target = restoreClip ? at : d.context?.tick;
+        // A saved URL may keep an open evidence inspector while the viewer scrubs
+        // elsewhere. Only an evidence-only link needs to resolve its playback position.
+        if (focus.round_id && finite(focus.tick)) return;
+        const target = d.context?.tick;
         if (d.context?.player_id) { setSelected(d.context.player_id); onSelectPlayer?.(d.context.player_id); }
         if (d.context?.round_id) { pendingTick.current = finite(target) ? target : null; setRound(d.context.round_id); }
         if (finite(target)) { setTick(target); setPlaying(false); }
@@ -488,14 +543,14 @@ export function Replay({syncRoute=true, onInteract, obscured, jobId, focus, pane
 
   const detailPlayer = selected || result?.players[0]?.player_id || '';
   return <section ref={workspace} className="replay-workspace" onPointerDownCapture={onInteract} onFocusCapture={onInteract}>
-    <header className="page-head replay-head"><div className="page-head-row"><div className="page-title-block"><span className="eyebrow"><span className="head-index">04</span>{t('replay.eyebrow')}</span><h1 className="page-title">{t('replay.title')}<span className="page-title-en">ROUND REPLAY</span></h1><p className="page-lede">{L('按回合查看位置、事件与地图；播放、定位和玩家状态都在这里。', 'Review positions, events and the map by round; playback, seeking and player state stay together.', lang)}</p></div><div className="head-facts"><div className="head-fact"><b>{meta?.map_name || '—'}</b><span>{t('common.map')}</span></div><div className="head-fact"><b>{meta?.rounds?.length ?? '—'}</b><span>{t('common.rounds')}</span></div><div className="head-fact"><b>{meta?.players?.length ?? '—'}</b><span>{t('common.players')}</span></div></div></div></header>
-    <nav className="replay-tabs" aria-label={t('replay.panel')}>
-      <button type="button" aria-pressed={panel === '2d'} className={panel === '2d' ? 'active' : ''} onClick={() => onPanel('2d')}>{t('replay.2d')}</button>
-      <button type="button" aria-pressed={panel === 'highlights'} className={panel === 'highlights' ? 'active' : ''} onClick={() => { setPlaying(false); onPanel('highlights'); }}>{L('对局明细','Match details',lang)}</button>
-      <button type="button" aria-pressed={panel === 'spatial'} className={panel === 'spatial' ? 'active' : ''} onClick={() => { setPlaying(false); onPanel('spatial'); }}>{t('replay.spatial')}</button>
-      <button type="button" aria-pressed={panel === '3d'} className={panel === '3d' ? 'active' : ''} onClick={() => { setDrawActive(false); setDrawing(false); onPanel('3d'); }}>{t('replay.3d')}<small className="replay-na">{L('实验', 'Experimental', lang)}</small></button>
-      <span className="replay-tab-note">{panel === '3d' ? L('三维场景', '3D scene', lang) : L('证据按需展开', 'Evidence on demand', lang)}</span>
-    </nav>
+    <header className="replay-workbench-head"><h1>{L('回放中心','Replay center',lang)}</h1>
+      <nav className="replay-tabs" aria-label={t('replay.panel')}>
+        <button data-panel="2d" aria-pressed={panel==='2d'} onClick={()=>onPanel('2d')}><Icon name="map"/>{L('2D 战术回放','2D tactical replay',lang)}</button>
+        <button data-panel="3d" aria-pressed={is3d} onClick={()=>{setDrawing(false);setDrawActive(false);onPanel('3d');}}><Icon name="stack"/>{L('3D 场景回放','3D scene replay',lang)}</button>
+        <button data-panel="spatial" aria-pressed={panel==='spatial'} onClick={()=>{setPlaying(false);onPanel('spatial');}}>{t('replay.spatial')}</button>
+        <button data-panel="highlights" aria-pressed={panel==='highlights'} onClick={()=>{setPlaying(false);onPanel('highlights');}}>{L('对局明细','Match details',lang)}</button>
+      </nav>
+    </header>
     {error && <div role="alert" className="alert error">{error} <button onClick={() => setRetry(v => v + 1)}>{t('common.retry')}</button></div>}
     {message && <div role="status" className="notice">{message}<button type="button" onClick={() => setMessage('')}>{t('common.close')}</button></div>}
     {meta?.recovery && panel !== 'highlights' ? <ReplayRecovery key={jobId} jobId={jobId} digest={meta.demo_hash} config={result?.config} sourceAvailable={meta.recovery.source_available}
@@ -514,66 +569,74 @@ export function Replay({syncRoute=true, onInteract, obscured, jobId, focus, pane
         onReplay={f => onOpenJob?.(jobId, f)} onRerun={detailFilters.onRerun}/>
     </div> : panel === 'spatial' ? <div className="replay-spatial"><MapAnalysis jobId={jobId} result={result || null} onReplay={(f, j) => { if (j && onOpenJob) { onOpenJob(j, {tick: f.tick, round_id: f.round_id, player_id: f.player_id}); return; } onPanel('2d'); if (f.round_id) { if (f.round_id !== round) pendingTick.current = f.tick; setRound(f.round_id); } if (finite(f.tick)) { setTick(f.tick); setPlaying(false); } if (f.player_id) setSelected(f.player_id); }} /></div> : <>
       {!meta ? !error && <p className="muted"><Icon name="refresh" size={14} /> {L('正在读取回放信息…', 'Loading replay…', lang)}</p> : <>
-        <div className={is3d ? 'replay-theater' : undefined} ref={theater.host}
+        <div className="replay-theater workbench" ref={theater.host}
           onKeyDown={e => {
-            if (!is3d || e.defaultPrevented || e.target instanceof HTMLElement && e.target.tagName !== 'CANVAS') return;
+            if (e.defaultPrevented || (e.target instanceof Element && e.target.closest('input,select,textarea,button,summary,[role="button"]'))) return;
             if (e.altKey || e.ctrlKey || e.metaKey) return;
             if (e.key === ' ') { e.preventDefault(); if (!e.repeat) togglePlayback(); }
             if (e.key === ',' || e.key === '.') { e.preventDefault(); jump(tick + (e.key === '.' ? 1 : -1)); }
           }}>
-        <div className="replay-controls">
+        <RoundScore round={eventRound} map={meta.map_name} tick={tick} lang={lang}/>
+        <div className="replay-controls bench-toolbar">
           <label>{L('回放回合','Round',lang)}<select value={round} onChange={e => { pendingTick.current = null; setRound(e.target.value); setFloor('all'); }}>{meta.rounds.map((r: Obj) => <option key={r.round_id} value={r.round_id}>{roundCode(r)} · {roundWinner(r, lang)}</option>)}</select></label>
           <label>{L('关注玩家','Player',lang)}<select value={selected} onChange={e => { setSelected(e.target.value); onSelectPlayer?.(e.target.value); }}><option value="">{L('全部玩家','All players',lang)}</option>{meta.players.map((p: Obj) => <option key={p.player_id} value={p.player_id}>{p.name}</option>)}</select></label>
-          {is3d && document.fullscreenEnabled && <button className="replay-theater-toggle" type="button" aria-pressed={theater.active} onClick={theater.toggle}><Icon name="monitor" size={16}/>{theater.active ? L('退出全屏','Exit fullscreen',lang) : L('全屏观看','Fullscreen',lang)}</button>}
-          {is3d && theater.failed && <span role="status">{L('浏览器未能切换全屏。','The browser could not switch fullscreen.',lang)}</span>}
+          {document.fullscreenEnabled && <button className="replay-theater-toggle" type="button" aria-pressed={theater.active} onClick={theater.toggle}><Icon name="monitor" size={16}/>{theater.active ? L('退出全屏','Exit fullscreen',lang) : L('全屏观看','Fullscreen',lang)}</button>}
+          {theater.failed && <span role="status">{L('浏览器未能切换全屏。','The browser could not switch fullscreen.',lang)}</span>}
           {panel !== '3d' && <><label>{L('地图显示','Map',lang)}<select value={mapMode} onChange={e => { setMapMode(e.target.value); setFloor('all'); }}><option value="radar" disabled={!radarAvailable}>{L('离线雷达底图','Offline radar',lang)}</option><option value="world">{L('世界坐标','World coordinates',lang)}</option><option value="custom" disabled={!calibration}>{L('本地导入底图','Local image',lang)}</option></select></label>
           {finite(splitZ) && <label>{t('replay.floor')}<select value={floor} onChange={e => setFloor(e.target.value)}><option value="all">{L('全部','All',lang)}</option><option value="upper">{L('上层','Upper',lang)}</option><option value="lower">{L('下层','Lower',lang)}</option></select></label>}
-          <label className="replay-check"><input type="checkbox" checked={showNames} onChange={e => setShowNames(e.target.checked)} />{L('玩家名称','Names',lang)}</label>
-          <button type="button" aria-controls="replay-roster" aria-expanded={rosterVisible}
-            onClick={() => setRosterPreference(prev => ({...prev, [space]: !rosterVisible}))}>
-            {L('玩家状态','Player states',lang)}
-          </button></>}
+          <label>{L('地图缩放','Map zoom',lang)}<select value={zoom} onChange={e=>setZoom(Number(e.target.value))}>{[1,1.5,2,3].map(n=><option key={n} value={n}>{n}×</option>)}</select></label>
+          <button type="button" aria-controls="layer-panel" aria-expanded={layersVisible}
+            onClick={()=>setLayerPreference(prev=>({...prev,[space]:!layersVisible}))}><Icon name="filter" size={14}/>{L('图层','Layers',lang)}</button></>}
+          <button type="button" aria-controls="observer-panel" aria-expanded={rosterVisible}
+            onClick={()=>setRosterPreference(prev=>({...prev,[space]:!rosterVisible}))}><Icon name="list" size={14}/>{L('观察面板','Inspector',lang)}</button>
         </div>
         {panel !== '3d' && <details className="replay-source-note"><summary>{L('地图来源与版本','Map source and version',lang)}</summary>{useRadar ? <p className="replay-source">{L('离线雷达：Awpy-data / Valve · 资源版本 1.41.9.2，demo patch ','Radar: Awpy-data / Valve · asset 1.41.9.2, demo patch ',lang)}{meta.patch_version || L('未知','unknown',lang)}。{L('版本匹配尚未验证，布局仅作参考；不用于遮挡判定。','Asset/demo versions are not verified; layout is reference only and cannot determine occlusion.',lang)}</p> : <p className="replay-source">{useCustom ? L('自定义本地校准底图','Local calibrated image',lang) : L('世界坐标图：真实 X / Y 位置，不含地图墙体和遮挡。','World coordinates: real X/Y, no walls or occlusion.',lang)} · {finite(splitZ) ? L('楼层按 Z 分界显示','floor split by Z',lang) : L('没有楼层校准，显示全部高度','no floor calibration; all heights',lang)}</p>}</details>}
-        <div className={panel === '3d' ? 'replay-layout replay-layout-3d' : 'replay-layout' + (wide && rosterVisible ? ' with-roster' : '')}>
+        <div className="bench-grid" data-layers={layersVisible} data-inspector={rosterVisible}>
+          {layersVisible && <div id="layer-panel"><TacticalLayers controls={tactics} lang={lang}/></div>}
           <div className="replay-stage">
-            <div className="replay-transport"><button type="button" disabled={!data?.tick_seconds} onClick={togglePlayback} aria-label={playing ? t('replay.pause') : t('replay.play')}>{playing ? 'Ⅱ ' + t('replay.pause') : '▶ ' + t('replay.play')}</button><button type="button" disabled={!data} onClick={() => jump(tick - 1)}>−1</button><button type="button" disabled={!data} onClick={() => jump(tick + 1)}>+1</button><label>{t('replay.speed')}<select value={speed} onChange={e => setSpeed(Number(e.target.value))}>{[.25,.5,1,2,4].map(x => <option key={x} value={x}>{x}×</option>)}</select></label><label>{L('定位时间步','Tick',lang)}<input type="number" min={data?.start} max={data?.end} value={tick} onChange={e => jump(Number(e.target.value))} /></label><span>{time}</span></div>
-            <ReplayTimeline key={jobId + round} label={L('回放时间轴','Replay timeline',lang)} disabled={!data} start={data?.start ?? tick} end={data?.end ?? tick} tick={tick} tickSeconds={data?.tick_seconds} onSeek={jump} />
-            <div className="replay-event-track" aria-label={L('回合事件标记','Round event markers',lang)}>{trackEvents.map((e: Obj) => <button key={e.event_id} className={'event-mark ' + e.event_name} style={{left: `${data ? 100 * (e.tick - data.start) / Math.max(1, data.end - data.start) : 0}%`}} title={`${e.tick} · ${describe(e)}`} aria-label={`${e.tick} · ${describe(e)}`} onClick={() => jump(e.tick)} />)}</div>
-
             {is3d ? <React.Suspense fallback={<p className="replay-scene-loading" role="status">{L('正在打开三维场景…','Opening 3D scene…',lang)}</p>}>
-              <Replay3D scene={replayScene(meta, round, tick, players[0]?.tick ?? null, pose.rows)} selected={selected} busy={busy} lang={lang}
+              <Replay3D onIssue={graphicsIssue} mode={camera} onMode={setCamera} scene={replayScene(meta, round, tick, players[0]?.tick ?? null, pose.rows)} selected={selected} busy={busy} lang={lang}
                 killFeed={<ReplayKillFeed deaths={deaths} tick={tick} tickSeconds={data?.tick_seconds} lang={lang}/>}
                 events={currentEvents} projectiles={grenades?.key === projectileKey ? grenades.value : undefined} sampleEndTick={pose.endTick} onSelect={selectPlayer}/>
             </React.Suspense> : <>
-            <svg className={'replay-map' + (drawing ? ' drawing' : '')} viewBox="0 0 1024 1024" aria-label={L('玩家位置与朝向回放地图','Player positions and facing replay map',lang)} role="group"
+            <svg className={'replay-map' + (drawing ? ' drawing' : '')} viewBox={viewBox} tabIndex={0} aria-label={L('玩家位置与朝向回放地图','Player positions and facing replay map',lang)} role="group"
               onPointerDown={e => { if (!drawing) return; if (lines.length >= 40) { setError(L('最多保留 40 条画线。','Up to 40 drawings.',lang)); return; } e.currentTarget.setPointerCapture(e.pointerId); setDrawActive(true); setLines(v => [...v, [drawPoint(e)]]); }}
               onPointerMove={e => { if (!drawing || !drawActive) return; const p = drawPoint(e); setLines(v => v.reduce((n, a) => n + a.length, 0) >= 4000 ? v : [...v.slice(0, -1), [...v[v.length - 1], p]]); }}
               onPointerUp={() => setDrawActive(false)} onPointerCancel={() => setDrawActive(false)}>
               <rect width="1024" height="1024" fill="#101b27" />
               {imageUrl && <image href={imageUrl} x="32" y="32" width="960" height="960" preserveAspectRatio="none" />}
               {!imageUrl && Array.from({length: 9}, (_, i) => <g key={i} opacity=".2" stroke="#a6b6c7"><path d={`M ${32 + i * 120} 32 V 992 M 32 ${32 + i * 120} H 992`} /></g>)}
+              <TacticalOverlay layers={layers} data={data} tick={tick} sampleTick={sampleTick} selected={selected} recent={currentEvents}
+                frames={frames} project={project} onFloor={onFloor} tracks={grenades?.key===projectileKey ? grenades.value : undefined} describe={describe}/>
               {lines.map((l, i) => <polyline key={i} points={l.map(p => { const a = project(p.x, p.y); return `${a.x},${a.y}`; }).join(' ')} fill="none" stroke="#e9a8ff" strokeWidth="4" strokeLinecap="round" />)}
-              {players.filter((s: Obj) => finite(s.X) && finite(s.Y) && visible(s)).map((s: Obj) => { const p = project(s.X, s.Y); const dead = s.is_alive === false || (finite(s.health) && s.health <= 0); const color = s.team_num === 2 ? '#f6c477' : '#71c6ff'; const a = (s.yaw || 0) * Math.PI / 180; const select = () => { if (!drawing) { setSelected(s.player_id); onSelectPlayer?.(s.player_id); } };
-                return <g key={s.player_id} role={drawing ? undefined : 'button'} tabIndex={drawing ? undefined : 0} aria-label={s.name} aria-pressed={s.player_id === selected} onKeyDown={e => { if (!drawing && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); select(); } }} opacity={dead ? .4 : selected && selected !== s.player_id ? .55 : 1} onClick={select} style={{cursor: drawing ? 'crosshair' : 'pointer'}}><title>{s.name} · {s.health ?? '?'} HP · {s.active_weapon_name || L('武器未知','weapon unknown',lang)} · Z {s.Z?.toFixed(0)}</title>{!dead && finite(s.yaw) && <line x1={p.x} y1={p.y} x2={p.x + Math.cos(a) * 29} y2={p.y - Math.sin(a) * 29} stroke={color} strokeWidth="4" />}<circle cx={p.x} cy={p.y} r={selected === s.player_id ? 12 : 9} fill={dead ? '#8995a3' : color} stroke={selected === s.player_id ? '#fff' : '#111'} strokeWidth="3" />{dead && <path d={`M ${p.x - 5} ${p.y - 5} l 10 10 m -10 0 l 10 -10`} stroke="#202530" strokeWidth="2" />}{showNames && <text x={p.x + 13} y={p.y - 12} fill={color} fontSize="17" stroke="#101b27" strokeWidth="4" paintOrder="stroke">{s.name}</text>}</g>; })}
-              {currentEvents.filter((e: Obj) => finite(e.x) && finite(e.y)).map((e: Obj) => { const p = project(e.x, e.y); return <g key={e.event_id}><circle cx={p.x} cy={p.y} r="20" stroke="#fff2a1" fill="none" strokeWidth="3" /><text x={p.x + 25} y={p.y} fill="#fff2a1" fontSize="17">{eventLabel(e.event_name)}</text></g>; })}
-              <text x="38" y="1015" fill="#a6b6c7" fontSize="15">X → · Y ↑ · {L('黄色 T / 蓝色 CT','yellow T / blue CT',lang)} · {L('时间步','tick',lang)} {tick}{exactFrame ? L('（精确采样）',' (exact)',lang) : L('（显示采样）',' (sample)',lang)}</text>
+              {layers.has('positions') && players.filter((s: Obj) => finite(s.X) && finite(s.Y) && onFloor(s.Z) && (layers.has('eliminated') || s.is_alive!==false)).map((s: Obj) => { const p = project(s.X, s.Y); const dead = s.is_alive === false || (finite(s.health) && s.health <= 0); const color = s.team_num === 2 ? '#f6c477' : '#71c6ff'; const a = (s.yaw || 0) * Math.PI / 180; const select = () => { if (!drawing) { setSelected(s.player_id); onSelectPlayer?.(s.player_id); } };
+                return <g key={s.player_id} role={drawing ? undefined : 'button'} tabIndex={drawing ? undefined : 0} aria-label={s.name} aria-pressed={s.player_id === selected} onKeyDown={e => { if (!drawing && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); select(); } }} opacity={dead ? .4 : selected && selected !== s.player_id ? .55 : 1} onClick={select} style={{cursor: drawing ? 'crosshair' : 'pointer'}}><title>{s.name} · {s.health ?? '?'} HP · {s.active_weapon_name || L('武器未知','weapon unknown',lang)} · Z {s.Z?.toFixed(0)}</title>{layers.has('facing') && !dead && finite(s.yaw) && <line x1={p.x} y1={p.y} x2={p.x + Math.cos(a) * 29} y2={p.y - Math.sin(a) * 29} stroke={color} strokeWidth="4" />}<circle cx={p.x} cy={p.y} r={selected === s.player_id ? 12 : 9} fill={dead ? '#8995a3' : color} stroke={selected === s.player_id ? '#fff' : '#111'} strokeWidth="3" />{dead && <path d={`M ${p.x - 5} ${p.y - 5} l 10 10 m -10 0 l 10 -10`} stroke="#202530" strokeWidth="2" />}{(layers.has('names') || layers.has('weapon')) && <text x={p.x + 13} y={p.y - 12} fill={color} fontSize="24" stroke="#101b27" strokeWidth="4" paintOrder="stroke">{[layers.has('names') && s.name,layers.has('weapon') && s.active_weapon_name].filter(Boolean).join(' · ')}</text>}</g>; })}
             </svg>
             {busy && <div className="replay-loading">{L('正在加载此回合…','Loading round…',lang)}</div>}
-            <div className="replay-legend"><span>{L('红：击杀','Red: kill',lang)}</span><span>{L('蓝：伤害','Blue: damage',lang)}</span><span>{L('黄：闪光','Yellow: flash',lang)}</span><span>{L('绿：炸弹 / 投掷','Green: bomb / throw',lang)}</span><span>{L('预览间隔','preview step',lang)} {data?.step ?? '—'} · {L('暂停时读取精确时间步','exact tick while paused',lang)}</span></div>
-            <div className="replay-current-events">{currentEvents.map((e: Obj) => <button key={e.event_id} onClick={() => jump(e.tick)}>{describe(e)}</button>)}</div>
+            <div className="map-readout"><b>{exactFrame ? L('精确采样','Exact sample',lang) : L('采样位置','Sampled positions',lang)}</b>
+              <span>tick {exactFrame ? tick : sampleTick < 0 ? '—' : sampleTick}</span>
+              {layers.has('density') && <span>{L('全回合存活位置采样密度','Alive samples across the whole round',lang)}</span>}
+              {layers.has('trajectory') && <span>{grenades?.key!==projectileKey ? L('读取弹体…','Loading tracks…',lang) : grenades.value.status==='ready' ? L('实测弹体','Recorded tracks',lang)+' · '+grenades.value.tracks.length : L('此回合无可用弹体轨迹','Projectile tracks unavailable',lang)}</span>}
+            </div>
             </>}
           </div>
-          {panel !== '3d' && <div id="replay-roster" className="replay-roster" hidden={!rosterVisible}><h3>{L('此刻玩家状态','Players now',lang)}</h3>{players.map((p: Obj) => <button key={p.player_id} type="button" aria-pressed={selected === p.player_id} className={(selected === p.player_id ? 'selected ' : '') + (p.is_alive === false ? 'dead' : '')} onClick={() => { setSelected(p.player_id); onSelectPlayer?.(p.player_id); }}><span><i className={p.team_num === 2 ? 't' : 'ct'} />{p.name}<b>{p.health ?? '—'} HP</b></span><small>{p.active_weapon_name || L('武器未知','weapon unknown',lang)} · Z {finite(p.Z) ? p.Z.toFixed(0) : L('未知','unknown',lang)}</small></button>)}{!players.length && <p>{L('当前 tick 无可用玩家状态。','No player states at this tick.',lang)}</p>}</div>}
+          {rosterVisible && <div id="observer-panel"><ReplayInspector lang={lang} jobId={jobId} round={eventRound} tick={tick}
+            players={players} selected={selected} events={data?.events || []} layers={layers} describe={describe} seek={jump} onSelect={selectPlayer}/></div>}
         </div>
-        {data && <ReplayMoments repeat={repeatMoment} onRepeat={setRepeatMoment} key={jobId + round} events={data.events} tick={tick} lang={lang} canPlay={!!data.tick_seconds} describe={describe} onJump={e => jump(e.tick)} onWatch={watchMoment}/>}
+        <div className="replay-stage timeline-dock">
+            <div className="replay-transport"><button type="button" disabled={!data?.tick_seconds || is3d && graphicsLost} onClick={togglePlayback} aria-label={playing ? t('replay.pause') : t('replay.play')}>{playing ? 'Ⅱ ' + t('replay.pause') : '▶ ' + t('replay.play')}</button><button type="button" disabled={!data} onClick={() => jump(tick - 1)}>−1</button><button type="button" disabled={!data} onClick={() => jump(tick + 1)}>+1</button><label>{t('replay.speed')}<select value={speed} onChange={e => setSpeed(Number(e.target.value))}>{playbackSpeeds.map(x => <option key={x} value={x}>{x}×</option>)}</select></label><label>{L('定位时间步','Tick',lang)}<input type="number" min={data?.start} max={data?.end} value={tick} onChange={e => jump(Number(e.target.value))} /></label><span>{time}</span></div>
+            <ReplayTimeline key={jobId + round} label={L('回放时间轴','Replay timeline',lang)} disabled={!data} start={data?.start ?? tick} end={data?.end ?? tick} tick={tick} tickSeconds={data?.tick_seconds} onSeek={jump} />
+            <div className="replay-event-track" aria-label={L('回合事件标记','Round event markers',lang)}>{trackEvents.map((e: Obj) => <button key={e.event_id} className={'event-mark ' + e.event_name} style={{left: `${data ? 100 * (e.tick - data.start) / Math.max(1, data.end - data.start) : 0}%`}} title={`${e.tick} · ${describe(e)}`} aria-label={`${e.tick} · ${describe(e)}`} onClick={() => jump(e.tick)} />)}</div>
+
+        </div>
+        {data && <ReplayMoments repeat={repeatMoment} onRepeat={setRepeatMoment} key={jobId + round} events={data.events} tick={tick} lang={lang} canPlay={!!data.tick_seconds && !(is3d && graphicsLost)} describe={describe} onJump={e => jump(e.tick)} onWatch={watchMoment}/>}
         </div>
         {evidencePanel}
-        <details className="replay-notebook"><summary>{L('回合事件与片段收藏', 'Round events and saved clips', lang)}</summary>
-        <div className="replay-bottom">
-          <section className="panel replay-events"><div className="row"><h3>{t('replay.events')}</h3><label>{L('事件类型','Event type',lang)}<select value={eventFilter} onChange={e => setEventFilters({...eventFilters, [filterView]:e.target.value})}><option value="">{L('全部事件','All events',lang)}</option>{((is3d ? meta.scene_event_types : null) || meta.event_types || []).map((x: string) => <option key={x} value={x}>{eventLabel(x)}</option>)}</select></label></div>{unextractedBombEvents && <p className="muted">{L('这份旧分析未提取录像中的 C4 交接事件。可在任务列表中按原配置重新分析。','This analysis predates C4 handover extraction. Rerun it with the original settings from Jobs.',lang)}</p>}<details className="replay-event-details"><summary>{L('展开事件明细','Expand event details',lang)}</summary><div className="replay-events-list">{events.map((e: Obj) => <button key={e.event_id} className={e.tick === tick ? 'selected' : ''} onClick={() => jump(e.tick)}><code>{e.tick}</code><span>{describe(e)}</span></button>)}{!events.length && <p className="muted">{L('此范围没有该类型事件。','No events in this range.',lang)}</p>}</div></details></section>
+        <details className="replay-notebook" open={notebookOpen} onToggle={e=>setNotebookOpen(e.currentTarget.open)}><summary>{L('回合事件与片段收藏', 'Round events and saved clips', lang)}</summary>
+        {notebookOpen && <div className="replay-bottom">
+          <section className="panel replay-events"><div className="row"><h3>{t('replay.events')}</h3><label>{L('事件类型','Event type',lang)}<select value={eventFilter} onChange={e => setEventFilters({...eventFilters, [filterView]:e.target.value})}><option value="">{L('全部事件','All events',lang)}</option>{(meta.scene_event_types || meta.event_types || []).map((x: string) => <option key={x} value={x}>{eventLabel(x)}</option>)}</select></label></div>{unextractedBombEvents && <p className="muted">{L('这份旧分析未提取录像中的 C4 交接事件。可在任务列表中按原配置重新分析。','This analysis predates C4 handover extraction. Rerun it with the original settings from Jobs.',lang)}</p>}<details className="replay-event-details"><summary>{L('展开事件明细','Expand event details',lang)}</summary><div className="replay-events-list">{events.map((e: Obj) => <button key={e.event_id} className={e.tick === tick ? 'selected' : ''} onClick={() => jump(e.tick)}><code>{e.tick}</code><span>{describe(e)}</span></button>)}{!events.length && <p className="muted">{L('此范围没有该类型事件。','No events in this range.',lang)}</p>}</div></details></section>
           <section className="panel replay-notes"><h3>{L('收藏当前片段','Save current clip',lang)}</h3><label>{L('片段标题','Clip title',lang)}<input maxLength={160} value={title} onChange={e => setTitle(e.target.value)} placeholder={L('例如：B 点补枪时机','e.g. B-site trade timing',lang)} /></label><label>{L('复盘备注','Note',lang)}<textarea maxLength={4000} value={note} onChange={e => setNote(e.target.value)} placeholder={L('发生了什么？下次想怎样调整？','What happened? What will you change?',lang)} /></label><div className="replay-note-actions">{!is3d && <><button type="button" aria-pressed={drawing} onClick={() => { setDrawing(v => !v); setPlaying(false); }}>{drawing ? L('结束画线','Stop drawing',lang) : L('在地图上画线','Draw on map',lang)}</button><button type="button" disabled={!lines.length} onClick={() => setLines(v => v.slice(0, -1))}>{L('撤销一条','Undo stroke',lang)}</button></>}<button type="button" disabled={!data} onClick={saveBookmark}>{L('保存片段与备注','Save clip',lang)}</button></div><small>{L('保存当前 tick、玩家、回合和绘图；相同 demo 的重跑任务共享书签。','Saves tick, player, round and drawing; jobs from the same demo share bookmarks.',lang)}</small>{bookmarkError && <p role="alert" className="form-error">{bookmarkError}</p>}<div className="replay-bookmarks">{bookmarks.map((b: Obj) => <div key={b.id}><button type="button" onClick={() => gotoBookmark(b)}><strong>{b.title}</strong><small>{roundTag(meta?.rounds, b.round_id)} · tick {b.tick} · {b.note || L('无备注','no note',lang)}</small></button><button type="button" disabled={removing.includes(b.id)} aria-busy={removing.includes(b.id)} onClick={e => removeBookmark(b, e.currentTarget.parentElement)} aria-label={L('移除书签','Remove bookmark',lang) + ' ' + b.title}>{L('移除','Remove',lang)}</button></div>)}</div>{trash.length > 0 && <details><summary>{L('已移除的书签','Removed bookmarks',lang)} ({trash.length})</summary>{trash.map(b => <div className="replay-trash" key={b.id}><span>{b.title}</span><button type="button" onClick={() => restoreBookmark(b.id)}>{L('恢复','Restore',lang)}</button></div>)}</details>}</section>
-        </div>
+        </div>}
         </details>
         {!is3d && <details className="panel replay-calibration"><summary>{L('本地底图导入、校准与回放说明','Local map import, calibration and replay notes',lang)}</summary><p>{L('导入俯视雷达图，并填写图片四边对应的世界坐标。只支持无旋转、X 向右 / Y 向上的底图；图片留白也必须计入范围。校准只保存在此浏览器，书签保存在应用数据目录。','Import a top-down radar image and fill the world bounds of its four edges. No rotation; X right / Y up. Calibration stays in this browser; bookmarks stay in app data.',lang)}</p><label>{L('导入底图','Import image',lang)}<input type="file" accept="image/png,image/jpeg,image/webp" onChange={e => { const f = e.target.files?.[0]; if (f) importImage(f); }} /></label>{calibration && <><div className="replay-controls">{(['xMin','xMax','yMin','yMax'] as const).map(k => <label key={k}>{({xMin:L('图片左边 X','Left edge X',lang),xMax:L('图片右边 X','Right edge X',lang),yMin:L('图片下边 Y','Bottom edge Y',lang),yMax:L('图片上边 Y','Top edge Y',lang)})[k]}<input type="number" value={finite(calibration[k]) ? calibration[k] : ''} onChange={e => {setCalibrationNotice(null); setCalibration({...calibration, [k]:e.currentTarget.valueAsNumber});}} /></label>)}<label>{L('上下层 Z 分界（可选）','Z split (optional)',lang)}<input type="number" value={calibration.splitZ ?? ''} onChange={e => {setCalibrationNotice(null); setCalibration({...calibration, splitZ: e.target.value === '' ? undefined : e.currentTarget.valueAsNumber});}} /></label></div><button type="button" onClick={saveCalibration}>{L('保存本地校准','Save calibration',lang)}</button></>}{calibrationNotice && <div role={calibrationNotice.error ? 'alert' : 'status'} className={calibrationNotice.error ? 'alert error' : 'notice'}>{calibrationNotice.text}</div>}{meta.limitations?.map((s: string) => <p className="muted" key={s}>{serverText(s)}</p>)}</details>}
       </>}

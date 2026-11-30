@@ -1,5 +1,6 @@
 import {useEffect, useRef, useState} from 'react';
 import * as THREE from 'three';
+import type {CameraMode} from '../replay3d/scene';
 import {L, type Lang} from '../../i18n';
 import {checkMeshSize, collisionSurface, readCollision} from './mesh';
 import {getRadar, radarSurface} from './radar';
@@ -8,7 +9,7 @@ import './map.css';
 export {getRadarBounds} from './radar';
 
 type Props = {mapName: string; patch: string | number | null; radarZ?: number; focusZ?: number | null;
-  cameraMode?: 'overview' | 'follow' | 'pov'; lang: Lang; onLayer: (layer: THREE.Group | null) => void};
+  cameraMode?: CameraMode; lang: Lang; onLayer: (layer: THREE.Group | null) => void};
 type Metadata = {state: string; patch_version?: string; client_version?: string};
 type Source = {mesh: ReturnType<typeof collisionSurface>; triangles: number; localFile: boolean; metadata: Metadata};
 type Mode = 'collision' | 'radar' | 'none';

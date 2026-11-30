@@ -5,26 +5,27 @@ import type {Obj} from '../app/format';
 import {L, type Lang} from '../i18n';
 import Icon from '../ui/Icon';
 import ReplayMapLayer from './replayMap/ReplayMapLayer';
-import {spatialEvents, type CameraMode, type ProjectileData, type Scene} from './replay3d/scene';
-import {ReplayStage} from './replay3d/stage';
+import {cameraModes, observationAnchor, spatialEvents, type CameraMode, type ProjectileData, type Scene} from './replay3d/scene';
+import {ReplayStage, type SceneQuality} from './replay3d/stage';
 import './replay3d/stage.css';
 
 export {replayScene} from './replay3d/scene';
 type Props = {
+  mode: CameraMode; onMode: (mode: CameraMode) => void; onIssue: (failed:boolean) => void;
   scene: Scene; selected: string; busy: boolean; lang: Lang;
   events?: Obj[]; onSelect?: (id: string) => void; sampleEndTick?: number | null;
   projectiles?: ProjectileData | null; killFeed?: ReactNode;
 };
 const empty: never[] = [];
-const views: CameraMode[] = ['overview','follow','pov'];
-function queryCamera(): CameraMode {
-  const value = new URLSearchParams(location.search).get('camera') as CameraMode;
-  return views.includes(value) ? value : 'overview';
+function storedQuality(): SceneQuality {
+  try {
+    const value = localStorage.getItem('demo-lab.replay-quality.v1');
+    return value === 'low' || value === 'high' ? value : 'medium';
+  } catch { return 'medium'; }
 }
-
-export default function Replay3D({scene, selected, busy, lang, onSelect, events = empty, sampleEndTick, projectiles, killFeed}: Props) {
+export default function Replay3D({mode, onMode, onIssue, scene, selected, busy, lang, onSelect, events = empty, sampleEndTick, projectiles, killFeed}: Props) {
   const t = (zh: string, en: string) => L(zh,en,lang);
-  const [mode,setMode] = useState<CameraMode>(queryCamera);
+  const [quality,setQuality] = useState<SceneQuality>(storedQuality);
   const [names,setNames] = useState(true);
   const [trails,setTrails] = useState(true);
   const [issue,setIssue] = useState<'' | 'lost' | 'unavailable'>('');
@@ -33,16 +34,7 @@ export default function Replay3D({scene, selected, busy, lang, onSelect, events 
   const map = useRef<Group | null>(null);
   const selectedCallback = useRef(onSelect); selectedCallback.current = onSelect;
   const attach = useCallback((layer: Group | null) => {map.current = layer; engine.current?.setMap(layer);},[]);
-  const changeCamera = (next: CameraMode) => {
-    setMode(next);
-    const url = new URL(location.href);
-    url.searchParams.set('camera',next);
-    history.replaceState(history.state,'',url.pathname+url.search+url.hash);
-  };
-  useEffect(() => {
-    const sync = () => setMode(queryCamera());
-    window.addEventListener('popstate',sync); return () => window.removeEventListener('popstate',sync);
-  },[]);
+  useEffect(() => { onIssue(!!issue); return () => onIssue(false); },[issue,onIssue]);
   const label = t('三维场景。方向键旋转，加减键缩放，Home 复位。','3D scene. Arrow keys orbit, plus and minus zoom, Home resets the camera.');
   useEffect(() => {
     if (!host.current) return;
@@ -58,14 +50,20 @@ export default function Replay3D({scene, selected, busy, lang, onSelect, events 
   useEffect(() => {engine.current?.canvas.setAttribute('aria-label',label);},[label]);
   const marks = useMemo(() => spatialEvents(events,scene.tick),[events,scene.tick]);
   const focus = scene.players.find(p => p.id === selected);
-  const modeReady = mode === 'overview' || !!focus && (mode === 'follow' || focus.yaw !== null && focus.alive !== false);
+  const anchor = useMemo(()=>observationAnchor(mode,events,projectiles?.tracks || empty,scene.tick,selected),
+    [mode,events,projectiles,scene.tick,selected]);
+  const modeReady = mode === 'overview' || mode === 'tactical' || !!anchor ||
+    !!focus && (mode==='follow' || mode==='pov' && focus.yaw!==null && focus.alive!==false);
   const visibleMode = modeReady ? mode : 'overview';
+  useEffect(() => { engine.current?.setQuality(quality); },[quality,attempt]);
   useEffect(() => {
-    engine.current?.update({scene, selected, mode:visibleMode, names, events:marks,
+    engine.current?.update({scene, selected, mode:visibleMode, names, events:marks, anchor,
       tracks: trails && projectiles?.status === 'ready' ? projectiles.tracks : empty,
       windowTicks: scene.tickSeconds && scene.tickSeconds > 0 ? Math.round(.7 / scene.tickSeconds) : 1});
-  },[scene,selected,visibleMode,names,marks,projectiles,trails,attempt]);
-  const viewNames = {overview:t('全景','Overview'),follow:t('跟随','Follow'),pov:t('第一人称','First person')};
+  },[scene,selected,visibleMode,names,marks,anchor,projectiles,trails,attempt]);
+  const viewNames = {overview:t('自由全景','Free orbit'),tactical:t('战术俯视','Tactical top-down'),
+    follow:t('玩家跟随','Follow player'),pov:t('第一人称','First person'),engagement:t('交战双方','Engagement'),
+    projectile:t('弹体跟踪','Track projectile'),event:t('关键事件','Key event')};
   const sample = sampleEndTick != null && sampleEndTick !== scene.sampleTick
     ? t('播放插值','Interpolated')+' '+scene.sampleTick+'–'+sampleEndTick
     : scene.sampleTick == null ? t('无位置样本','No position sample') :
@@ -78,11 +76,18 @@ export default function Replay3D({scene, selected, busy, lang, onSelect, events 
   return <section className="replay3d" aria-label={t('三维录像场景','3D replay scene')}>
     <div className="replay3d-tools">
       <div className="replay3d-modes" role="group" aria-label={t('观察镜头','Camera')}>
-        {views.map(camera => <button type="button" key={camera} data-camera-mode={camera}
-          aria-pressed={mode === camera} disabled={!!issue || camera !== 'overview' && (!focus || camera === 'pov' && (focus.yaw === null || focus.alive === false))}
-          onClick={() => changeCamera(camera)}><Icon name={camera === 'overview' ? 'map' : camera === 'follow' ? 'target' : 'eye'}/>{viewNames[camera]}</button>)}
+        <label>{t('观察镜头','Camera')}<select value={mode} onChange={e=>onMode(e.target.value as CameraMode)} disabled={!!issue}>
+          {cameraModes.map(camera=><option key={camera} value={camera}
+            disabled={(camera==='follow'||camera==='pov') && !focus}>{viewNames[camera]}</option>)}
+        </select></label>
       </div>
       <div className="replay3d-display">
+        <label>{t('画质','Quality')}<select value={quality} onChange={e=>{
+          const next=e.target.value as SceneQuality; setQuality(next);
+          try {localStorage.setItem('demo-lab.replay-quality.v1',next);} catch {}
+        }}>
+          <option value="low">{t('低','Low')}</option><option value="medium">{t('中','Medium')}</option><option value="high">{t('高','High')}</option>
+        </select></label>
         <label><input type="checkbox" checked={names} disabled={visibleMode === 'pov'} onChange={e => setNames(e.target.checked)}/>{t('玩家名','Names')}</label>
         <label><input type="checkbox" checked={trails} disabled={projectiles?.status !== 'ready'} onChange={e => setTrails(e.target.checked)}/>{t('弹体轨迹','Projectile trails')}</label>
       </div>
@@ -113,7 +118,8 @@ export default function Replay3D({scene, selected, busy, lang, onSelect, events 
     </div>
     <div className="replay3d-status">
       <span>{sample}</span>
-      <span>{!modeReady ? t('此刻缺少镜头所需的玩家状态，显示全景','Showing overview while this camera lacks player data') :
+      <span>{!modeReady ? t('当前时间缺少所选目标的实测样本，暂用全景','No observed camera target at this time · showing overview') : anchor ?
+        viewNames[mode]+' · tick '+anchor.tick :
         visibleMode === 'pov' ? (focus?.pitch === null ? t('俯仰未知，水平视线 · 估算眼高','Pitch unknown · horizontal view · estimated eye height') :
           t('录像视角 · 估算眼高','Recorded aim · estimated eye height')) : !focus ?
           t('点选玩家可跟随 · 拖动旋转，滚轮缩放','Select a player to follow · drag to orbit, scroll to zoom') :
@@ -122,7 +128,7 @@ export default function Replay3D({scene, selected, busy, lang, onSelect, events 
     <ReplayMapLayer mapName={scene.map.name} patch={scene.map.patch} radarZ={scene.bounds.min.z-12} focusZ={focus?.position.z} cameraMode={visibleMode} lang={lang} onLayer={attach}/>
     <details className="replay3d-observations">
       <summary>{t('样本与场景说明','Samples and scene details')}</summary>
-      <p>{t('人物脚点与朝向取自录像。人物使用示意模型。全景及跟随镜头中的姓名标签可穿过地图。','Actor feet and aim come from the demo. Avatars are schematic. Overview and follow labels can appear through the map.')}</p>
+      <p>{t('人物脚点与朝向取自录像。姿态和武器为示意呈现，烟雾体积、客户端可见性和动画无法准确还原。全景及跟随镜头中的姓名标签可穿过地图。','Actor feet and aim come from the demo. Avatars and weapons are schematic. Smoke volume, visibility and client animations cannot be reconstructed precisely. Overview and follow labels can appear through the map.')}</p>
       <p>{t('事件环表示事件原点或该 tick 的相关玩家脚点。弹体取最近的已记录位置，尾迹连接之前约 0.7 秒的样本。','Event rings mark recorded event origins or same-tick actor feet. Projectiles use the latest recorded position. Trails join samples from the preceding 0.7 seconds.')}</p>
       <p>{t('弹体记录','Projectile tracks')} · {projectiles?.status === 'ready' ? projectiles.tracks.length : projectiles?.status === 'unavailable' ? t('不可用','Unavailable') : t('等待数据','Awaiting data')}
         {projectiles?.reason && ' · '+projectiles.reason}</p>

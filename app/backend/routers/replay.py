@@ -20,7 +20,8 @@ EVENTS = ('player_death','player_hurt','player_blind','flashbang_detonate',
           'grenade_thrown','bomb_planted','bomb_defused','bomb_exploded','bomb_dropped','bomb_pickup')
 SCENE_EVENTS = (*EVENTS, 'weapon_fire', 'hegrenade_detonate', 'smokegrenade_detonate',
                 'inferno_startburn', 'decoy_detonate')
-SUBJECT_EVENTS = {'weapon_fire', 'grenade_thrown', 'player_death'}
+SUBJECT_EVENTS = {'weapon_fire', 'grenade_thrown', 'player_death', 'player_hurt', 'bomb_planted',
+                  'bomb_defused', 'bomb_pickup', 'bomb_dropped'}
 
 def _result(jid):
     j = jobs.get(jid)
@@ -85,20 +86,25 @@ def replay_projectiles(jid: str, round_id: str):
 
 def _subject_positions(root, round_id, events):
     """Locate event subjects at the precise recorded tick, even between sampled frames."""
-    subjects = [e for e in events if e['event_name'] in SUBJECT_EVENTS and e.get('user_steamid')]
-    if not subjects:
+    requests = []
+    for event in events:
+        if event['event_name'] in SUBJECT_EVENTS and event.get('user_steamid'):
+            requests.append((event, 'subject_position', str(event['user_steamid'])))
+        if event['event_name'] in ('player_death', 'player_hurt') and event.get('attacker_steamid'):
+            requests.append((event, 'attacker_position', str(event['attacker_steamid'])))
+    if not requests:
         return
-    ticks = sorted({e['tick'] for e in subjects})
-    players = sorted({str(e['user_steamid']) for e in subjects})
+    ticks = sorted({event['tick'] for event, _, _ in requests})
+    players = sorted({pid for _, _, pid in requests})
     rows = _query(root, 'player_states',
                   'WHERE round_id=? AND tick=ANY(?) AND player_id=ANY(?)',
                   [round_id, ticks, players], 'tick,player_id,X,Y,Z')
     positions = {(r['tick'], str(r['player_id'])): {axis.lower(): r[axis] for axis in 'XYZ'}
                  for r in rows if all(r[axis] is not None and math.isfinite(r[axis]) for axis in 'XYZ')}
-    for event in subjects:
-        position = positions.get((event['tick'], str(event['user_steamid'])))
+    for event, field, pid in requests:
+        position = positions.get((event['tick'], pid))
         if position is not None:
-            event['subject_position'] = position
+            event[field] = position
 
 
 @router.get('/jobs/{jid}/replay/frames')

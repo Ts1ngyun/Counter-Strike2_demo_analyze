@@ -67,7 +67,7 @@ async function main() {
     },null,{timeout:8000});
     await page.getByRole('button',{name:'Pause',exact:true}).click();
     const paused = await slider.inputValue();
-    await page.locator('.replay-tabs button').last().click();
+    await page.locator('.replay-tabs [data-panel="3d"]').click();
     await page.locator('.replay3d-view canvas').waitFor();
     await page.waitForFunction(()=>!document.querySelector('.replay-slider').disabled);
     assert.equal(await slider.inputValue(),paused);

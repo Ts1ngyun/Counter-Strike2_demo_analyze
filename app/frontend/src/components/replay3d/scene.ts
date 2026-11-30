@@ -23,7 +23,9 @@ export type Scene = {
   tickSeconds: number | null;
   players: ScenePlayer[];
 };
-export type CameraMode = 'overview' | 'follow' | 'pov';
+export const cameraModes = ['overview','tactical','follow','pov','engagement','projectile','event'] as const;
+export type CameraMode = typeof cameraModes[number];
+export type CameraAnchor = {key:string; position:Point; span:number; tick:number};
 export const finite = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
 const numberOrNull = (n: unknown) => finite(n) ? n : null;
 
@@ -85,4 +87,36 @@ export function tailSamples(track: ProjectileTrack, tick: number, windowTicks: n
   let first = lo - 1;
   while (first > 0 && a[first - 1][0] >= tick - windowTicks) first--;
   return a.slice(first, lo);
+}
+
+/** Locate the camera using observed event origins or actor feet at the event tick. */
+export function observationAnchor(mode: CameraMode, events: Obj[], tracks: ProjectileTrack[], tick: number, player: string): CameraAnchor | null {
+  if (mode === 'projectile') {
+    const samples = tracks.map(track => ({track, sample:tailSamples(track,tick,0).at(-1)}))
+      .filter(item => item.sample).sort((a,b) => Number(b.track.thrower_id === player)-Number(a.track.thrower_id === player)
+        || b.track.samples[0][0]-a.track.samples[0][0] || a.track.entity_id-b.track.entity_id);
+    const item = samples[0];
+    if (!item?.sample) return null;
+    const [at,x,y,z] = item.sample;
+    return {key:'projectile/'+item.track.entity_id+'/'+item.track.samples[0][0],position:{x,y,z},span:260,tick:at};
+  }
+  if (mode !== 'engagement' && mode !== 'event') return null;
+  for (let i=events.length-1;i>=0;i--) {
+    const e=events[i];
+    if (e.tick>tick) continue;
+    const duel = e.event_name === 'player_death' || e.event_name === 'player_hurt';
+    if (mode==='engagement' && !duel || mode==='event' && !duel && !/detonate|bomb_planted|bomb_defused|bomb_exploded|inferno_startburn/.test(e.event_name)) continue;
+    const validPoint = (p:Obj | undefined):p is Point => !!p && [p.x,p.y,p.z].every(finite);
+    const position = validPoint(e) ? e : e.subject_position;
+    if (!validPoint(position)) continue;
+    if (mode==='engagement') {
+      const a=e.attacker_position;
+      if (!validPoint(a) || !validPoint(e.subject_position)) continue;
+      const b=e.subject_position;
+      return {key:e.event_id, tick:e.tick, position:{x:(a.x+b.x)/2,y:(a.y+b.y)/2,z:(a.z+b.z)/2},
+        span:Math.max(280,Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)*1.25)};
+    }
+    return {key:e.event_id,tick:e.tick,position,span:380};
+  }
+  return null;
 }
