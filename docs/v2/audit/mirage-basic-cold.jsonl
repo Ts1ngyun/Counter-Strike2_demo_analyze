@@ -1,0 +1,6 @@
+{"implementation": "release", "run": 1, "rounds": 8, "facts_bytes": 11524743, "facts_cache_hit": false, "peak_sampled_worker_rss_bytes": 410632192, "rss_sample_interval_ms": 50, "wall_seconds": 3.404334874940105}
+{"implementation": "candidate", "run": 1, "rounds": 9, "facts_bytes": 11524945, "facts_cache_hit": false, "peak_sampled_worker_rss_bytes": 414187520, "rss_sample_interval_ms": 50, "wall_seconds": 2.1301274580182508}
+{"implementation": "candidate", "run": 2, "rounds": 9, "facts_bytes": 11525158, "facts_cache_hit": false, "peak_sampled_worker_rss_bytes": 404406272, "rss_sample_interval_ms": 50, "wall_seconds": 2.1554152499884367}
+{"implementation": "release", "run": 2, "rounds": 8, "facts_bytes": 11523503, "facts_cache_hit": false, "peak_sampled_worker_rss_bytes": 420429824, "rss_sample_interval_ms": 50, "wall_seconds": 3.605445208027959}
+{"implementation": "release", "run": 3, "rounds": 8, "facts_bytes": 11523999, "facts_cache_hit": false, "peak_sampled_worker_rss_bytes": 421969920, "rss_sample_interval_ms": 50, "wall_seconds": 3.4941626250511035}
+{"implementation": "candidate", "run": 3, "rounds": 9, "facts_bytes": 11524422, "facts_cache_hit": false, "peak_sampled_worker_rss_bytes": 428949504, "rss_sample_interval_ms": 50, "wall_seconds": 2.0629004170186818}
