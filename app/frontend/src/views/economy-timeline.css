@@ -1,0 +1,14 @@
+.economy-timeline {margin-block:1rem;padding-block:1rem;border-block:1px solid var(--border);}
+.economy-timeline header {display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap;}
+.economy-timeline h2 {margin:0;}
+.economy-timeline select {max-width:100%;}
+.economy-timeline p {color:var(--muted);margin:.6rem 0;}
+.economy-rows {max-height:26rem;overflow-y:auto;}
+.economy-timeline .economy-row {display:grid;grid-template-columns:minmax(3rem,.35fr) minmax(0,1fr) minmax(0,1fr);align-items:center;gap:1rem;padding:.45rem .65rem;width:100%;text-align:left;font-variant-numeric:tabular-nums;border:0;border-bottom:1px solid var(--border);border-radius:0;background:var(--surface);color:var(--text);}
+.economy-timeline .economy-head {position:sticky;top:0;z-index:1;font-weight:700;background:var(--surface-2);}
+.economy-timeline button.economy-row:hover,.economy-timeline button.economy-row:focus-visible {background:var(--accent-soft);}
+.economy-timeline .economy-side {display:grid;grid-template-rows:auto 3px;gap:4px;font-size:.85rem;}
+.economy-side i {background:#b98a2f;height:3px;}
+.economy-side:last-child i {background:#4e88b9;}
+@media(max-width:550px){.economy-timeline .economy-row {gap:.55rem;padding:.4rem .25rem;}}
+.economy-timeline .economy-head {font-size:.8rem;}

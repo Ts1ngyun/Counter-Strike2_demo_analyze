@@ -1,4 +1,5 @@
 import React, {useEffect, useMemo, useState} from 'react';
+import EconomyTimeline from './EconomyTimeline';
 import Icon from '../ui/Icon';
 import {Badge, Callout, EmptyState, Segmented} from '../ui/primitives';
 import Explain from '../explain/MetricExplain';
@@ -86,7 +87,7 @@ export default function Overview({
   modules: Obj[];
   onSelectJob: (id: string) => void;
   onOpenAnalysis: OpenAnalysis;
-  onOpenReplay: (round?: Obj, mode?: '2d' | '3d') => void;
+  onOpenReplay: (round?: Obj, mode?: '2d' | '3d', tick?:number) => void;
   onOpenJobs: () => void;
   onCancel: () => void;
   onRetry: () => void;
@@ -442,6 +443,9 @@ export default function Overview({
               </div></div>
             </div>
           </section>
+
+          <EconomyTimeline key={active} rounds={result.rounds} players={result.players}
+            onReplay={(r,tick)=>onOpenReplay(r,'2d',tick)}/>
 
           <section className="lineups">
             <div className="lineups-head"><span className="rule-code">LINEUPS / 05</span><h2>{T('双方阵容','Lineups')}</h2><p>{T('按录像最终队伍分组；点击玩家进入对局分析。','Grouped by the recorded teams; open a player to analyse the match.')}</p></div>

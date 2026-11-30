@@ -504,8 +504,8 @@ export default function App({appearance, onShowEntrance, launch, onLaunchHandled
               continuous={continuous} reportLoading={resultLoading} libraryVisit={libraryVisit} result={result?.job_id === active ? result : null} jobs={libraryJobs} attempts={jobs} jobsLoaded={jobsLoaded} active={active} modules={modules}
               onSelectJob={setActive}
               onOpenAnalysis={openAnalysis}
-              onOpenReplay={(round, mode = '2d') => {
-                if (round) openReplay({round_id: round.round_id, tick: round.live_tick ?? round.start_tick, player_id: player || undefined}, active, mode);
+              onOpenReplay={(round, mode = '2d', tick) => {
+                if (round) openReplay({round_id: round.round_id, tick: tick ?? round.live_tick ?? round.start_tick, player_id: player || undefined}, active, mode);
                 else { setPanel(mode); setTab('replay'); }
               }}
               onOpenJobs={() => setTab('jobs')}
