@@ -16,7 +16,7 @@ import pandas as pd
 
 RAW = ('kpr', 'dpr', 'adr_raw', 'kast_local', 'multi_kill_rate')
 FIELDS = ('demo_hash', 'player_id', 'side', 'map', 'match_id', 'event_id', 'match_date',
-          'split', 'source', 'reference_rating', 'role', 'weapon', 'economy', 'population')
+          'split', 'source', 'reference_version', 'reference_map_rounds', 'reference_rating', 'role', 'weapon', 'economy', 'population')
 PARTITIONS = ('train', 'validation', 'test')
 
 
@@ -34,6 +34,9 @@ def load_reports(paths):
         if demo in files:
             raise ValueError('Duplicate demo export: ' + demo)
         files[demo] = digest(path)
+        scored = [r for r in report.get('rounds', []) if r.get('complete')]
+        continuous = bool(scored) and all(r.get('score_before_total') == i and
+            r.get('score_after_total') == i+1 and r.get('score_delta') == 1 for i,r in enumerate(scored))
         for module in ('basic_stats', 'player_ability'):
             for m in report['modules'].get(module, {}).get('metrics', []):
                 scope = m['scope']
@@ -43,7 +46,8 @@ def load_reports(paths):
                     continue
                 side = {2:'T', 3:'CT', None:'both'}[scope.get('team')]
                 key = (demo, str(scope['player_id']), side)
-                row = data.setdefault(key, {'map':report['demo']['header'].get('map_name')})
+                row = data.setdefault(key, {'map':report['demo']['header'].get('map_name'),
+                                             'verified_map_rounds':len(scored) if continuous else None})
                 row[m['metric_id']] = m['value']
     return data, files
 
@@ -61,6 +65,9 @@ def read_references(path, data):
     seen = set()
     groups = defaultdict(dict)
     dates = defaultdict(list)
+    match_meta = {}
+    map_matches = {}
+    versions = set()
     with path.open(encoding='utf-8-sig', newline='') as stream:
         for line, ref in enumerate(csv.DictReader(stream), 2):
             if not ref['reference_rating'].strip():
@@ -72,7 +79,17 @@ def read_references(path, data):
             split = ref['split']
             if split not in PARTITIONS or not ref['source'].strip():
                 raise ValueError(f'Line {line}: missing source or invalid split')
+            version = ref['reference_version'].strip()
+            versions.add(version)
+            if len(versions) != 1 or not version:
+                raise ValueError(f'Line {line}: missing or mixed reference rating versions')
+            if int(ref['reference_map_rounds']) != data[key].get('verified_map_rounds'):
+                raise ValueError(f'Line {line}: exported scoreboard does not cover the reference map')
             day = date.fromisoformat(ref['match_date'])
+            match = ref['match_id'].strip()
+            identity = (ref['event_id'].strip(), day)
+            if match_meta.setdefault(match, identity) != identity or map_matches.setdefault(key[0],match) != match:
+                raise ValueError(f'Line {line}: inconsistent match, event or date')
             dates[split].append(day)
             for col in ('demo_hash', 'match_id', 'event_id'):
                 group = ref[col].strip()
