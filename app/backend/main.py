@@ -293,5 +293,8 @@ app.include_router(combat_router)
 from .routers.spatial import router as spatial_router
 app.include_router(spatial_router)
 
+from .routers.scoreboard import router as scoreboard_router
+app.include_router(scoreboard_router)
+
 DIST=APP/'frontend/dist'
 if DIST.exists():app.mount('/',StaticFiles(directory=DIST,html=True),name='frontend')
