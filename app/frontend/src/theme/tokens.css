@@ -414,3 +414,9 @@
   --button-accent-bg: #f2e500;
   --button-accent-fg: #111111;
 }
+
+/* The Latin interface uses the host UI face. CJK player names still use the OS fallback. */
+:root[data-theme="signal"]:lang(en) {
+  --font-sans: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", sans-serif;
+  --font-label: "Saira", var(--font-sans);
+}
