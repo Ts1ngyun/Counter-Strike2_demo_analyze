@@ -79,3 +79,15 @@ def test_compact_result_retains_round_lookup_and_full_export(monkeypatch):
     assert 'identities' not in compact['metrics'][0]
     assert main.result('job')['modules']['basic_stats']['metrics'][0]['identities']
     assert main.result('job')['modules']['basic_stats']['details']['round_stats'][0]['metrics'] == [metric]
+
+
+def test_missing_scoring_tables_invalidate_cache_without_blocking_existing_replay(tmp_path):
+    from backend.core.fact_cache import replay_gaps, fact_gaps
+    demo = {'state_rows':0, 'event_inventory':{'counts':{}},'fact_table_counts':{'rounds':2,'players':2}}
+    for name in ('players','rounds'):
+        (tmp_path/name).mkdir()
+        pd.DataFrame({'n':[1,2]}).to_parquet(tmp_path/name/'part.parquet')
+    assert fact_gaps(tmp_path,demo) == []
+    (tmp_path/'players'/'part.parquet').unlink()
+    assert fact_gaps(tmp_path,demo) == ['players']
+    assert replay_gaps(tmp_path,demo) == []

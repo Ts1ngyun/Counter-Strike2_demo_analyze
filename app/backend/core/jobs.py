@@ -1,7 +1,7 @@
 import sqlite3,json,time,uuid,threading,multiprocessing,os
 from pathlib import Path
 from .backup import backup_before_migration
-from .fact_cache import replay_gaps
+from .fact_cache import fact_gaps
 from .common import APP,DATA,VERSION,dumps,read_json,fingerprint,hash_file,check_cancel
 import importlib.metadata
 
@@ -120,7 +120,7 @@ def create_or_reuse(demo_hash, filename, source, config, versions):
             if candidate['status'] in ('succeeded', 'partial'):
                 try:
                     result = read_json(candidate['result'])
-                    if result.get('facts_path') and replay_gaps(Path(result['facts_path']), result.get('demo', {})):
+                    if result.get('facts_path') and fact_gaps(Path(result['facts_path']), result.get('demo', {})):
                         continue
                     if any(not result.get('modules', {}).get(mid, {}).get('metrics') or
                            any(m.get('algorithm_version') != version or

@@ -347,6 +347,8 @@ def extract(source,root,demo_hash,requested_fields,progress,cancel):
     players = pd.DataFrame(records, columns=list(dict.fromkeys([*players.columns,'identity_source','identity_round_id'])))
     players['name_history_json'] = players.player_id.map(lambda pid: json.dumps(name_history.get(pid, {}), ensure_ascii=False))
     write_table(root, 'players', players)
+    meta['fact_table_counts'] = {'players': len(players), 'rounds': len(rounds),
+                                 'commands': container['command_count'], 'weapon_states': total}
     for r in rounds:round_team_identity(r,rosters.get(r['round_id'],[]))
     write_table(root,'rounds',pd.DataFrame(rounds))
     save(root/'fields.json',enrich_catalog(fields,VERSION,tick_s));save(root/'capabilities.json',caps);save(root/'demos.json',meta)
