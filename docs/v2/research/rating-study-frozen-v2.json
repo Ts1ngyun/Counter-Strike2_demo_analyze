@@ -1,0 +1,942 @@
+{
+  "model": {
+    "development_through": "2026-05-13",
+    "equipment_exposure": {
+      "0dbf057b8615f83eae5dc65890c1bbaa1d12406837c521d0d1504fe1bb6f16cb": {
+        "duels": 164,
+        "excluded": {
+          "non_enemy_or_non_firearm": 2,
+          "outside_live_window": 4
+        },
+        "global_fallback_duels": 0,
+        "missing_snapshot_players": 0
+      },
+      "321cfe8bd30501f9040a9ae0cfaca900b6db1cc6cc6ab026f56b86a5b3e20ddc": {
+        "duels": 121,
+        "excluded": {
+          "non_enemy_or_non_firearm": 2
+        },
+        "global_fallback_duels": 0,
+        "missing_snapshot_players": 0
+      },
+      "665f090779bd27bb72e088167c8c0dc1ff80c0140dde71c4aa7f7554f042773f": {
+        "duels": 130,
+        "excluded": {
+          "non_enemy_or_non_firearm": 4,
+          "outside_live_window": 3
+        },
+        "global_fallback_duels": 2,
+        "missing_snapshot_players": 0
+      }
+    },
+    "equipment_model": {
+      "counts": {
+        "0-999/0-999": [
+          10,
+          16
+        ],
+        "0-999/1000-2999": [
+          3,
+          4
+        ],
+        "0-999/3000+": [
+          6,
+          25
+        ],
+        "1000-2999/0-999": [
+          1,
+          1
+        ],
+        "1000-2999/1000-2999": [
+          1,
+          1
+        ],
+        "1000-2999/3000+": [
+          11,
+          26
+        ],
+        "3000+/0-999": [
+          14,
+          17
+        ],
+        "3000+/1000-2999": [
+          10,
+          12
+        ],
+        "3000+/3000+": [
+          91,
+          192
+        ]
+      },
+      "prior": 0.5,
+      "strength": 8,
+      "version": "lab-firearm-equipment-v1"
+    },
+    "exports": {
+      "0dbf057b8615f83eae5dc65890c1bbaa1d12406837c521d0d1504fe1bb6f16cb": "89e107a906bd69cce11cec1be1262cbcc8b79cb214e0c64cea3318162cbcaa2a",
+      "321cfe8bd30501f9040a9ae0cfaca900b6db1cc6cc6ab026f56b86a5b3e20ddc": "576d2f8baef8863c0fe76f57ffc8d63e56216694ad67a8ccf4730b6938fbbe01",
+      "665f090779bd27bb72e088167c8c0dc1ff80c0140dde71c4aa7f7554f042773f": "5ba82cfa4d6ad8ea1b3f1139c9a34a30ea3090acbd82fb5c72180713bdcd4977"
+    },
+    "groups": {
+      "demo_hash": [
+        "0dbf057b8615f83eae5dc65890c1bbaa1d12406837c521d0d1504fe1bb6f16cb",
+        "321cfe8bd30501f9040a9ae0cfaca900b6db1cc6cc6ab026f56b86a5b3e20ddc",
+        "665f090779bd27bb72e088167c8c0dc1ff80c0140dde71c4aa7f7554f042773f"
+      ],
+      "event_id": [
+        "7259",
+        "7301",
+        "8243"
+      ],
+      "match_id": [
+        "2367082",
+        "2369742",
+        "2394170"
+      ]
+    },
+    "models": {
+      "lab_relative": {
+        "inputs": [
+          "lab_rating_3_raw"
+        ],
+        "ridge": null,
+        "train_eligible": 10
+      },
+      "rating2": {
+        "inputs": [
+          "rating_estimate"
+        ],
+        "ridge": null,
+        "train_eligible": 20
+      },
+      "ridge_equipment": {
+        "inputs": [
+          "econ_kpr",
+          "econ_dpr",
+          "adr_raw",
+          "kast_local",
+          "multi_kill_rate"
+        ],
+        "ridge": {
+          "features": [
+            "econ_kpr",
+            "econ_dpr",
+            "adr_raw",
+            "kast_local",
+            "multi_kill_rate"
+          ],
+          "intercept": 1.0650000000000002,
+          "means": [
+            0.6633813547556948,
+            0.6677291808426513,
+            95.69199604743082,
+            0.7219367588932805,
+            0.1574110671936758
+          ],
+          "penalty": 0.1,
+          "scales": [
+            0.13453689661794593,
+            0.11429392109728459,
+            22.757073075440587,
+            0.09245147160542709,
+            0.04373475813754573
+          ],
+          "weights": [
+            0.12058677720263583,
+            -0.04851609648749855,
+            -0.039457061219339,
+            0.12346389069322308,
+            0.0324463511566224
+          ]
+        },
+        "train_eligible": 20
+      },
+      "ridge_equipment_preplant": {
+        "inputs": [
+          "econ_kpr",
+          "econ_dpr",
+          "adr_raw",
+          "kast_local",
+          "multi_kill_rate",
+          "complete_preplant_swing"
+        ],
+        "ridge": {
+          "features": [
+            "econ_kpr",
+            "econ_dpr",
+            "adr_raw",
+            "kast_local",
+            "multi_kill_rate",
+            "complete_preplant_swing"
+          ],
+          "intercept": 1.1219999999999999,
+          "means": [
+            0.7126865470723638,
+            0.721382199246277,
+            102.05217391304348,
+            0.7347826086956522,
+            0.17391304347826084,
+            0.0
+          ],
+          "penalty": 1.0,
+          "scales": [
+            0.12464764699552397,
+            0.09893054660522901,
+            23.156807456318283,
+            0.09614497559780863,
+            0.04762804847871009,
+            2.7351555056726635
+          ],
+          "weights": [
+            0.08261835918204796,
+            -0.06356926746149347,
+            0.0032645551359448566,
+            0.09596175545403006,
+            0.042388595941177276,
+            -0.007580270436556723
+          ]
+        },
+        "train_eligible": 10
+      },
+      "ridge_preplant": {
+        "inputs": [
+          "kpr",
+          "dpr",
+          "adr_raw",
+          "kast_local",
+          "multi_kill_rate",
+          "complete_preplant_swing"
+        ],
+        "ridge": {
+          "features": [
+            "kpr",
+            "dpr",
+            "adr_raw",
+            "kast_local",
+            "multi_kill_rate",
+            "complete_preplant_swing"
+          ],
+          "intercept": 1.1219999999999999,
+          "means": [
+            0.7304347826086957,
+            0.7391304347826088,
+            102.05217391304348,
+            0.7347826086956522,
+            0.17391304347826084,
+            0.0
+          ],
+          "penalty": 1.0,
+          "scales": [
+            0.12111641980160105,
+            0.09325048082403138,
+            23.156807456318283,
+            0.09614497559780863,
+            0.04762804847871009,
+            2.7351555056726635
+          ],
+          "weights": [
+            0.060481403999327894,
+            -0.0478929682963216,
+            -0.016724797434860734,
+            0.12179019839844737,
+            0.06791106148838412,
+            -0.006305260938861593
+          ]
+        },
+        "train_eligible": 10
+      },
+      "ridge_raw": {
+        "inputs": [
+          "kpr",
+          "dpr",
+          "adr_raw",
+          "kast_local",
+          "multi_kill_rate"
+        ],
+        "ridge": {
+          "features": [
+            "kpr",
+            "dpr",
+            "adr_raw",
+            "kast_local",
+            "multi_kill_rate"
+          ],
+          "intercept": 1.0650000000000002,
+          "means": [
+            0.6765810276679842,
+            0.6809288537549407,
+            95.69199604743082,
+            0.7219367588932805,
+            0.1574110671936758
+          ],
+          "penalty": 0.1,
+          "scales": [
+            0.1375603032234178,
+            0.11453157436286031,
+            22.757073075440587,
+            0.09245147160542709,
+            0.04373475813754573
+          ],
+          "weights": [
+            0.1057943044586188,
+            -0.04499870482014238,
+            -0.044843230243869776,
+            0.13454910310752682,
+            0.04591018899833857
+          ]
+        },
+        "train_eligible": 20
+      }
+    },
+    "reference_sha256": "adcd14808d9d84a53ffa2b89653435e4e090bf68a0a503dba37500d6c47db311",
+    "reference_version": "HLTV Rating 3.0; observed 2026-12-01",
+    "scope": "both",
+    "selected": "ridge_equipment",
+    "validation": {
+      "lab_relative": {
+        "eligible": 10,
+        "errors": {
+          "all": {
+            "error_le_005": 0.1,
+            "error_le_010": 0.1,
+            "mae": 0.34144392434105253,
+            "n": 10,
+            "pearson": 0.9710407430819774,
+            "rmse": 0.3926536904121857,
+            "spearman": 0.9515151515151514
+          },
+          "economy/unknown": {
+            "error_le_005": 0.1,
+            "error_le_010": 0.1,
+            "mae": 0.34144392434105253,
+            "n": 10,
+            "pearson": 0.9710407430819774,
+            "rmse": 0.3926536904121857,
+            "spearman": 0.9515151515151514
+          },
+          "map/de_mirage": {
+            "error_le_005": 0.1,
+            "error_le_010": 0.1,
+            "mae": 0.34144392434105253,
+            "n": 10,
+            "pearson": 0.9710407430819774,
+            "rmse": 0.3926536904121857,
+            "spearman": 0.9515151515151514
+          },
+          "match_id/2394170": {
+            "error_le_005": 0.1,
+            "error_le_010": 0.1,
+            "mae": 0.34144392434105253,
+            "n": 10,
+            "pearson": 0.9710407430819774,
+            "rmse": 0.3926536904121857,
+            "spearman": 0.9515151515151514
+          },
+          "population/professional": {
+            "error_le_005": 0.1,
+            "error_le_010": 0.1,
+            "mae": 0.34144392434105253,
+            "n": 10,
+            "pearson": 0.9710407430819774,
+            "rmse": 0.3926536904121857,
+            "spearman": 0.9515151515151514
+          },
+          "reference_band/high": {
+            "error_le_005": 0.0,
+            "error_le_010": 0.0,
+            "mae": 0.42390520996227876,
+            "n": 5,
+            "pearson": 0.6845702925326328,
+            "rmse": 0.4678362044408456,
+            "spearman": 0.7
+          },
+          "reference_band/low": {
+            "error_le_005": 0.0,
+            "error_le_010": 0.0,
+            "mae": 0.32305490542631576,
+            "n": 4,
+            "pearson": 0.9988372890806599,
+            "rmse": 0.3344429621345974,
+            "spearman": 0.7999999999999999
+          },
+          "reference_band/middle": {
+            "error_le_005": 1.0,
+            "error_le_010": 1.0,
+            "mae": 0.0026935718938692066,
+            "n": 1,
+            "pearson": null,
+            "rmse": 0.0026935718938692066,
+            "spearman": null
+          },
+          "role/unknown": {
+            "error_le_005": 0.1,
+            "error_le_010": 0.1,
+            "mae": 0.34144392434105253,
+            "n": 10,
+            "pearson": 0.9710407430819774,
+            "rmse": 0.3926536904121857,
+            "spearman": 0.9515151515151514
+          },
+          "side/both": {
+            "error_le_005": 0.1,
+            "error_le_010": 0.1,
+            "mae": 0.34144392434105253,
+            "n": 10,
+            "pearson": 0.9710407430819774,
+            "rmse": 0.3926536904121857,
+            "spearman": 0.9515151515151514
+          },
+          "weapon/unknown": {
+            "error_le_005": 0.1,
+            "error_le_010": 0.1,
+            "mae": 0.34144392434105253,
+            "n": 10,
+            "pearson": 0.9710407430819774,
+            "rmse": 0.3926536904121857,
+            "spearman": 0.9515151515151514
+          }
+        },
+        "labeled": 10,
+        "match_mean_mae": 0.34144392434105253,
+        "matches": 1
+      },
+      "rating2": {
+        "eligible": 10,
+        "errors": {
+          "all": {
+            "error_le_005": 0.1,
+            "error_le_010": 0.5,
+            "mae": 0.1468714,
+            "n": 10,
+            "pearson": 0.9727828193808716,
+            "rmse": 0.16882261791753025,
+            "spearman": 0.8909090909090909
+          },
+          "economy/unknown": {
+            "error_le_005": 0.1,
+            "error_le_010": 0.5,
+            "mae": 0.1468714,
+            "n": 10,
+            "pearson": 0.9727828193808716,
+            "rmse": 0.16882261791753025,
+            "spearman": 0.8909090909090909
+          },
+          "map/de_mirage": {
+            "error_le_005": 0.1,
+            "error_le_010": 0.5,
+            "mae": 0.1468714,
+            "n": 10,
+            "pearson": 0.9727828193808716,
+            "rmse": 0.16882261791753025,
+            "spearman": 0.8909090909090909
+          },
+          "match_id/2394170": {
+            "error_le_005": 0.1,
+            "error_le_010": 0.5,
+            "mae": 0.1468714,
+            "n": 10,
+            "pearson": 0.9727828193808716,
+            "rmse": 0.16882261791753025,
+            "spearman": 0.8909090909090909
+          },
+          "population/professional": {
+            "error_le_005": 0.1,
+            "error_le_010": 0.5,
+            "mae": 0.1468714,
+            "n": 10,
+            "pearson": 0.9727828193808716,
+            "rmse": 0.16882261791753025,
+            "spearman": 0.8909090909090909
+          },
+          "reference_band/high": {
+            "error_le_005": 0.0,
+            "error_le_010": 0.4,
+            "mae": 0.16421084444444448,
+            "n": 5,
+            "pearson": 0.7454507652759842,
+            "rmse": 0.18564702075982142,
+            "spearman": 0.49999999999999994
+          },
+          "reference_band/low": {
+            "error_le_005": 0.25,
+            "error_le_010": 0.75,
+            "mae": 0.09555327777777776,
+            "n": 4,
+            "pearson": 0.9778879185898451,
+            "rmse": 0.10274330729523438,
+            "spearman": 0.19999999999999998
+          },
+          "reference_band/middle": {
+            "error_le_005": 0.0,
+            "error_le_010": 0.0,
+            "mae": 0.2654466666666666,
+            "n": 1,
+            "pearson": null,
+            "rmse": 0.2654466666666666,
+            "spearman": null
+          },
+          "role/unknown": {
+            "error_le_005": 0.1,
+            "error_le_010": 0.5,
+            "mae": 0.1468714,
+            "n": 10,
+            "pearson": 0.9727828193808716,
+            "rmse": 0.16882261791753025,
+            "spearman": 0.8909090909090909
+          },
+          "side/both": {
+            "error_le_005": 0.1,
+            "error_le_010": 0.5,
+            "mae": 0.1468714,
+            "n": 10,
+            "pearson": 0.9727828193808716,
+            "rmse": 0.16882261791753025,
+            "spearman": 0.8909090909090909
+          },
+          "weapon/unknown": {
+            "error_le_005": 0.1,
+            "error_le_010": 0.5,
+            "mae": 0.1468714,
+            "n": 10,
+            "pearson": 0.9727828193808716,
+            "rmse": 0.16882261791753025,
+            "spearman": 0.8909090909090909
+          }
+        },
+        "labeled": 10,
+        "match_mean_mae": 0.1468714,
+        "matches": 1
+      },
+      "ridge_equipment": {
+        "eligible": 10,
+        "errors": {
+          "all": {
+            "error_le_005": 0.5,
+            "error_le_010": 0.5,
+            "mae": 0.12935712299691765,
+            "n": 10,
+            "pearson": 0.9452648555911707,
+            "rmse": 0.1831355556962593,
+            "spearman": 0.8666666666666665
+          },
+          "economy/unknown": {
+            "error_le_005": 0.5,
+            "error_le_010": 0.5,
+            "mae": 0.12935712299691765,
+            "n": 10,
+            "pearson": 0.9452648555911707,
+            "rmse": 0.1831355556962593,
+            "spearman": 0.8666666666666665
+          },
+          "map/de_mirage": {
+            "error_le_005": 0.5,
+            "error_le_010": 0.5,
+            "mae": 0.12935712299691765,
+            "n": 10,
+            "pearson": 0.9452648555911707,
+            "rmse": 0.1831355556962593,
+            "spearman": 0.8666666666666665
+          },
+          "match_id/2394170": {
+            "error_le_005": 0.5,
+            "error_le_010": 0.5,
+            "mae": 0.12935712299691765,
+            "n": 10,
+            "pearson": 0.9452648555911707,
+            "rmse": 0.1831355556962593,
+            "spearman": 0.8666666666666665
+          },
+          "population/professional": {
+            "error_le_005": 0.5,
+            "error_le_010": 0.5,
+            "mae": 0.12935712299691765,
+            "n": 10,
+            "pearson": 0.9452648555911707,
+            "rmse": 0.1831355556962593,
+            "spearman": 0.8666666666666665
+          },
+          "reference_band/high": {
+            "error_le_005": 0.2,
+            "error_le_010": 0.2,
+            "mae": 0.19150882965767702,
+            "n": 5,
+            "pearson": 0.3160910955643031,
+            "rmse": 0.2308368132007624,
+            "spearman": 0.0
+          },
+          "reference_band/low": {
+            "error_le_005": 1.0,
+            "error_le_010": 1.0,
+            "mae": 0.01930201511079057,
+            "n": 4,
+            "pearson": 0.9976605789369478,
+            "rmse": 0.02219718565468496,
+            "spearman": 0.7999999999999999
+          },
+          "reference_band/middle": {
+            "error_le_005": 0.0,
+            "error_le_010": 0.0,
+            "mae": 0.2588190212376291,
+            "n": 1,
+            "pearson": null,
+            "rmse": 0.2588190212376291,
+            "spearman": null
+          },
+          "role/unknown": {
+            "error_le_005": 0.5,
+            "error_le_010": 0.5,
+            "mae": 0.12935712299691765,
+            "n": 10,
+            "pearson": 0.9452648555911707,
+            "rmse": 0.1831355556962593,
+            "spearman": 0.8666666666666665
+          },
+          "side/both": {
+            "error_le_005": 0.5,
+            "error_le_010": 0.5,
+            "mae": 0.12935712299691765,
+            "n": 10,
+            "pearson": 0.9452648555911707,
+            "rmse": 0.1831355556962593,
+            "spearman": 0.8666666666666665
+          },
+          "weapon/unknown": {
+            "error_le_005": 0.5,
+            "error_le_010": 0.5,
+            "mae": 0.12935712299691765,
+            "n": 10,
+            "pearson": 0.9452648555911707,
+            "rmse": 0.1831355556962593,
+            "spearman": 0.8666666666666665
+          }
+        },
+        "labeled": 10,
+        "match_mean_mae": 0.12935712299691765,
+        "matches": 1
+      },
+      "ridge_equipment_preplant": {
+        "eligible": 10,
+        "errors": {
+          "all": {
+            "error_le_005": 0.0,
+            "error_le_010": 0.5,
+            "mae": 0.14662226977982085,
+            "n": 10,
+            "pearson": 0.9597718364893435,
+            "rmse": 0.17016091428310945,
+            "spearman": 0.8787878787878788
+          },
+          "economy/unknown": {
+            "error_le_005": 0.0,
+            "error_le_010": 0.5,
+            "mae": 0.14662226977982085,
+            "n": 10,
+            "pearson": 0.9597718364893435,
+            "rmse": 0.17016091428310945,
+            "spearman": 0.8787878787878788
+          },
+          "map/de_mirage": {
+            "error_le_005": 0.0,
+            "error_le_010": 0.5,
+            "mae": 0.14662226977982085,
+            "n": 10,
+            "pearson": 0.9597718364893435,
+            "rmse": 0.17016091428310945,
+            "spearman": 0.8787878787878788
+          },
+          "match_id/2394170": {
+            "error_le_005": 0.0,
+            "error_le_010": 0.5,
+            "mae": 0.14662226977982085,
+            "n": 10,
+            "pearson": 0.9597718364893435,
+            "rmse": 0.17016091428310945,
+            "spearman": 0.8787878787878788
+          },
+          "population/professional": {
+            "error_le_005": 0.0,
+            "error_le_010": 0.5,
+            "mae": 0.14662226977982085,
+            "n": 10,
+            "pearson": 0.9597718364893435,
+            "rmse": 0.17016091428310945,
+            "spearman": 0.8787878787878788
+          },
+          "reference_band/high": {
+            "error_le_005": 0.0,
+            "error_le_010": 0.2,
+            "mae": 0.17241588625505577,
+            "n": 5,
+            "pearson": 0.5413776788369792,
+            "rmse": 0.1925749783689109,
+            "spearman": 0.09999999999999999
+          },
+          "reference_band/low": {
+            "error_le_005": 0.0,
+            "error_le_010": 1.0,
+            "mae": 0.08190741428177242,
+            "n": 4,
+            "pearson": 0.995674596865749,
+            "rmse": 0.08315945503457428,
+            "spearman": 0.7999999999999999
+          },
+          "reference_band/middle": {
+            "error_le_005": 0.0,
+            "error_le_010": 0.0,
+            "mae": 0.2765136093958398,
+            "n": 1,
+            "pearson": null,
+            "rmse": 0.2765136093958398,
+            "spearman": null
+          },
+          "role/unknown": {
+            "error_le_005": 0.0,
+            "error_le_010": 0.5,
+            "mae": 0.14662226977982085,
+            "n": 10,
+            "pearson": 0.9597718364893435,
+            "rmse": 0.17016091428310945,
+            "spearman": 0.8787878787878788
+          },
+          "side/both": {
+            "error_le_005": 0.0,
+            "error_le_010": 0.5,
+            "mae": 0.14662226977982085,
+            "n": 10,
+            "pearson": 0.9597718364893435,
+            "rmse": 0.17016091428310945,
+            "spearman": 0.8787878787878788
+          },
+          "weapon/unknown": {
+            "error_le_005": 0.0,
+            "error_le_010": 0.5,
+            "mae": 0.14662226977982085,
+            "n": 10,
+            "pearson": 0.9597718364893435,
+            "rmse": 0.17016091428310945,
+            "spearman": 0.8787878787878788
+          }
+        },
+        "labeled": 10,
+        "match_mean_mae": 0.14662226977982085,
+        "matches": 1
+      },
+      "ridge_preplant": {
+        "eligible": 10,
+        "errors": {
+          "all": {
+            "error_le_005": 0.1,
+            "error_le_010": 0.4,
+            "mae": 0.17037884479976023,
+            "n": 10,
+            "pearson": 0.9357369177646766,
+            "rmse": 0.20934355690078962,
+            "spearman": 0.8787878787878788
+          },
+          "economy/unknown": {
+            "error_le_005": 0.1,
+            "error_le_010": 0.4,
+            "mae": 0.17037884479976023,
+            "n": 10,
+            "pearson": 0.9357369177646766,
+            "rmse": 0.20934355690078962,
+            "spearman": 0.8787878787878788
+          },
+          "map/de_mirage": {
+            "error_le_005": 0.1,
+            "error_le_010": 0.4,
+            "mae": 0.17037884479976023,
+            "n": 10,
+            "pearson": 0.9357369177646766,
+            "rmse": 0.20934355690078962,
+            "spearman": 0.8787878787878788
+          },
+          "match_id/2394170": {
+            "error_le_005": 0.1,
+            "error_le_010": 0.4,
+            "mae": 0.17037884479976023,
+            "n": 10,
+            "pearson": 0.9357369177646766,
+            "rmse": 0.20934355690078962,
+            "spearman": 0.8787878787878788
+          },
+          "population/professional": {
+            "error_le_005": 0.1,
+            "error_le_010": 0.4,
+            "mae": 0.17037884479976023,
+            "n": 10,
+            "pearson": 0.9357369177646766,
+            "rmse": 0.20934355690078962,
+            "spearman": 0.8787878787878788
+          },
+          "reference_band/high": {
+            "error_le_005": 0.2,
+            "error_le_010": 0.2,
+            "mae": 0.20073301643952474,
+            "n": 5,
+            "pearson": 0.20912691558619084,
+            "rmse": 0.2429370956125301,
+            "spearman": 0.09999999999999999
+          },
+          "reference_band/low": {
+            "error_le_005": 0.0,
+            "error_le_010": 0.75,
+            "mae": 0.09419863909849374,
+            "n": 4,
+            "pearson": 0.9823425719239315,
+            "rmse": 0.0982516756136755,
+            "spearman": 0.7999999999999999
+          },
+          "reference_band/middle": {
+            "error_le_005": 0.0,
+            "error_le_010": 0.0,
+            "mae": 0.3233288094060036,
+            "n": 1,
+            "pearson": null,
+            "rmse": 0.3233288094060036,
+            "spearman": null
+          },
+          "role/unknown": {
+            "error_le_005": 0.1,
+            "error_le_010": 0.4,
+            "mae": 0.17037884479976023,
+            "n": 10,
+            "pearson": 0.9357369177646766,
+            "rmse": 0.20934355690078962,
+            "spearman": 0.8787878787878788
+          },
+          "side/both": {
+            "error_le_005": 0.1,
+            "error_le_010": 0.4,
+            "mae": 0.17037884479976023,
+            "n": 10,
+            "pearson": 0.9357369177646766,
+            "rmse": 0.20934355690078962,
+            "spearman": 0.8787878787878788
+          },
+          "weapon/unknown": {
+            "error_le_005": 0.1,
+            "error_le_010": 0.4,
+            "mae": 0.17037884479976023,
+            "n": 10,
+            "pearson": 0.9357369177646766,
+            "rmse": 0.20934355690078962,
+            "spearman": 0.8787878787878788
+          }
+        },
+        "labeled": 10,
+        "match_mean_mae": 0.17037884479976023,
+        "matches": 1
+      },
+      "ridge_raw": {
+        "eligible": 10,
+        "errors": {
+          "all": {
+            "error_le_005": 0.4,
+            "error_le_010": 0.5,
+            "mae": 0.1578089511970427,
+            "n": 10,
+            "pearson": 0.9252734897889905,
+            "rmse": 0.2129580242763242,
+            "spearman": 0.8666666666666665
+          },
+          "economy/unknown": {
+            "error_le_005": 0.4,
+            "error_le_010": 0.5,
+            "mae": 0.1578089511970427,
+            "n": 10,
+            "pearson": 0.9252734897889905,
+            "rmse": 0.2129580242763242,
+            "spearman": 0.8666666666666665
+          },
+          "map/de_mirage": {
+            "error_le_005": 0.4,
+            "error_le_010": 0.5,
+            "mae": 0.1578089511970427,
+            "n": 10,
+            "pearson": 0.9252734897889905,
+            "rmse": 0.2129580242763242,
+            "spearman": 0.8666666666666665
+          },
+          "match_id/2394170": {
+            "error_le_005": 0.4,
+            "error_le_010": 0.5,
+            "mae": 0.1578089511970427,
+            "n": 10,
+            "pearson": 0.9252734897889905,
+            "rmse": 0.2129580242763242,
+            "spearman": 0.8666666666666665
+          },
+          "population/professional": {
+            "error_le_005": 0.4,
+            "error_le_010": 0.5,
+            "mae": 0.1578089511970427,
+            "n": 10,
+            "pearson": 0.9252734897889905,
+            "rmse": 0.2129580242763242,
+            "spearman": 0.8666666666666665
+          },
+          "reference_band/high": {
+            "error_le_005": 0.2,
+            "error_le_010": 0.2,
+            "mae": 0.22106568390902942,
+            "n": 5,
+            "pearson": 0.07299322362882503,
+            "rmse": 0.2626309412448297,
+            "spearman": 0.0
+          },
+          "reference_band/low": {
+            "error_le_005": 0.75,
+            "error_le_010": 1.0,
+            "mae": 0.038630222770283405,
+            "n": 4,
+            "pearson": 0.9941673204528179,
+            "rmse": 0.04289323603281201,
+            "spearman": 0.7999999999999999
+          },
+          "reference_band/middle": {
+            "error_le_005": 0.0,
+            "error_le_010": 0.0,
+            "mae": 0.3182402013441463,
+            "n": 1,
+            "pearson": null,
+            "rmse": 0.3182402013441463,
+            "spearman": null
+          },
+          "role/unknown": {
+            "error_le_005": 0.4,
+            "error_le_010": 0.5,
+            "mae": 0.1578089511970427,
+            "n": 10,
+            "pearson": 0.9252734897889905,
+            "rmse": 0.2129580242763242,
+            "spearman": 0.8666666666666665
+          },
+          "side/both": {
+            "error_le_005": 0.4,
+            "error_le_010": 0.5,
+            "mae": 0.1578089511970427,
+            "n": 10,
+            "pearson": 0.9252734897889905,
+            "rmse": 0.2129580242763242,
+            "spearman": 0.8666666666666665
+          },
+          "weapon/unknown": {
+            "error_le_005": 0.4,
+            "error_le_010": 0.5,
+            "mae": 0.1578089511970427,
+            "n": 10,
+            "pearson": 0.9252734897889905,
+            "rmse": 0.2129580242763242,
+            "spearman": 0.8666666666666665
+          }
+        },
+        "labeled": 10,
+        "match_mean_mae": 0.1578089511970427,
+        "matches": 1
+      }
+    },
+    "version": "lab-rating-study-v2"
+  },
+  "model_sha256": "5007005639a81f844502736f9972afca103f44ef7723f07997ceba1ed62984cf"
+}

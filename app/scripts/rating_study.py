@@ -49,6 +49,8 @@ def load_reports(paths):
                 row = data.setdefault(key, {'map':report['demo']['header'].get('map_name'),
                                              'verified_map_rounds':len(scored) if continuous else None})
                 row[m['metric_id']] = m['value']
+                if m['metric_id'] == 'round_swing':
+                    row['complete_preplant_swing'] = m['value'] if m.get('unknown_count') == 0 else None
     return data, files
 
 
@@ -60,7 +62,7 @@ def prepare(path, data):
             writer.writerow(dict(demo_hash=demo, player_id=player, side=side, map=row['map']))
 
 
-def read_references(path, data, *, require_split=True):
+def read_references(path, data, *, require_split=True, partitions=PARTITIONS):
     rows = []
     seen = set()
     groups = defaultdict(dict)
@@ -77,7 +79,7 @@ def read_references(path, data, *, require_split=True):
                 raise ValueError(f'Line {line}: duplicate or unmatched player/map/side')
             seen.add(key)
             split = ref['split']
-            if (require_split and split not in PARTITIONS) or not ref['source'].strip():
+            if (require_split and split not in partitions) or not ref['source'].strip():
                 raise ValueError(f'Line {line}: missing source or invalid split')
             version = ref['reference_version'].strip()
             versions.add(version)
@@ -103,9 +105,9 @@ def read_references(path, data, *, require_split=True):
         raise ValueError('No matched reference labels')
     if not require_split:
         return rows
-    if any(not dates[k] for k in PARTITIONS):
-        raise ValueError('Need labeled independent train, validation and test groups')
-    if any(max(dates[a]) >= min(dates[b]) for a,b in zip(PARTITIONS, PARTITIONS[1:])):
+    if any(not dates[k] for k in partitions):
+        raise ValueError('Missing labeled partition: ' + ', '.join(k for k in partitions if not dates[k]))
+    if any(max(dates[a]) >= min(dates[b]) for a,b in zip(partitions, partitions[1:])):
         raise ValueError('Split date ranges overlap')
     return rows
 

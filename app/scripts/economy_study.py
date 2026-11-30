@@ -63,6 +63,7 @@ def extract(demo, facts):
     frames = DemoParser(str(demo)).parse_ticks(["team_num","is_alive",FIELD],ticks=sorted(ticks))
     observations = {int(t):snapshot(frame) for t,frame in frames.groupby("tick")}
     rows, excluded = [], Counter()
+    missing_players = set()
     for death in deaths.itertuples():
         r = windows[death.round_id]
         a, v = str(death.attacker_steamid), str(death.user_steamid)
@@ -78,6 +79,7 @@ def extract(demo, facts):
         opening, team_open = observations.get(r["live_tick"], ({},{}))
         if any((pid,s) not in last or not last[pid,s][1] for s,pid in participants.items()):
             excluded["missing_live_duelist_snapshot"] += 1
+            missing_players.update((a, v))
             continue
         current = {s:last[pid,s][0] for s,pid in participants.items()}
         initial = {s:opening.get((pid,s),(None,None))[0] for s,pid in participants.items()}
@@ -87,6 +89,7 @@ def extract(demo, facts):
                          live_team_initial=team_open, cell=f"{bracket(current[3])}/{bracket(current[2])}"))
     return dict(hash=digest,map=ctx.meta["header"].get("map_name"),patch=ctx.meta["header"].get("patch_version"),
                 cache_key=Path(facts).name,rounds=len(windows),deaths=len(deaths),duels=len(rows),excluded=dict(excluded),
+                missing_live_duelist_ids=sorted(missing_players),
                 team_context_complete=sum(len(x["live_team_initial"])==len(x["live_team_current"])==2 for x in rows),
                 equipment_change_duels=sum(any(row["initial"][s] is not None and row["initial"][s]!=row["current"][s]
                                                for s in (2,3)) for row in rows)), rows
