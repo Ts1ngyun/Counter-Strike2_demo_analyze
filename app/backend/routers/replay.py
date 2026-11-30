@@ -6,6 +6,7 @@ import json, math, time, uuid
 import duckdb
 import pyarrow.parquet as parquet
 from fastapi import APIRouter, HTTPException, Query
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from ..core import jobs
 from ..core.fact_cache import replay_gaps
@@ -102,7 +103,8 @@ def _subject_positions(root, round_id, events):
 
 @router.get('/jobs/{jid}/replay/frames')
 def replay_frames(jid: str, round_id: str, start: int|None=None, end: int|None=None,
-                  step: int=Query(8,ge=1,le=128), scene: Literal['2d','3d']='2d'):
+                  step: int=Query(8,ge=1,le=128), scene: Literal['2d','3d']='2d',
+                  compact: bool=False, states_only: bool=False):
     r, root = _result(jid); rnd = _round(r,round_id)
     if replay_gaps(root, r['demo']): raise HTTPException(410, '回放缓存不完整，请在回放页从原录像恢复')
     # Include time after round_end: post-round kills count in the statistics.
@@ -125,7 +127,7 @@ def replay_frames(jid: str, round_id: str, start: int|None=None, end: int|None=N
         'WHERE round_id=? AND tick BETWEEN ? AND ? AND ((tick-?) % ?=0 OR tick=?) ORDER BY tick,player_id LIMIT 32021',
         [round_id,start,end,start,step,end], columns)
     types = SCENE_EVENTS if scene == '3d' else EVENTS
-    events = _query(root,'events', 'WHERE round_id=? AND tick BETWEEN ? AND ? AND event_name IN ('+
+    events = [] if states_only else _query(root,'events', 'WHERE round_id=? AND tick BETWEEN ? AND ? AND event_name IN ('+
         ','.join('?' for _ in types)+') ORDER BY tick,event_name,event_index LIMIT 5001',
         [round_id,start,end,*types])
     if len(states)>32020 or len(events)>5000: raise HTTPException(422,'数据超出回放上限，请缩短 tick 范围')
@@ -136,8 +138,22 @@ def replay_frames(jid: str, round_id: str, start: int|None=None, end: int|None=N
     events=[{k:e.get(k) for k in event_fields if e.get(k) is not None} for e in events]
     if scene == '3d' and all(axis in fields for axis in 'XYZ'):
         _subject_positions(root, round_id, events)
-    return {'start':start,'end':end,'step':step,'tick_seconds':r['demo'].get('tick_seconds'),
-            'states':states,'events':events,'state_semantics':'observed_end_of_tick_no_interpolation'}
+    payload = {'start': start, 'end': end, 'step': step, 'tick_seconds': r['demo'].get('tick_seconds'),
+               'events': events, 'state_semantics': 'observed_end_of_tick_no_interpolation'}
+    if not compact:
+        return {**payload, 'states': states}
+
+    # The frontend expands these once per round. Preserve aliases observed in the
+    # middle of a round and the exact SteamID string, including in old archives.
+    actors = {}
+    rows = []
+    fields = ('tick', *observed)
+    for state in states:
+        identity = (state['player_id'], state['name'])
+        index = actors.setdefault(identity, len(actors))
+        rows.append([index, *(state[name] for name in fields)])
+    return JSONResponse({**payload, 'encoding': 'replay-rows-v1', 'round_id': round_id,
+                         'actors': list(actors), 'columns': fields, 'rows': rows})
 
 class Point(BaseModel):
     x: float = Field(ge=-1000000,le=1000000)

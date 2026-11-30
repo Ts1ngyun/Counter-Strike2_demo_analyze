@@ -139,3 +139,20 @@ def test_3d_old_facts_keep_unknown_pose_and_missing_projectiles(replay_client):
     assert resp.status_code == 200 and resp.json()['reason'] == 'source_unavailable'
     assert resp.json()['tracks'] == []
     assert client.get('/api/jobs/job/replay/projectiles?round_id=nonexistent').status_code == 404
+
+
+def test_compact_frame_rows_restore_exact_legacy_payload(replay_client):
+    client, _, _ = replay_client
+    base = '/api/jobs/job/replay/frames?round_id=r001&scene=3d'
+    legacy = client.get(base).json()
+    compact = client.get(base + '&compact=true').json()
+    assert compact['events'] == legacy['events']
+    assert compact['encoding'] == 'replay-rows-v1'
+    restored = []
+    for index, *fields in compact['rows']:
+        player_id, name = compact['actors'][index]
+        restored.append(dict(player_id=player_id, name=name, round_id=compact['round_id'],
+                             **dict(zip(compact['columns'], fields, strict=True))))
+    assert restored == legacy['states']
+    paused = client.get(base + '&compact=true&states_only=true&start=133&end=133&step=1').json()
+    assert paused['events'] == [] and len(paused['rows']) == 1
