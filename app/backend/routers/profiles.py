@@ -339,7 +339,7 @@ def player_workspace(player_id: str, limit: int = Query(12, ge=1, le=30)):
         for match, jid in zip(matches, source_ids):
             source = sources.get(jid)
             if source and source['demo_hash'] == match['demo_hash'] and source['result'] and Path(source['result']).is_file():
-                match.update(job_id=jid, filename=match['filename'] or source['filename'])
+                match.update(job_id=jid, filename=source['filename'] or match['filename'])
     return {'player_id': player_id, 'total_matches': candidates[0]['total'] if candidates else 0,
             'matches': matches, 'patterns': recent_patterns(matches, summaries)}
 

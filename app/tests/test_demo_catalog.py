@@ -126,3 +126,18 @@ def test_file_changed_during_scan_is_not_selectable(tmp_path, monkeypatch):
     result = finish(catalog)
     assert result['demos'] == result['players'] == []
     assert len(result['errors']) == 1
+
+
+def test_desk_summary_deduplicates_and_preserves_unknown(tmp_path,monkeypatch):
+    catalog = DemoCatalog(tmp_path/'data')
+    monkeypatch.setattr(demo_catalog.jobs, 'DATA', catalog.data)
+    catalog.state = {'roots': ['/examples'], 'files': {'a.dem': {'hash': 'a'}, 'copy.dem': {'hash':'a'}, 'b.dem':{'hash':'b'}}}
+    assert catalog.summary() == {'roots':1,'demos':2,'errors':0,'scanning':False,'pending':2}
+    jid = demo_catalog.jobs.create('a','a.dem','/examples/a.dem',{})
+    demo_catalog.jobs.update(jid['id'], status='partial', result='/examples/report.json')
+    assert catalog.summary()['pending'] == 1
+    catalog.scanning = True
+    assert catalog.summary()['pending'] is None
+    catalog.scanning = False
+    catalog.state['files']['b.dem']['offline'] = True
+    assert catalog.summary()['demos'] == 1 and catalog.summary()['pending'] is None

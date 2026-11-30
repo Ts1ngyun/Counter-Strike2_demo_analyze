@@ -16,6 +16,11 @@ def status(request: Request):
     return request.app.state.catalog.status()
 
 
+@router.get('/summary')
+def summary(request: Request):
+    return request.app.state.catalog.summary()
+
+
 @router.post('/folders')
 def add(request: Request, selection: Folders):
     try:

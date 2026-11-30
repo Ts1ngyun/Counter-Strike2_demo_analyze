@@ -185,6 +185,22 @@ class DemoCatalog:
                 self.errors = errors
                 self.scanning = False
 
+    def summary(self):
+        with self.lock:
+            files = list(self.state['files'].values())
+            demos = {row['hash'] for row in files if row.get('hash') and not row.get('offline') and not row.get('error')}
+            errors = len(self.errors) + sum(bool(row.get('error')) for row in files if not row.get('offline'))
+            result = {'roots': len(self.state['roots']), 'demos': len(demos), 'errors': errors,
+                      'scanning': self.scanning, 'pending': None}
+        if result['scanning'] or errors or any(row.get('offline') for row in files):
+            return result
+        if demos:
+            with jobs.connect() as con:
+                for (digest,) in con.execute("SELECT DISTINCT demo_hash FROM jobs WHERE status IN ('succeeded','partial') AND result IS NOT NULL"):
+                    demos.discard(digest)
+        result['pending'] = len(demos)
+        return result
+
     def status(self):
         with self.lock:
             rows = {}
