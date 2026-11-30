@@ -46,3 +46,11 @@ app/.venv/bin/python docs/v2/audit/verify_real.py "$DEMO_PATH" "$REPORT_PATH"
 - **研究复现**：重新解析原生装备快照，与 504b32c 研究报告 JSON 完全一致。训练包含 61 次可评估对枪，验证 14 次。同时独立重跑 48fd874 的 Logistic 对照，参数和分组误差与提交的 JSON 一致。
 - **依赖审计**：使用 npm audit 及 PyPI 各精确版本 JSON 的 vulnerabilities 字段检查全部 44 项 Python 锁定依赖。初次发现 Vite 7.2.2 和 opentelemetry-api 1.45.1 命中公告。锁定 Vite 7.3.8 和 opentelemetry-api 1.45.2 后，npm 审计为零条，44 项 PyPI 精确版本查询均成功且无未撤回公告。该结论限于 2026-12-01 上述公开数据源。[npm audit](https://docs.npmjs.com/cli/commands/npm-audit) [PyPI 公告接口](https://docs.pypi.org/api/json/#get-a-release)
 - **持续集成**：审查发现初版工作流使用已退役的 macos-14。当前矩阵选择 macos-15 与 windows-2022，限制 pull request 路径、只读权限及 20 分钟超时。未提交远端运行，两个托管 runner 的实际结果仍待取得。[GitHub 镜像退役记录](https://github.com/actions/runner-images/issues/13518)
+
+## 外部比赛、容器和预览包
+
+第三份录像（SHA-256 0dbf057b8615f83eae5dc65890c1bbaa1d12406837c521d0d1504fe1bb6f16cb）逐局从原生冻结结束、回合胜方和记分板快照独立验证。23 个回合均由 n 分增至 n+1。首局冻结结束 tick 1240，结束 5478，第一次可见 round_start 在 5798。修正后保留首局 r000，旧缓存其余 22 个回合的 round_id、开始/冻结结束/回合结束 tick 和结算分数全部相同。每五秒重建原生 CT/T 状态，独立用 NumPy 计算冻结模型、两个常数对照的 Brier、Log Loss、ECE。预登记的 22 局 429 个快照和次要全图 23 局 443 个快照分别与研究报告的 12 项误差一致，绝对容差 1e-12。运行 [独立核验脚本](audit/verify_external.py)，传入第三份原片，追加 --preregistered 可复核初始口径。
+
+在同一原片上交错测量六次 scan，v1.3.0 和 640d41d 的 229,234 行 command、七列字段、播放时间、最后 tick 均一致。分块版进程峰值 RSS 中位数由 322.9 MiB 降至 245.9 MiB，扫描中位时间由 0.283 秒增至 0.314 秒。Mirage 单模块缓存另核对 60,445 条命令、10 人、10 条全部阶段回合和 579,700 行武器状态。临时移出实验库 rounds 分片后精确报缺，恢复后通过。
+
+首轮 2.0.0-alpha.1 两个平台包各 509 个清单文件均通过完整 SHA-256、CRC、文件大小、入口静态资源及缺失文件核验。Mac 开发包在新目录独立解压，实际运行安装、生产构建、DEV-MAC.command 启动和本机 8765 服务。通过 HTTP 上传 Nuke，报告 succeeded，分项独立复算 140 个 Rating 值通过，退出服务成功。两平台源码包不同修订须重新验清单。Windows CPython 3.12、x64、仅二进制的依赖求解结果与锁文件 44 项完全一致，PyPI 逐项检索均有未撤回且兼容该平台的 wheel。真实 Windows 启动、显卡与系统缩放仍待用户环境验证。
