@@ -278,6 +278,8 @@ app.include_router(profiles_router)
 from .routers.replay import router as replay_router
 from .routers.replay_maps import router as replay_maps_router
 from .routers.combat import router as combat_router
+from .routers.demo_edits import router as demo_edits_router
+app.include_router(demo_edits_router)
 app.include_router(replay_router)
 app.include_router(replay_maps_router)
 app.include_router(combat_router)

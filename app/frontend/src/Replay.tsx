@@ -7,6 +7,7 @@ import ReplayInspector from './replay/ReplayInspector';
 import RoundScore from './replay/RoundScore';
 import {cameraModes, playbackSpeeds, readReplayResume, saveReplayResume, type ReplayResume} from './replay/replayResume';
 import {unpackFrames} from './replay/frames';
+import {DemoFileEditor} from './components/replay3d/DemoFileEditor';
 import {ClipShelf} from './replay/ClipShelf';
 import type {CameraMode} from './components/replay3d/scene';
 import ReplayTimeline from './replay/ReplayTimeline';
@@ -634,7 +635,7 @@ export function Replay({syncRoute=true, onInteract, obscured, jobId, focus, pane
           {layersVisible && <div id="layer-panel"><TacticalLayers controls={tactics} lang={lang}/></div>}
           <div className="replay-stage">
             {is3d ? <React.Suspense fallback={<p className="replay-scene-loading" role="status">{L('正在打开三维场景…','Opening 3D scene…',lang)}</p>}>
-              <Replay3D key={meta.demo_hash || jobId} demoKey={meta.demo_hash || jobId} playing={playing} canCapture={!!data?.tick_seconds && !obscured && !graphicsLost && !busy}
+              <Replay3D fileEditor={<DemoFileEditor key={jobId} jobId={jobId} players={meta.players} selected={selected} t={(zh,en)=>L(zh,en,lang)}/>} key={meta.demo_hash || jobId} demoKey={meta.demo_hash || jobId} playing={playing} canCapture={!!data?.tick_seconds && !obscured && !graphicsLost && !busy}
                 clipShelf={<ClipShelf lang={lang} demo={meta.demo_hash} map={meta.map_name} tickSeconds={meta.tick_seconds}
                   entries={bookmarks} title={title} setTitle={setTitle} visit={gotoBookmark} save={saveBookmark} error={bookmarkError}
                   disabled={!data || busy || saving || !!marked && marked.end===undefined}/>}

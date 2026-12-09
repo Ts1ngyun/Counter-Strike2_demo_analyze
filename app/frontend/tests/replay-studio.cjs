@@ -23,10 +23,12 @@ async function main() {
     await page.goto(origin.href);
     await page.locator('.replay3d-canvas').waitFor();
     await page.locator('.studio-switch').click();
+    await page.locator('.studio-tabs').getByRole('button', { name: 'Preview' }).click();
     await page.getByLabel('Sky backdrop').selectOption('dusk');
     await page.getByLabel('Aspect ratio').selectOption('portrait');
     await page.reload();
     await page.locator('.studio-switch').click();
+    await page.locator('.studio-tabs').getByRole('button', { name: 'Preview' }).click();
     assert.equal(await page.getByLabel('Sky backdrop').inputValue(), 'dusk');
     assert.equal(await page.getByLabel('Aspect ratio').inputValue(), 'portrait');
 

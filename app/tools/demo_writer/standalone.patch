@@ -1,0 +1,83 @@
+--- a/tools/nskinz-demo-rewriter/src/main.rs
++++ b/tools/nskinz-demo-rewriter/src/main.rs
+@@ -16,4 +16,5 @@
+ use std::time::Instant;
+
++mod lab_sky;
+ mod keychains;
+ mod container;
+@@ -655,6 +656,4 @@
+         Interests::ENTITY_STATE
+             | Interests::ENTITY_EVENTS
+-            | Interests::STRING_TABLE_STATE
+-            | Interests::STRING_TABLE_ENTRIES
+             | Interests::REPLAY_END
+     }
+@@ -1757,8 +1756,4 @@
+         ),
+         (
+-            format!("{prefix}.m_szCustomName"),
+-            FieldValue::String(c.custom_name.clone()),
+-        ),
+-        (
+             "m_nFallbackPaintKit".into(),
+             FieldValue::Signed32(c.paint_kit),
+@@ -1990,4 +1985,5 @@
+ impl DemoRewriter for CosmeticRewriter {
+     fn interests(&self) -> RewriteInterests {
++        if self.plan.resources.is_empty() { return RewriteInterests::ENTITY_FIELDS; }
+         RewriteInterests::ENTITY_FIELDS
+             | RewriteInterests::STRING_TABLE_ENTRIES
+@@ -2225,4 +2221,5 @@
+     plan: RewritePlan,
+     expected_fields: HashMap<(u32, Team), Vec<(String, FieldValue)>>,
++    verified_weapons: HashSet<u32>,
+     verified_rules: HashSet<(u32, Team)>,
+     created_records: usize,
+@@ -2247,4 +2244,5 @@
+             plan: plan.clone(),
+             expected_fields,
++            verified_weapons: HashSet::new(),
+             verified_rules: HashSet::new(),
+             created_records: 0,
+@@ -2268,5 +2266,5 @@
+         entity: &Entity,
+     ) -> bool {
+-        self.plan.gloves.contains_key(&entity.handle())
++        self.plan.weapons.contains_key(&entity.handle()) || self.plan.gloves.contains_key(&entity.handle())
+             || self.plan.keychain_weapons.contains_key(&entity.handle())
+     }
+@@ -2278,4 +2276,13 @@
+         entity: &Entity,
+     ) -> Result<Vec<(String, FieldValue)>, source2_demo::error::ParserError> {
++        if let Some(rule) = self.plan.weapons.get(&entity.handle()) {
++            for (name, expected) in weapon_fields(rule) {
++                if entity.try_get_property(&name) != Some(&expected) {
++                    return Err(source2_demo::error::ParserError::IoError(format!(
++                        "weapon {} field {} differs at tick {}", entity.handle(), name, ctx.tick())));
++                }
++            }
++            self.verified_weapons.insert(entity.handle());
++        }
+         if let Some(rule) = self.plan.keychain_weapons.get(&entity.handle()) {
+             keychains::verify(entity, rule).map_err(|error| source2_demo::error::ParserError::IoError(format!(
+@@ -2308,5 +2315,5 @@
+
+ fn verify_glove_snapshots(plan: &RewritePlan, output: &Path) -> Result<(usize, usize, usize, usize)> {
+-    if plan.gloves.is_empty() && plan.keychain_weapons.is_empty() {
++    if plan.weapons.is_empty() && plan.gloves.is_empty() && plan.keychain_weapons.is_empty() {
+         return Ok((0, 0, 0, 0));
+     }
+@@ -2316,4 +2323,5 @@
+     writer.run()?;
+     let state = state.borrow();
++    anyhow::ensure!(state.verified_weapons.len() == plan.weapons.len(), "missing verified weapon snapshot");
+     for (handle, rules) in &plan.gloves {
+         for team in rules.keys() {
+@@ -2798,5 +2806,5 @@
+         .name("nskinz-demo-rewrite".into())
+         .stack_size(32 * 1024 * 1024)
+-        .spawn(run_main)
++        .spawn(|| if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--sky")) { lab_sky::run() } else { run_main() })
+         .context("start demo rewrite worker")?
+         .join()

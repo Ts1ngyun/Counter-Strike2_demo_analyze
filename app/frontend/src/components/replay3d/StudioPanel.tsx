@@ -21,6 +21,7 @@ import type { ScenePlayer } from './scene';
 
 type Props = {
   collision: boolean;
+  fileEditor: ReactNode;
   clipShelf: ReactNode;
   demoKey: string;
   prepareTake: () => number | null;
@@ -45,6 +46,7 @@ type Props = {
 };
 export function StudioPanel({
   collision,
+  fileEditor,
   clipShelf,
   demoKey,
   prepareTake,
@@ -67,7 +69,7 @@ export function StudioPanel({
   playing,
   name,
 }: Props) {
-  const [tab, setTab] = useState<'look' | 'edit' | 'commands'>('look');
+  const [tab, setTab] = useState<'file' | 'look' | 'edit' | 'commands'>('file');
   const slot = focus ? paintKey(focus.id, focus.weapon) : '';
   const paint = look.paints[slot] || plain;
   const editable = !!focus && !!weaponClass(focus.weapon);
@@ -124,16 +126,17 @@ export function StudioPanel({
   return (
     <aside className="studio-side" aria-label={t('剪辑工作室', 'Clip studio')} hidden={!open}>
       <nav className="studio-tabs" aria-label={t('工作室工具', 'Studio tools')}>
-        {(['look', 'edit', 'commands'] as const).map((id, i) => (
+        {(['file', 'look', 'edit', 'commands'] as const).map((id, i) => (
           <button type="button" key={id} aria-pressed={tab === id} onClick={() => setTab(id)}>
-            {[t('美术', 'Look'), t('剪辑', 'Edit'), t('指令', 'Commands')][i]}
+            {[t('文件', 'File'), t('预览', 'Preview'), t('剪辑', 'Edit'), t('指令', 'Commands')][i]}
           </button>
         ))}
       </nav>
+      <div hidden={tab !== 'file'}>{fileEditor}</div>
       {open && tab === 'look' && (
         <div>
           <section className="studio-section">
-            <h3>{t('场景美术', 'Art direction')}</h3>
+            <h3>{t('网页预览外观', 'Web preview appearance')}</h3>
             <label>
               {t('天空背景', 'Sky backdrop')}
               <select

@@ -13,7 +13,7 @@ import './replay3d/stage.css';
 
 export {replayScene} from './replay3d/scene';
 type Props = {
-  clipShelf:ReactNode; demoKey:string; playing:boolean; canCapture:boolean; startTake:()=>void; prepareTake:()=>number|null;
+  fileEditor:ReactNode; clipShelf:ReactNode; demoKey:string; playing:boolean; canCapture:boolean; startTake:()=>void; prepareTake:()=>number|null;
   range:{start:number;end?:number}|null; markIn:()=>void; markOut:()=>void; clearRange:()=>void;
   mode: CameraMode; onMode: (mode: CameraMode) => void; onIssue: (failed:boolean) => void;
   scene: Scene; selected: string; busy: boolean; lang: Lang;
@@ -27,7 +27,7 @@ function storedQuality(): SceneQuality {
     return value === 'low' || value === 'high' ? value : 'medium';
   } catch { return 'medium'; }
 }
-export default function Replay3D({clipShelf,demoKey,playing,canCapture,startTake,prepareTake,range,markIn,markOut,clearRange,mode, onMode, onIssue, scene, selected, busy, lang, onSelect, roundEvents=empty, events = empty, sampleEndTick, projectiles, killFeed}: Props) {
+export default function Replay3D({fileEditor,clipShelf,demoKey,playing,canCapture,startTake,prepareTake,range,markIn,markOut,clearRange,mode, onMode, onIssue, scene, selected, busy, lang, onSelect, roundEvents=empty, events = empty, sampleEndTick, projectiles, killFeed}: Props) {
   const t = (zh: string, en: string) => L(zh,en,lang);
   const [quality,setQuality] = useState<SceneQuality>(storedQuality);
   const storageKey='demo-lab.director.v1.'+demoKey;
@@ -138,7 +138,7 @@ export default function Replay3D({clipShelf,demoKey,playing,canCapture,startTake
         <p>{t('可切到 2D 地图继续播放，或重新连接三维画布。','Continue in the 2D map or reconnect the 3D canvas.')}</p>
         <button type="button" onClick={() => setAttempt(n => n+1)}>{t('重新连接','Reconnect')}</button></div>}
     </div>
-    <StudioPanel lockOutput={edge=>engine.current?.lockOutput(edge)} collision={collision} clipShelf={clipShelf} demoKey={demoKey} prepareTake={prepareTake} ready={tick=>engine.current?.frameReady(tick) ?? false} open={studio} t={t} focus={focus} look={look} change={change} persistError={persistError}
+    <StudioPanel fileEditor={fileEditor} lockOutput={edge=>engine.current?.lockOutput(edge)} collision={collision} clipShelf={clipShelf} demoKey={demoKey} prepareTake={prepareTake} ready={tick=>engine.current?.frameReady(tick) ?? false} open={studio} t={t} focus={focus} look={look} change={change} persistError={persistError}
       range={range} tick={scene.tick} canCapture={canCapture && !issue && !busy} markIn={markIn} markOut={markOut} clearRange={clearRange}
       canvas={()=>engine.current?.canvas || null} startTake={startTake} playing={playing}
       name={['CS2',scene.map.name,scene.roundId].join('-')}/></div>

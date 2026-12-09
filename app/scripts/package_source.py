@@ -33,6 +33,8 @@ def included(path):
         return False
     if len(rel.parts) == 1:
         return rel.name in ROOT_FILES
+    if rel.parts[:-1] == ('tools', 'demo_writer'):
+        return rel.name in {'standalone.patch', 'lab_sky.rs', 'COPYING'}
     if rel.parts[0] in SOURCE_DIRS:
         return path.suffix in {'.py', '.json', '.yaml', '.yml', '.md'} or rel.name == '.gitkeep'
     if rel.parts[0] == 'docs':
