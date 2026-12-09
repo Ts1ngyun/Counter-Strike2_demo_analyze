@@ -1,5 +1,8 @@
 import * as T from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {PropLibrary} from './props';
+import {backdrop} from './backdrop';
+import {paintKey,type Look} from './look';
 import {ActorKit} from './actors';
 import {ReplayEffects} from './effects';
 import {WallIndex} from './walls';
@@ -7,7 +10,7 @@ import type {Bounds, CameraAnchor, CameraMode, ProjectileTrack, Scene, ScenePlay
 
 type Actor = ReturnType<ActorKit['make']> & {button: HTMLButtonElement; name: HTMLSpanElement; player: ScenePlayer};
 type Snapshot = {
-  scene: Scene; selected: string; mode: CameraMode; names: boolean; anchor: CameraAnchor | null;
+  look:Look; scene: Scene; selected: string; mode: CameraMode; names: boolean; anchor: CameraAnchor | null;
   events: SpatialEvent[]; tracks: ProjectileTrack[]; windowTicks: number;
 };
 const world = (p: ScenePlayer) => new T.Vector3(p.position.x,p.position.z,-p.position.y);
@@ -26,6 +29,10 @@ export class ReplayStage {
   private drawCamera = new T.PerspectiveCamera();
   private walls = new WeakMap<T.BufferGeometry,WallIndex>();
   private controls: OrbitControls;
+  private props = new PropLibrary(()=>this.invalidate());
+  private foreground = new T.Scene();
+  private propCamera = new T.PerspectiveCamera(50,1,.1,300);
+  private prop = this.props.make(true);
   private kit = new ActorKit();
   private effects = new ReplayEffects();
   private actors = new Map<string,Actor>();
@@ -35,9 +42,13 @@ export class ReplayStage {
   private lastCameraKey = '';
   private followAnchor = new T.Vector3();
   private overviewTouched = false;
+  private quality:SceneQuality='medium';
+  private renderedTick:number|null=null;
   private frame: number | null = null;
   private width = 1;
   private height = 1;
+  private previewRatio=1;
+  private outputSize:{width:number;height:number}|null=null;
   private observer: ResizeObserver;
   private listeners = new AbortController();
   private pointer: [number,number] | null = null;
@@ -64,6 +75,8 @@ export class ReplayStage {
     this.grid.material.transparent = true; this.grid.material.opacity = .38;
     const sky = new T.HemisphereLight(0xfff2d9,0x83a0b2,1.8);
     const sun = new T.DirectionalLight(0xfff4da,2.4); sun.position.set(-1000,2200,1200);
+    this.prop.group.rotation.set(.12,1.85,.09);
+    this.foreground.add(this.prop.group,sky.clone(),sun.clone());
     this.scene.add(sky,sun,this.grid,this.effects.group);
     const signal = this.listeners.signal;
     this.canvas.addEventListener('webglcontextlost',e => { e.preventDefault(); if (!this.dead) lost(); },{signal});
@@ -76,8 +89,15 @@ export class ReplayStage {
 
   private resize = () => {
     this.width = Math.max(1,this.host.clientWidth); this.height = Math.max(1,this.host.clientHeight);
-    this.camera.aspect = this.width / this.height;
-    this.camera.updateProjectionMatrix(); this.renderer.setSize(this.width,this.height,false);
+    const output=this.outputSize;
+    const aspect=output ? output.width/output.height : this.width/this.height;
+    // Keep the camera-held prop within the lower right of a vertical take.
+    const framing=Math.min(1,aspect);
+    this.prop.group.position.set(8*framing-1.5*(1-framing),-7-(1-framing),-23);
+    this.prop.group.scale.setScalar(.65*(.65+.35*framing));
+    this.propCamera.aspect=aspect;this.propCamera.updateProjectionMatrix();
+    this.camera.aspect=aspect;this.camera.updateProjectionMatrix();
+    this.renderer.setDrawingBufferSize(output?.width ?? this.width,output?.height ?? this.height,output?1:this.previewRatio);
     if (this.current && ['overview','tactical'].includes(this.current.mode) && !this.overviewTouched) this.fit(this.current.scene.bounds);
     this.invalidate();
   };
@@ -91,28 +111,74 @@ export class ReplayStage {
       this.avoidWall();
       this.drawCamera.updateMatrixWorld();
       this.effects.sizeMarkers(this.drawCamera,this.height,this.host.dataset.camera === 'overview');
+      const focalPixels=(this.outputSize?.height ?? this.height)/(2*Math.tan(radians(this.drawCamera.fov)/2));
+      const fullSize=this.quality==='high'?12:this.quality==='low'?32:20;
+      for(const actor of this.actors.values()){
+        const depth=-this.projection.copy(actor.group.position).applyMatrix4(this.drawCamera.matrixWorldInverse).z;
+        actor.detail(depth>0 && 72*focalPixels/depth>=fullSize);
+      }
       this.renderer.render(this.scene,this.drawCamera);
-      this.positionLabels();
+      if(this.prop.group.visible && this.current?.mode==='pov'){
+        this.renderer.autoClear=false; this.renderer.clearDepth();
+        this.renderer.render(this.foreground,this.propCamera); this.renderer.autoClear=true;
+      }
+      this.renderedTick=this.current?.scene.tick ?? null;
+      if(this.current?.look.hud)this.positionLabels();
     });
   };
 
+  lockOutput(shortEdge:number){
+    const format=this.current?.look.format;
+    const aspect=format==='wide'?16/9:format==='portrait'?9/16:this.width/this.height;
+    const edge=shortEdge || Math.min(this.canvas.width,this.canvas.height);
+    const width=edge*Math.max(1,aspect),height=edge*Math.max(1,1/aspect);
+    const cap=Math.min(1,4096/Math.max(width,height));
+    const even=(v:number)=>Math.max(2,2*Math.round(v*cap/2));
+    this.outputSize={width:even(width),height:even(height)};
+    this.renderedTick=null;this.resize();
+    return ()=>{if(!this.dead){this.outputSize=null;this.resize();}};
+  }
+
+  frameReady(tick:number){
+    if(this.dead || this.renderedTick!==tick || this.current?.scene.tick!==tick)return false;
+    this.invalidate();
+    return true;
+  }
+
   setQuality(quality: SceneQuality) {
+    this.quality=quality;
     const device = window.devicePixelRatio || 1;
     const ratio = quality === 'low' ? Math.min(.85, device) : quality === 'high'
       ? Math.min(2.25, Math.max(1.5, device)) : Math.min(1.5, device);
-    if (ratio !== this.renderer.getPixelRatio()) this.renderer.setPixelRatio(ratio);
+    this.previewRatio=ratio;
+    if (!this.outputSize && ratio !== this.renderer.getPixelRatio()) this.renderer.setPixelRatio(ratio);
     this.host.dataset.pixelRatio = String(ratio);
     this.invalidate();
+  }
+
+  private surfaceStyle(look:Look){
+    if(this.layer?.userData.mode!=='collision')return;
+    const mesh=this.layer.children[0] as T.Mesh<T.BufferGeometry,T.ShaderMaterial>|undefined;
+    const uniforms=mesh?.material.uniforms;
+    if(!uniforms?.surfaceStyle)return;
+    uniforms.surfaceStyle.value=look.surface==='blueprint'?2:look.surface==='slate'?1:0;
+    uniforms.showGrid.value=look.grid?1:0;
   }
 
   setMap(layer: T.Group | null) {
     if (this.layer === layer) {this.invalidate(); return;}
     this.layer?.removeFromParent(); this.layer = layer;
     if (layer) this.scene.add(layer);
+    if(this.current)this.surfaceStyle(this.current.look);
     this.invalidate();
   }
 
   update(s: Snapshot) {
+    if(this.current?.look.sky!==s.look.sky || this.current?.look.panorama!==s.look.panorama){
+      if(this.scene.background instanceof T.Texture)this.scene.background.dispose();
+      this.scene.background=backdrop(s.look.sky,s.look.panorama,this.invalidate);
+    }
+    if(this.current?.look!==s.look)this.surfaceStyle(s.look);
     this.current = s;
     const keys = new Set(s.scene.players.map(p => p.id));
     for (const [id, a] of this.actors) if (!keys.has(id)) {
@@ -122,6 +188,7 @@ export class ReplayStage {
     const mode = s.mode === 'pov' && (!focus || focus.yaw === null || focus.alive === false) ? 'overview' :
       s.mode === 'follow' && !focus ? 'overview' : s.mode;
     this.host.dataset.camera = mode;
+    this.prop.update(mode==='pov' && focus ? focus.weapon:null,focus ? s.look.paints[paintKey(focus.id,focus.weapon)] : undefined,focus?.team);
     for (const player of s.scene.players) {
       let actor = this.actors.get(player.id);
       if (!actor) {
@@ -130,11 +197,11 @@ export class ReplayStage {
         button.append(name); button.addEventListener('click',() => this.select(player.id));
         button.dataset.player = player.id;
         this.labels.append(button);
-        actor = {...this.kit.make(),button,name,player};
+        actor = {...this.kit.make(this.props),button,name,player};
         this.actors.set(player.id,actor); this.scene.add(actor.group);
       }
       const chosen = player.id === s.selected;
-      actor.player = player; actor.update(player,chosen);
+      actor.player = player; actor.update(player,chosen,s.look.hud,s.look.paints[paintKey(player.id,player.weapon)]);
       actor.group.visible = !(mode === 'pov' && chosen);
       actor.name.textContent = player.name;
       actor.button.setAttribute('aria-label',player.name + ' · ' + (player.team === 2 ? 'T' : 'CT'));
@@ -142,7 +209,8 @@ export class ReplayStage {
       actor.button.dataset.side = String(player.team);
       actor.button.dataset.life = player.alive === null ? 'unknown' : player.alive ? 'alive' : 'dead';
     }
-    const count = this.effects.update(s.events,s.tracks,s.scene.tick,s.windowTicks);
+    this.props.paints.sweep();
+    const count = this.effects.update(s.look.hud?s.events:[],s.tracks,s.scene.tick,s.windowTicks);
     this.host.dataset.projectiles = String(count);
     this.host.dataset.spatialEvents = String(s.events.length);
     this.grid.position.y = s.scene.bounds.min.z - 20;
@@ -151,7 +219,7 @@ export class ReplayStage {
     this.lastCameraKey = cameraKey;
     this.controls.enabled = mode !== 'pov';
     this.controls.enablePan = mode === 'overview' || mode === 'tactical';
-    this.grid.visible = mode !== 'pov';
+    this.grid.visible = s.look.grid && mode !== 'pov';
     const fov = mode === 'pov' ? 74 : orbitFov;
     if (this.camera.fov !== fov) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); }
     if ((mode === 'overview' || mode === 'tactical') && reset) this.fit(s.scene.bounds);
@@ -314,6 +382,8 @@ export class ReplayStage {
     if (this.frame !== null) cancelAnimationFrame(this.frame);
     this.observer.disconnect(); this.listeners.abort();
     this.controls.dispose(); this.layer?.removeFromParent(); this.kit.dispose(); this.effects.dispose();
+    this.props.dispose();
+    if(this.scene.background instanceof T.Texture)this.scene.background.dispose();
     this.grid.geometry.dispose(); this.grid.material.dispose();
     this.renderer.dispose(); this.renderer.forceContextLoss();
     this.labels.remove(); this.canvas.remove(); this.actors.clear();

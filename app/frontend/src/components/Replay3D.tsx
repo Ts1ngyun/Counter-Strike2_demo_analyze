@@ -5,15 +5,19 @@ import type {Obj} from '../app/format';
 import {L, type Lang} from '../i18n';
 import Icon from '../ui/Icon';
 import ReplayMapLayer from './replayMap/ReplayMapLayer';
-import {cameraModes, observationAnchor, spatialEvents, type CameraMode, type ProjectileData, type Scene} from './replay3d/scene';
+import {cameraModes, directorCuts, observationAnchor, spatialEvents, type CameraMode, type ProjectileData, type Scene} from './replay3d/scene';
 import {ReplayStage, type SceneQuality} from './replay3d/stage';
+import {StudioPanel} from './replay3d/StudioPanel';
+import {readLook,type Look} from './replay3d/look';
 import './replay3d/stage.css';
 
 export {replayScene} from './replay3d/scene';
 type Props = {
+  clipShelf:ReactNode; demoKey:string; playing:boolean; canCapture:boolean; startTake:()=>void; prepareTake:()=>number|null;
+  range:{start:number;end?:number}|null; markIn:()=>void; markOut:()=>void; clearRange:()=>void;
   mode: CameraMode; onMode: (mode: CameraMode) => void; onIssue: (failed:boolean) => void;
   scene: Scene; selected: string; busy: boolean; lang: Lang;
-  events?: Obj[]; onSelect?: (id: string) => void; sampleEndTick?: number | null;
+  roundEvents?:Obj[]; events?: Obj[]; onSelect?: (id: string) => void; sampleEndTick?: number | null;
   projectiles?: ProjectileData | null; killFeed?: ReactNode;
 };
 const empty: never[] = [];
@@ -23,17 +27,30 @@ function storedQuality(): SceneQuality {
     return value === 'low' || value === 'high' ? value : 'medium';
   } catch { return 'medium'; }
 }
-export default function Replay3D({mode, onMode, onIssue, scene, selected, busy, lang, onSelect, events = empty, sampleEndTick, projectiles, killFeed}: Props) {
+export default function Replay3D({clipShelf,demoKey,playing,canCapture,startTake,prepareTake,range,markIn,markOut,clearRange,mode, onMode, onIssue, scene, selected, busy, lang, onSelect, roundEvents=empty, events = empty, sampleEndTick, projectiles, killFeed}: Props) {
   const t = (zh: string, en: string) => L(zh,en,lang);
   const [quality,setQuality] = useState<SceneQuality>(storedQuality);
+  const storageKey='demo-lab.director.v1.'+demoKey;
+  const [look,setLook]=useState(()=>readLook(storageKey));
+  const [studio,setStudio]=useState(false);
+  const [persistError,setPersistError]=useState(false);
+  const latestLook=useRef(look);
+  function change(edit:Look|((current:Look)=>Look)){
+    const next=typeof edit==='function'?edit(latestLook.current):edit;
+    latestLook.current=next;
+    setLook(next);
+    try{localStorage.setItem(storageKey,JSON.stringify(next));setPersistError(false);}
+    catch{setPersistError(true);}
+  }
   const [names,setNames] = useState(true);
   const [trails,setTrails] = useState(true);
   const [issue,setIssue] = useState<'' | 'lost' | 'unavailable'>('');
   const [attempt,setAttempt] = useState(0);
   const host = useRef<HTMLDivElement>(null), engine = useRef<ReplayStage | null>(null);
+  const [collision,setCollision]=useState(false);
   const map = useRef<Group | null>(null);
   const selectedCallback = useRef(onSelect); selectedCallback.current = onSelect;
-  const attach = useCallback((layer: Group | null) => {map.current = layer; engine.current?.setMap(layer);},[]);
+  const attach = useCallback((layer: Group | null) => {map.current = layer; setCollision(layer?.userData.mode==='collision'); engine.current?.setMap(layer);},[]);
   useEffect(() => { onIssue(!!issue); return () => onIssue(false); },[issue,onIssue]);
   const label = t('三维场景。方向键旋转，加减键缩放，Home 复位。','3D scene. Arrow keys orbit, plus and minus zoom, Home resets the camera.');
   useEffect(() => {
@@ -50,18 +67,21 @@ export default function Replay3D({mode, onMode, onIssue, scene, selected, busy, 
   useEffect(() => {engine.current?.canvas.setAttribute('aria-label',label);},[label]);
   const marks = useMemo(() => spatialEvents(events,scene.tick),[events,scene.tick]);
   const focus = scene.players.find(p => p.id === selected);
-  const anchor = useMemo(()=>observationAnchor(mode,events,projectiles?.tracks || empty,scene.tick,selected),
+  const cuts=useMemo(()=>mode==='director'?directorCuts(roundEvents,scene.tickSeconds,selected):[],[mode,roundEvents,scene.tickSeconds,selected]);
+  const cut=cuts.find(item=>item.anchor.tick<=scene.tick && scene.tick<item.end);
+  const manualAnchor = useMemo(()=>observationAnchor(mode,events,projectiles?.tracks || empty,scene.tick,selected),
     [mode,events,projectiles,scene.tick,selected]);
-  const modeReady = mode === 'overview' || mode === 'tactical' || !!anchor ||
+  const anchor=mode==='director'?cut?.anchor || null:manualAnchor;
+  const modeReady = mode==='director' || mode === 'overview' || mode === 'tactical' || !!anchor ||
     !!focus && (mode==='follow' || mode==='pov' && focus.yaw!==null && focus.alive!==false);
-  const visibleMode = modeReady ? mode : 'overview';
+  const visibleMode = mode==='director' ? cut?.mode ?? (focus?.alive===true?'follow':'overview') : modeReady ? mode : 'overview';
   useEffect(() => { engine.current?.setQuality(quality); },[quality,attempt]);
   useEffect(() => {
-    engine.current?.update({scene, selected, mode:visibleMode, names, events:marks, anchor,
+    engine.current?.update({scene, look, selected, mode:visibleMode, names, events:marks, anchor,
       tracks: trails && projectiles?.status === 'ready' ? projectiles.tracks : empty,
       windowTicks: scene.tickSeconds && scene.tickSeconds > 0 ? Math.round(.7 / scene.tickSeconds) : 1});
-  },[scene,selected,visibleMode,names,marks,anchor,projectiles,trails,attempt]);
-  const viewNames = {overview:t('自由全景','Free orbit'),tactical:t('战术俯视','Tactical top-down'),
+  },[scene,look,selected,visibleMode,names,marks,anchor,projectiles,trails,attempt]);
+  const viewNames = {director:t('自动导播','Auto director'),overview:t('自由全景','Free orbit'),tactical:t('战术俯视','Tactical top-down'),
     follow:t('玩家跟随','Follow player'),pov:t('第一人称','First person'),engagement:t('交战双方','Engagement'),
     projectile:t('弹体跟踪','Track projectile'),event:t('关键事件','Key event')};
   const sample = sampleEndTick != null && sampleEndTick !== scene.sampleTick
@@ -75,6 +95,7 @@ export default function Replay3D({mode, onMode, onIssue, scene, selected, busy, 
   const unknownLife = scene.players.filter(p => p.alive === null).length;
   return <section className="replay3d" aria-label={t('三维录像场景','3D replay scene')}>
     <div className="replay3d-tools">
+      <button className="studio-switch" type="button" aria-expanded={studio} onClick={()=>setStudio(!studio)}>{t('剪辑工作室','Clip studio')} <span aria-hidden="true">{studio?'−':'+'}</span></button>
       <div className="replay3d-modes" role="group" aria-label={t('观察镜头','Camera')}>
         <label>{t('观察镜头','Camera')}<select value={mode} onChange={e=>onMode(e.target.value as CameraMode)} disabled={!!issue}>
           {cameraModes.map(camera=><option key={camera} value={camera}
@@ -92,9 +113,10 @@ export default function Replay3D({mode, onMode, onIssue, scene, selected, busy, 
         <label><input type="checkbox" checked={trails} disabled={projectiles?.status !== 'ready'} onChange={e => setTrails(e.target.checked)}/>{t('弹体轨迹','Projectile trails')}</label>
       </div>
     </div>
-    <div className="replay3d-frame">
+    <div className="studio-layout" data-open={studio}>
+    <div className="replay3d-frame" data-hud={look.hud} data-format={look.format}>
       <div ref={host} className="replay3d-view" inert={!!issue}/>
-      {!issue && killFeed}
+      {!issue && look.hud && killFeed}
       {!issue && <>
         <div className="replay3d-map-id"><strong>{scene.map.name || t('未知地图','Unknown map')}</strong>
           <span>{t('存活','Alive')}&nbsp; <b className="side-t">T {tAlive}</b> <i>/</i> <b className="side-ct">CT {ctAlive}</b>{unknownLife > 0 && ' · ? '+unknownLife}</span>
@@ -116,9 +138,13 @@ export default function Replay3D({mode, onMode, onIssue, scene, selected, busy, 
         <p>{t('可切到 2D 地图继续播放，或重新连接三维画布。','Continue in the 2D map or reconnect the 3D canvas.')}</p>
         <button type="button" onClick={() => setAttempt(n => n+1)}>{t('重新连接','Reconnect')}</button></div>}
     </div>
+    <StudioPanel lockOutput={edge=>engine.current?.lockOutput(edge)} collision={collision} clipShelf={clipShelf} demoKey={demoKey} prepareTake={prepareTake} ready={tick=>engine.current?.frameReady(tick) ?? false} open={studio} t={t} focus={focus} look={look} change={change} persistError={persistError}
+      range={range} tick={scene.tick} canCapture={canCapture && !issue && !busy} markIn={markIn} markOut={markOut} clearRange={clearRange}
+      canvas={()=>engine.current?.canvas || null} startTake={startTake} playing={playing}
+      name={['CS2',scene.map.name,scene.roundId].join('-')}/></div>
     <div className="replay3d-status">
       <span>{sample}</span>
-      <span>{!modeReady ? t('当前时间缺少所选目标的实测样本，暂用全景','No observed camera target at this time · showing overview') : anchor ?
+      <span>{mode==='director' ? viewNames.director+' · '+viewNames[visibleMode]+(cut?' · tick '+cut.anchor.tick:'') : !modeReady ? t('当前时间缺少所选目标的实测样本，暂用全景','No observed camera target at this time · showing overview') : anchor ?
         viewNames[mode]+' · tick '+anchor.tick :
         visibleMode === 'pov' ? (focus?.pitch === null ? t('俯仰未知，水平视线 · 估算眼高','Pitch unknown · horizontal view · estimated eye height') :
           t('录像视角 · 估算眼高','Recorded aim · estimated eye height')) : !focus ?

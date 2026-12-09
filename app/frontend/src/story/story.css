@@ -621,7 +621,7 @@ html[data-motion="reduce"] .story-art *::after {
 /* Keep the current chapter legible while scrolling through the match file. */
 .chapter-link-label {display:grid; gap:2px;}
 .chapter-link-label small {font:600 9px/1 var(--font-mono); letter-spacing:.035em; text-transform:uppercase; opacity:.76;}
-@media (min-width:821px) {
+@media (min-width:1101px) and (min-height:601px) {
   :root .story-shell .survey-rail {padding:0; gap:0;}
   :root .story-shell .survey-rail .survey-mark {margin:0; min-height:66px; padding:14px; font:700 34px/1 SurveyDisplay,sans-serif; text-align:left;}
   :root .story-shell .survey-rail nav {display:flex; flex-direction:column; gap:0; padding:4px 0;}

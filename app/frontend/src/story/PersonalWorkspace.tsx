@@ -89,6 +89,7 @@ export default function PersonalWorkspace({jobs,queue,loaded,result,active,playe
   const metricName=series==='swing'?'Swing':series==='rating2'?w('Rating 2 估算','Rating 2 est.'):'Lab Rating 3';
   const metricValue=(r:RecordedMatch)=>finite(r[series])?r[series]!.toFixed(2)+(series==='swing'?' pp':''):'—';
   const currentReport = selected && result?.job_id === selected.id ? result : null;
+  const firstRound = currentReport?.rounds.find(r=>Number.isFinite(r.freeze_end_tick) || Number.isFinite(r.start_tick));
   const currentMap = mapName(selected?.map_name);
   const [missingRadar, setMissingRadar] = useState('');
   return <div className="personal-workspace">
@@ -101,7 +102,8 @@ export default function PersonalWorkspace({jobs,queue,loaded,result,active,playe
         <strong className="desk-cover-title">{currentMap || w('录像库','Demo library')}</strong>
         {selected && <p className="desk-source">{selected.filename}</p>}
         <div className="desk-actions">
-          <button className="desk-primary" type="button" onClick={onLibrary}><Icon name="archive" size={16}/>{w('打开录像库','Open match library')}</button>
+          {selected && firstRound && <button className="desk-primary" type="button" onClick={()=>onReplay(selected.id,{round_id:firstRound.round_id,tick:firstRound.freeze_end_tick ?? firstRound.start_tick,player_id:roster.some(p=>p.player_id===pid)?pid:undefined},'3d')}><Icon name="play" size={16}/>{w('进入 3D 放映室','Open 3D theater')}</button>}
+          <button className={firstRound ? undefined : 'desk-primary'} type="button" onClick={onLibrary}><Icon name="archive" size={16}/>{w('打开录像库','Open match library')}</button>
           {currentReport && <button type="button" onClick={()=>onAnalysis({scope:'match',section:'overview'})}>{w('查看比赛分析','Match analysis')} ↗</button>}
           {resume && queue.some(j=>j.id===resume.jobId) && <button type="button" onClick={()=>onReplay(resume.jobId,{round_id:resume.round,tick:resume.tick,player_id:resume.player},resume.panel)}>
             <Icon name="play" size={15}/>{w('继续上次回放','Resume replay')} · {resume.tick}</button>}

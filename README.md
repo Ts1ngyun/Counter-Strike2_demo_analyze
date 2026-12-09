@@ -5,7 +5,7 @@
 
 English · [简体中文](README.zh-CN.md)
 
-Turn recorded matches into player statistics, reviewable combat clips, flashbang records, and a 2D tactical replay. Every analysis keeps its supporting evidence and distinguishes observed facts, estimates, and unavailable data.
+Turn recorded matches into player statistics, reviewable combat clips, flashbang records, and synchronized 2D and 3D replays. Every analysis keeps its supporting evidence and distinguishes observed facts, estimates, and unavailable data.
 
 Built with **Python / FastAPI** and **React / TypeScript / Vite**. Analysis runs locally after the initial dependency setup; no cloud account is required to use the application. The current application interface is primarily in Chinese.
 
@@ -13,6 +13,7 @@ Built with **Python / FastAPI** and **React / TypeScript / Vite**. Analysis runs
 
 | Feature | What you can review |
 | --- | --- |
+| 3D theater and clip studio | Follow players or let the director frame observed events. Adjust local skies, finishes and decals, mark clip endpoints, and record silent landscape or portrait footage. |
 | Match statistics | Player and round statistics, damage, opening duels, and recorded assists. |
 | Combat and death review | Event timelines, nearby player states, review tags, and your own notes and conclusions. |
 | Aim movement | Vertical aim changes before kills, before deaths, and before the first shot in non-kill engagement sequences. |

@@ -37,7 +37,7 @@ export function readCollision(buffer: ArrayBuffer) {
 export function collisionSurface(geometry: THREE.BufferGeometry) {
   const material = new THREE.ShaderMaterial({
     side: THREE.DoubleSide,
-    uniforms: {cutHeight: {value: 1e10}},
+    uniforms: {cutHeight: {value: 1e10}, surfaceStyle:{value:0}, showGrid:{value:1}},
     vertexShader: `
       varying vec3 vWorld;
       void main() {
@@ -48,6 +48,8 @@ export function collisionSurface(geometry: THREE.BufferGeometry) {
     fragmentShader: `
       varying vec3 vWorld;
       uniform float cutHeight;
+      uniform float surfaceStyle;
+      uniform float showGrid;
       // Anti-aliased section grid in physical map units, fades before it can alias at distance.
       float gridLine(vec2 plane, float spacing) {
         vec2 cells = plane / spacing;
@@ -70,10 +72,18 @@ export function collisionSurface(geometry: THREE.BufferGeometry) {
         vec2 plane = n.y >= max(n.x, n.z) ? vWorld.xz : n.x >= n.z ? vWorld.zy : vWorld.xy;
         float minor = gridLine(plane, 64.0);
         float major = gridLine(plane, 256.0);
-        color *= 1.0 - 0.075 * minor - 0.075 * major;
+        color *= 1.0 - showGrid * (0.075 * minor + 0.075 * major);
         float cameraDistance = distance(cameraPosition, vWorld);
         // Aerial perspective distinguishes near cover from buildings across the site.
         color = mix(color, vec3(0.51, 0.58, 0.61), 0.48 * smoothstep(240.0, 3800.0, cameraDistance));
+        if (surfaceStyle > 0.5) {
+          vec3 ink = surfaceStyle > 1.5 ? vec3(0.10,0.22,0.29) : vec3(0.26,0.29,0.30);
+          vec3 paper = surfaceStyle > 1.5 ? vec3(0.42,0.63,0.66) : vec3(0.76,0.76,0.68);
+          float light = clamp(0.18 + sun * 0.48 + 0.24 * normal.y, 0.0, 1.0);
+          color = mix(ink, paper, light);
+          vec3 line = surfaceStyle > 1.5 ? vec3(0.56,0.83,0.86) : ink;
+          color = mix(color, line, showGrid * (0.16 * minor + 0.22 * major));
+        }
         gl_FragColor = vec4(color, 1.0);
       }
     `,

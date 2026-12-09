@@ -7,6 +7,7 @@ import ReplayInspector from './replay/ReplayInspector';
 import RoundScore from './replay/RoundScore';
 import {cameraModes, playbackSpeeds, readReplayResume, saveReplayResume, type ReplayResume} from './replay/replayResume';
 import {unpackFrames} from './replay/frames';
+import {ClipShelf} from './replay/ClipShelf';
 import type {CameraMode} from './components/replay3d/scene';
 import ReplayTimeline from './replay/ReplayTimeline';
 import ReplayRecovery from './replay/ReplayRecovery';
@@ -91,7 +92,7 @@ export function Replay({syncRoute=true, onInteract, obscured, jobId, focus, pane
   const [speed, setSpeed] = useState(resume?.speed ?? 1);
   const [camera, setCamera] = useState<CameraMode>(() => {
     const query = new URLSearchParams(location.search).get('camera') as CameraMode;
-    return cameraModes.includes(query) ? query : resume?.camera ?? 'overview';
+    return cameraModes.includes(query) ? query : resume?.camera ?? 'director';
   });
   const lastPosition = useRef<Omit<ReplayResume, 'updatedAt'> | null>(null);
   const lastSavedTime = useRef(0);
@@ -633,9 +634,23 @@ export function Replay({syncRoute=true, onInteract, obscured, jobId, focus, pane
           {layersVisible && <div id="layer-panel"><TacticalLayers controls={tactics} lang={lang}/></div>}
           <div className="replay-stage">
             {is3d ? <React.Suspense fallback={<p className="replay-scene-loading" role="status">{L('正在打开三维场景…','Opening 3D scene…',lang)}</p>}>
-              <Replay3D onIssue={graphicsIssue} mode={camera} onMode={setCamera} scene={replayScene(meta, round, tick, players[0]?.tick ?? null, pose.rows)} selected={selected} busy={busy} lang={lang}
+              <Replay3D key={meta.demo_hash || jobId} demoKey={meta.demo_hash || jobId} playing={playing} canCapture={!!data?.tick_seconds && !obscured && !graphicsLost && !busy}
+                clipShelf={<ClipShelf lang={lang} demo={meta.demo_hash} map={meta.map_name} tickSeconds={meta.tick_seconds}
+                  entries={bookmarks} title={title} setTitle={setTitle} visit={gotoBookmark} save={saveBookmark} error={bookmarkError}
+                  disabled={!data || busy || saving || !!marked && marked.end===undefined}/>}
+                range={marked?.round===round ? marked:null}
+                markIn={()=>{setPlaying(false);setMarked({round,start:tick});}}
+                markOut={()=>{if(marked?.round===round && tick>marked.start)setMarked({...marked,end:tick});}}
+                clearRange={()=>{clip.current=null;setMarked(null);}}
+                startTake={()=>setPlaying(true)} prepareTake={()=>{
+                  if(!data?.tick_seconds)return null;
+                  const range=marked?.round===round && marked.end!==undefined ? {start:marked.start,end:marked.end}:null;
+                  clip.current=range;setRepeatMoment(false);
+                  const first=range?.start ?? (tick>=data.end ? data.start:tick);
+                  setPlaying(false);setTick(first);return first;
+                }} onIssue={graphicsIssue} mode={camera} onMode={setCamera} scene={replayScene(meta, round, tick, players[0]?.tick ?? null, pose.rows)} selected={selected} busy={busy} lang={lang}
                 killFeed={<ReplayKillFeed deaths={deaths} tick={tick} tickSeconds={data?.tick_seconds} lang={lang}/>}
-                events={currentEvents} projectiles={grenades?.key === projectileKey ? grenades.value : undefined} sampleEndTick={pose.endTick} onSelect={selectPlayer}/>
+                roundEvents={data?.events} events={currentEvents} projectiles={grenades?.key === projectileKey ? grenades.value : undefined} sampleEndTick={pose.endTick} onSelect={selectPlayer}/>
             </React.Suspense> : <>
             <svg className={'replay-map' + (drawing ? ' drawing' : '')} viewBox={viewBox} tabIndex={0} aria-label={L('玩家位置与朝向回放地图','Player positions and facing replay map',lang)} role="group"
               onPointerDown={e => { if (!drawing) return; if (lines.length >= 40) { setError(L('最多保留 40 条画线。','Up to 40 drawings.',lang)); return; } e.currentTarget.setPointerCapture(e.pointerId); setDrawActive(true); setLines(v => [...v, [drawPoint(e)]]); }}

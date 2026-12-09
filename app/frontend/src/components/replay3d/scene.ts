@@ -23,7 +23,7 @@ export type Scene = {
   tickSeconds: number | null;
   players: ScenePlayer[];
 };
-export const cameraModes = ['overview','tactical','follow','pov','engagement','projectile','event'] as const;
+export const cameraModes = ['director','overview','tactical','follow','pov','engagement','projectile','event'] as const;
 export type CameraMode = typeof cameraModes[number];
 export type CameraAnchor = {key:string; position:Point; span:number; tick:number};
 export const finite = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
@@ -119,4 +119,24 @@ export function observationAnchor(mode: CameraMode, events: Obj[], tracks: Proje
     return {key:e.event_id,tick:e.tick,position,span:380};
   }
   return null;
+}
+
+// A cut list is deterministic in demo time, including after seeking or changing
+// playback speed. Hold on the first usable observation through a burst of kills.
+export type DirectorCut={mode:'event'|'engagement';anchor:CameraAnchor;end:number};
+export function directorCuts(events:Obj[],tickSeconds:number|null,selected:string):DirectorCut[]{
+  if(!tickSeconds || tickSeconds<=0)return [];
+  const hold=Math.max(1,Math.round(2/tickSeconds));
+  const relevant=events.filter(e=>finite(e.tick) && (
+    e.event_name==='player_death' && (!selected || [e.attacker_steamid,e.user_steamid].includes(selected)) ||
+    ['bomb_planted','bomb_defused','bomb_exploded'].includes(e.event_name)
+  )).sort((a,b)=>a.tick-b.tick);
+  const cuts:DirectorCut[]=[];
+  for(const event of relevant){
+    if(cuts.length && cuts[cuts.length-1].end>event.tick)continue;
+    const duel=event.event_name==='player_death' && observationAnchor('engagement',[event],[],event.tick,selected);
+    const anchor=duel || observationAnchor('event',[event],[],event.tick,selected);
+    if(anchor)cuts.push({anchor,mode:duel?'engagement':'event',end:event.tick+hold});
+  }
+  return cuts;
 }
