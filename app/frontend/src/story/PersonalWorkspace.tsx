@@ -88,16 +88,35 @@ export default function PersonalWorkspace({jobs,queue,loaded,result,active,playe
   const stamp=(unix:number)=>new Date(unix*1000).toLocaleDateString(lang==='zh'?'zh-CN':'en-US',{month:'short',day:'numeric'});
   const metricName=series==='swing'?'Swing':series==='rating2'?w('Rating 2 估算','Rating 2 est.'):'Lab Rating 3';
   const metricValue=(r:RecordedMatch)=>finite(r[series])?r[series]!.toFixed(2)+(series==='swing'?' pp':''):'—';
+  const currentReport = selected && result?.job_id === selected.id ? result : null;
+  const currentMap = mapName(selected?.map_name);
+  const [missingRadar, setMissingRadar] = useState('');
   return <div className="personal-workspace">
-    <header id="story-base" className="desk-banner">
-      <div><h1>{w('复盘工作台','Match review desk')}</h1><p>{selected ? selected.filename : w('本地录像库','Local demo library')}</p>
-        <div className="desk-actions"><button className="desk-primary" type="button" onClick={onLibrary}><Icon name="archive" size={16}/>{w('打开录像库','Open match library')}</button>
+    <header id="story-base" className="desk-banner" data-map-art={selected?.map_name && selected.map_name !== 'de_mirage' ? 'radar' : 'street'}>
+      <div className="desk-art" aria-hidden="true">
+        {(!selected?.map_name || selected.map_name === 'de_mirage') && <img src="/story/street-800.webp" srcSet="/story/street-800.webp 800w, /story/street-1672.webp 1672w" sizes="(max-width: 720px) 100vw, 70vw" alt=""/>}
+      </div>
+      <div className="desk-cover-copy">
+        <h1>{w('复盘工作台','Match review desk')}</h1>
+        <strong className="desk-cover-title">{currentMap || w('录像库','Demo library')}</strong>
+        {selected && <p className="desk-source">{selected.filename}</p>}
+        <div className="desk-actions">
+          <button className="desk-primary" type="button" onClick={onLibrary}><Icon name="archive" size={16}/>{w('打开录像库','Open match library')}</button>
+          {currentReport && <button type="button" onClick={()=>onAnalysis({scope:'match',section:'overview'})}>{w('查看比赛分析','Match analysis')} ↗</button>}
           {resume && queue.some(j=>j.id===resume.jobId) && <button type="button" onClick={()=>onReplay(resume.jobId,{round_id:resume.round,tick:resume.tick,player_id:resume.player},resume.panel)}>
             <Icon name="play" size={15}/>{w('继续上次回放','Resume replay')} · {resume.tick}</button>}
         </div>
       </div>
-      <div className="desk-art" aria-hidden="true"><img src="/story/street-800.webp" alt=""/></div>
+      {selected?.map_name && missingRadar !== selected.map_name && <figure className="desk-radar">
+        <img src={'/maps/'+encodeURIComponent(selected.map_name)+'.png'} alt={w('地图雷达图','Map radar')} onError={()=>setMissingRadar(selected.map_name!)}/>
+        <figcaption>{selected.map_name}</figcaption>
+      </figure>}
     </header>
+    <dl className="desk-register">
+      <div><dt>{w('收录比赛','Library matches')}</dt><dd>{loaded ? jobs.length : '—'}</dd></div>
+      <div><dt>{w('本场回合','Recorded rounds')}</dt><dd>{currentReport?.rounds.length ?? '—'}</dd></div>
+      <div><dt>{w('本场选手','Match players')}</dt><dd>{currentReport?.players.length ?? '—'}</dd></div>
+    </dl>
     <div className="desk-grid">
       <section id="story-roster" className="desk-person">
         <header className="desk-line"><h2>{w('玩家表现','Player form')}</h2>

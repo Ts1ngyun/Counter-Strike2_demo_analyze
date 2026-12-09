@@ -170,7 +170,7 @@ export function StoryNav({
             onClick={() => jump(id)}
           >
             <Icon name={icon as IconName} size={16} />
-            <span>{lang === "zh" ? cn : en}</span>
+            <span className="chapter-link-label">{lang === "zh" ? cn : en}{lang === "zh" && <small lang="en" aria-hidden="true">{en}</small>}</span>
           </button>
         ))}
       </nav>

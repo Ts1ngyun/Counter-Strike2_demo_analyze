@@ -234,3 +234,16 @@
   .compact-section-nav {display:flex; align-items:center; gap:10px; color:var(--muted); font-size:13px;}
   .compact-section-nav select {width:auto; max-width:70%;}
 }
+
+/* The same title and table hierarchy follows the reader into standalone modules. */
+:root[data-theme=signal] .app-shell .page-head {
+  padding:clamp(18px,2.5vw,38px); border:0; border-left:5px solid #e8dc36;
+  background:#1b211e; color:#f5f5eb;
+}
+:root[data-theme=signal] .app-shell .page-head :is(.eyebrow,.page-title-en,.page-lede,.head-fact span,.head-fact small) {color:#c5cdc1;}
+:root[data-theme=signal] .app-shell .page-head :is(.page-title,.head-fact b) {color:#f5f5eb;}
+:root[data-theme=signal] .app-shell .page-head .head-index {color:#eee532;}
+:root[data-theme=signal] .app-shell .page-head .head-fact {border-color:#515950;}
+:root[data-theme=signal] .app-shell .desk-numbers {background:var(--surface-2);border:0;padding:1rem .8rem;}
+:root[data-theme=signal] .app-shell .desk-numbers dd {font-family:SurveyDisplay,var(--font-sans);font-size:clamp(1.65rem,2.5vw,3rem);}
+:root[data-theme=signal] .app-shell .desk-library li button:hover {box-shadow:inset 3px 0 #a59a00;}
