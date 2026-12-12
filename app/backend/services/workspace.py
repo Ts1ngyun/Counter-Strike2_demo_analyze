@@ -38,7 +38,8 @@ def recorded_outcome(result, player_id):
 
 
 def desk_metrics(summary, player_id):
-    keys = {'rating2': ('player_ability', 'rating_estimate'), 'lab_rating3': ('basic_stats', 'lab_rating_3_raw'),
+    keys = {'rating3': ('basic_stats', 'rating_3_estimate'),
+            'rating2': ('player_ability', 'rating_estimate'), 'lab_rating3': ('basic_stats', 'lab_rating_3_raw'),
             'swing': ('basic_stats', 'round_swing'), 'rounds': ('basic_stats', 'participated_rounds')}
     values, versions = {}, {}
     for field, (module, metric_id) in keys.items():

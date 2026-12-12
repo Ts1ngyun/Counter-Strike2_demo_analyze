@@ -7,6 +7,7 @@ import ScoreEvidence,{type ScoreFocus} from './ScoreEvidence';
 import './score-desk.css';
 
 const columns = [
+  {id:'rating_3_estimate', short:'R3 ≈', zh:'Rating 3.0 本地估计', en:'Local Rating 3.0 estimate'},
   {id:'lab_rating_3_raw', short:'Lab 3', zh:'Lab Rating 3 同场相对指数', en:'Lab Rating 3 within-match index'},
   {id:'rating_estimate', short:'R2', zh:'Rating 2.0 社区估算', en:'Rating 2.0 estimate'},
   {id:'round_swing', short:'Swing', zh:'下包前净 Swing，每回合百分点', en:'Net pre-plant swing in pp per round'},
@@ -22,7 +23,7 @@ const columns = [
   {id:'adr_effective', short:'eADR', zh:'可核对的有效 ADR', en:'Verified effective ADR'},
 ] as const;
 type StatId = typeof columns[number]['id'];
-const defaults:StatId[]=['lab_rating_3_raw','round_swing','kills','deaths','adr_raw','kast_local','opening_kills','opening_deaths'];
+const defaults:StatId[]=['rating_3_estimate','lab_rating_3_raw','round_swing','kills','deaths','adr_raw','kast_local','opening_kills','opening_deaths'];
 const preferencesKey='demo-lab.score-columns.v1';
 function preferredColumns():StatId[]{
   try {
@@ -70,7 +71,7 @@ export default function ScoreDesk({result,onOpen,onReplay}:{
     return ()=>c.abort();
   },[range,request,result.job_id]);
   useEffect(()=>{try{localStorage.setItem(preferencesKey,JSON.stringify(chosen));}catch{}},[chosen]);
-  const available=columns.filter(c=>chosen.includes(c.id) && !(round && ['lab_rating_3_raw','rating_estimate'].includes(c.id)));
+  const available=columns.filter(c=>chosen.includes(c.id) && !(round && ['rating_3_estimate','lab_rating_3_raw','rating_estimate'].includes(c.id)));
   const shown=available.length ? available : columns.filter(c=>c.id==='kills');
   const sortKey=shown.find(c=>c.id===sort.id)?.id || shown[0]?.id;
   const rows=useMemo(()=>{

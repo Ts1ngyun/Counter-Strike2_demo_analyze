@@ -1,11 +1,14 @@
 """Read-only cached result access; consumers must not mutate returned objects."""
-from functools import lru_cache
+from functools import lru_cache, wraps
 import json
 from pathlib import Path
+from threading import Lock
+from weakref import WeakValueDictionary
 from fastapi import HTTPException
 from ..adapters.demo.parser import supplement_players
 from ..core import jobs
 from ..modules.basic_stats.kast import project_round_evidence
+from ..modules.basic_stats.rating_projection import project as project_rating
 from ..core.common import official_round_numbers, read_json
 
 
@@ -103,11 +106,33 @@ def _result_projection(result):
                           'recorded_round_number': recorded,
                           'round_number_basis': 'scoreboard' if number is not None else 'recording_only'})
     identities = {'players': supplement_players(result['players'], projected)} if 'players' in result else {}
+    basic = result.get('modules', {}).get('basic_stats')
+    if basic:
+        result = {**result, 'modules': {**result['modules'], 'basic_stats': project_rating(basic, projected)}}
     return without_retired_impact({**result, **identities, 'rounds': projected,
                                    'round_coverage': scored_round_coverage(result['rounds'])})
 
 
-@lru_cache(maxsize=2)
+def cached_report(load):
+    """Share even cold loads of a large report while letting other versions proceed."""
+    cached = lru_cache(maxsize=2)(load)
+    locks = WeakValueDictionary()
+    guard = Lock()
+
+    @wraps(load)
+    def read(path, modified, size):
+        key = path, modified, size
+        # lru_cache alone lets concurrent misses compute the same value repeatedly.
+        # Only active readers and waiters keep this version's lock alive.
+        with guard:
+            lock = locks.setdefault(key, Lock())
+        with lock:
+            return cached(*key)
+
+    return read
+
+
+@cached_report
 def _read(path: str, modified: int, size: int):
     return _result_projection(read_json(path))
 

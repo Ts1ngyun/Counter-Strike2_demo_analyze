@@ -30,6 +30,23 @@ async function main() {
     await page.goto(origin+'/?view=analysis&section=rating&job='+job+'&player='+known.scope.player_id);
     const lab = page.locator('.rating-lab');
     await lab.waitFor();
+    const estimate = metrics.find(m=>m.metric_id==='rating_3_estimate' && !m.scope.team && m.scope.player_id===known.scope.player_id);
+    if (estimate) {
+      assert.equal(await lab.locator('.lab-score strong').innerText(),estimate.value.toFixed(2));
+      assert.equal(await lab.locator('.estimate-breakdown tbody tr').count(),6);
+      for (const [width,height] of [[1440,900],[390,844]]) {
+        await page.setViewportSize({width,height});
+        await lab.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+        assert.ok(await lab.evaluate(el=>el.scrollWidth <= el.clientWidth+1),'Estimate overflows at '+width);
+        if (out) await page.screenshot({path:path.join(out,'estimate-'+width+'.png')});
+      }
+      await lab.getByRole('button',{name:'CT side',exact:true}).click();
+      const ct = metrics.find(m=>m.metric_id==='rating_3_estimate' && m.scope.team===3 && m.scope.player_id===known.scope.player_id);
+      assert.equal(await lab.locator('.lab-score select').inputValue(),'estimate');
+      assert.equal(await lab.locator('.lab-score strong').innerText(),ct?.value?.toFixed(2) ?? '—');
+      await lab.getByRole('button',{name:'Both sides',exact:true}).click();
+      await lab.locator('.lab-score select').selectOption('lab');
+    }
     assert.equal(await lab.locator('.lab-score strong').innerText(),known.value.toFixed(2));
     await lab.locator('.lab-score select').selectOption('legacy');
     assert.ok((await lab.locator('.lab-formula').innerText()).includes('KAST'));
@@ -75,7 +92,7 @@ async function main() {
     assert.deepEqual(errors,[]);
     await context.close();
     if(out) await page.video().saveAs(path.join(out,'rating-replay.webm'));
-    console.log('Verified six viewports, both models, CT scope, Swing seek and 2D/3D tick continuity.');
+    console.log('Verified six viewports, model switching, CT scope, Swing seek and 2D/3D tick continuity.');
   } finally {await browser.close();}
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});

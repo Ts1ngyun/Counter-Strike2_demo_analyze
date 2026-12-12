@@ -822,6 +822,33 @@
     "algorithm_version": "lab-relative-v1",
     "evidence_entry": "GET /api/jobs/{job_id}/evidence/basic_stats?metric_id=lab_swing_rating"
   },
+  "rating_3_estimate": {
+    "title": "Rating 3.0 近似评分",
+    "title_en": "Rating 3.0 approximation",
+    "definition": "根据公开职业比赛校准的六维离线估计",
+    "definition_en": "Offline six-feature estimate calibrated against public pro matches",
+    "formula": "max(0, intercept + sum(weight * (x - mean) / scale))",
+    "unit": "index",
+    "sample_unit": "round",
+    "numerator_denominator": "以参赛局数加权汇总，Swing 按可计算局数取均值",
+    "inclusion": "整场、T 或 CT 至少 5 局，有完整开局装备的 5v5 录像",
+    "exclusion": "计分顺序不明、伤害或存活数据缺失、Swing 可用率低于 80%",
+    "field_dependencies": [
+      "rounds",
+      "player_states",
+      "events"
+    ],
+    "time_requirements": "正式整场或分侧",
+    "parameters": {
+      "model_version": "lab-calibrated-1",
+      "penalty": 10,
+      "fit_digest": "718c4aad1bbbd1d82987201c1d1bee611cb26d0ce088eedc36693c670daa65f4"
+    },
+    "source": "CS2 Demo Lab",
+    "limitations": "小样本本地估计。开局装备近似经济，Swing 限下包前。",
+    "algorithm_version": "lab-calibrated-1",
+    "evidence_entry": "GET /api/jobs/{job_id}/evidence/basic_stats?metric_id=rating_3_estimate"
+  },
   "lab_rating_3_raw": {
     "title": "六维综合相对指数",
     "title_en": "Six-dimension relative index",

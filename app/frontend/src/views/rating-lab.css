@@ -21,3 +21,8 @@
 .rating-lab .lab-dimensions tbody th {background:transparent; color:var(--text);font-family:inherit; font-size:.875rem; text-transform:none; letter-spacing:normal; font-weight:550;}
 .rating-lab .lab-dimensions thead th {font-size:.75rem;letter-spacing:.02em;}
 .rating-lab .lab-dimensions tbody tr:hover {background:var(--surface);}
+
+.estimate-breakdown {display:grid;gap:.85rem;}
+.estimate-breakdown td[data-gain=true] {color:var(--accent-ink);}
+.estimate-breakdown tbody td:last-child {font-family:var(--font-mono);}
+.estimate-breakdown p {line-height:1.65;}

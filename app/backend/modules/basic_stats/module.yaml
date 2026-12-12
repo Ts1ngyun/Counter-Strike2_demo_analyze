@@ -1,6 +1,6 @@
 {
   "id": "basic_stats",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "contract_version": 1,
   "title": "基础比赛统计",
   "title_en": "Basic match stats",
@@ -61,7 +61,8 @@
     "lab_kast_rating",
     "lab_multi_kill_rating",
     "lab_swing_rating",
-    "lab_rating_3_raw"
+    "lab_rating_3_raw",
+    "rating_3_estimate"
   ],
   "views": [
     "summary_cards",

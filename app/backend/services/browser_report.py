@@ -1,12 +1,11 @@
 """Lossless local browser transport for repeated metric definitions and parameters."""
-from functools import lru_cache
 import gzip
 import hashlib
 import json
 
 from fastapi.responses import Response
 
-from .results import _read, result_file_key, result_preview
+from .results import _read, cached_report, result_file_key, result_preview
 
 # These properties are manifest/algorithm metadata. One module often repeats
 # the very same definition thousands of times across players, rounds and guns.
@@ -29,7 +28,7 @@ def pack_preview(preview):
     return {**preview, 'encoding': 'shared-metrics-v1', 'modules': modules}
 
 
-@lru_cache(maxsize=2)
+@cached_report
 def _encoded(path, modified, size):
     packet = pack_preview(result_preview(_read(path, modified, size), compact=True))
     content = json.dumps(packet, allow_nan=False, ensure_ascii=False, separators=(',', ':')).encode()

@@ -255,6 +255,11 @@ def aggregate(body:dict):
                     if m.get('value') is not None and weight>0:
                         g['weighted_sum']+=m['value']*weight;g['weight_total']+=weight
                         g['value']=g['weighted_sum']/g['weight_total']
+                    g['aggregation_weight'] = g['weight_total']
+                    if g['demo_count'] > 1 and m['metric_id'] == 'rating_3_estimate':
+                        # An average of clipped scores has no single match breakdown.
+                        for field in ('inputs', 'contributions', 'intercept'):
+                            g.pop(field, None)
                     if not g['weight_total']:
                         g['value'] = None
                         g['quality'] = 'unknown'

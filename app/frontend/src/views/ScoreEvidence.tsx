@@ -7,7 +7,7 @@ import {useI18n} from '../i18n';
 export type ScoreFocus={tick:number;round_id:string;player_id:string;module?:string;evidence?:string};
 type Clip={round_id:string;tick:number;evidence_id?:string;module?:string;caption:string};
 const eventMetrics=['kills','deaths','opening_kills','opening_deaths','multi_kill_rate'];
-const indexes=['rating_estimate','lab_rating_3_raw'];
+const indexes=['rating_3_estimate','rating_estimate','lab_rating_3_raw'];
 
 export default function ScoreEvidence({result,player,name,metric,stat,label,scopeLabel,side,rounds,onClose,onReplay,onAnalysis}:{
   result:Result;player:string;name:string;metric:string;stat?:Metric;label:string;scopeLabel:string;side:Side;rounds?:string[];
