@@ -4,9 +4,10 @@ from threading import Lock
 from typing import Literal
 import json, math, time, uuid
 import duckdb
+import pandas as pd
 import pyarrow.parquet as parquet
 from fastapi import APIRouter, HTTPException, Query
-from fastapi.responses import JSONResponse
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from ..core import jobs
 from ..core.fact_cache import replay_gaps
@@ -34,14 +35,21 @@ def _result(jid):
     if not root.is_relative_to((DATA/'facts').resolve()): raise HTTPException(400, '事实路径不在应用事实目录')
     return r, root
 
-def _query(root, table, suffix='', args=None, columns='*'):
+def _query_frame(root, table, suffix='', args=None, columns='*'):
     paths = sorted((root/table).glob('*.parquet'))
-    if not paths: return []
-    with duckdb.connect(':memory:') as con:
-        con.execute("SET memory_limit='256MB'")
-        con.execute('SET threads=2')
-        return json.loads(con.execute(f'SELECT {columns} FROM read_parquet(?, union_by_name=true) '+suffix,
-                                     [[str(p) for p in paths]]+(args or [])).df().to_json(orient='records'))
+    if not paths: return pd.DataFrame()
+    with duckdb.connect(':memory:', config={'threads': 2, 'memory_limit': '256MB'}) as con:
+        return con.execute(f'SELECT {columns} FROM read_parquet(?, union_by_name=true) '+suffix,
+                           [[str(p) for p in paths]]+(args or [])).df()
+
+
+def _records(frame):
+    return json.loads(frame.to_json(orient='records'))
+
+
+def _query(*args, **kwargs):
+    return _records(_query_frame(*args, **kwargs))
+
 
 def _round(r, round_id):
     found = next((x for x in r['rounds'] if x['round_id']==round_id), None)
@@ -129,37 +137,52 @@ def replay_frames(jid: str, round_id: str, start: int|None=None, end: int|None=N
         observed += ('pitch', 'duck_amount')
     columns = 'tick,player_id,name,round_id,' + ','.join(
         f'"{name}"' if name in fields else f'NULL AS "{name}"' for name in observed)
-    states = _query(root,'player_states',
+    states = _query_frame(root,'player_states',
         'WHERE round_id=? AND tick BETWEEN ? AND ? AND ((tick-?) % ?=0 OR tick=?) ORDER BY tick,player_id LIMIT 32021',
         [round_id,start,end,start,step,end], columns)
     types = SCENE_EVENTS if scene == '3d' else EVENTS
-    events = [] if states_only else _query(root,'events', 'WHERE round_id=? AND tick BETWEEN ? AND ? AND event_name IN ('+
-        ','.join('?' for _ in types)+') ORDER BY tick,event_name,event_index LIMIT 5001',
-        [round_id,start,end,*types])
-    if len(states)>32020 or len(events)>5000: raise HTTPException(422,'数据超出回放上限，请缩短 tick 范围')
-    # Keep payloads small; raw event body remains available in the inspector.
+    # COLUMNS selects only the fields present in this archive, leaving raw_json on disk.
     event_fields=('tick','event_id','event_name','round_id','player_id','user_name','user_steamid',
         'attacker_name','attacker_steamid','attacker_team_num','user_team_num','assister_name','assister_steamid','assistedflash','weapon','dmg_health','health',
         'headshot','blind_duration','site','x','y','z')
+    events = [] if states_only else _query(root,'events', 'WHERE round_id=? AND tick BETWEEN ? AND ? AND event_name IN ('+
+        ','.join('?' for _ in types)+') ORDER BY tick,event_name,event_index LIMIT 5001',
+        [round_id,start,end,*types], "COLUMNS('^(" + '|'.join(event_fields) + ")$')")
+    if len(states)>32020 or len(events)>5000: raise HTTPException(422,'数据超出回放上限，请缩短 tick 范围')
     events=[{k:e.get(k) for k in event_fields if e.get(k) is not None} for e in events]
     if scene == '3d' and all(axis in fields for axis in 'XYZ'):
         _subject_positions(root, round_id, events)
     payload = {'start': start, 'end': end, 'step': step, 'tick_seconds': r['demo'].get('tick_seconds'),
                'events': events, 'state_semantics': 'observed_end_of_tick_no_interpolation'}
     if not compact:
-        return {**payload, 'states': states}
+        return {**payload, 'states': _records(states)}
 
-    # The frontend expands these once per round. Preserve aliases observed in the
-    # middle of a round and the exact SteamID string, including in old archives.
+    return _compact_frames(payload, round_id, states, ('tick', *observed))
+
+
+def _actor_index(states):
+    # First appearance defines the index, including mid-round aliases and missing names.
     actors = {}
-    rows = []
-    fields = ('tick', *observed)
-    for state in states:
-        identity = (state['player_id'], state['name'])
-        index = actors.setdefault(identity, len(actors))
-        rows.append([index, *(state[name] for name in fields)])
-    return JSONResponse({**payload, 'encoding': 'replay-rows-v1', 'round_id': round_id,
-                         'actors': list(actors), 'columns': fields, 'rows': rows})
+    player_ids = states['player_id'].to_numpy(dtype=object, na_value=None)
+    names = states['name'].to_numpy(dtype=object, na_value=None)
+    indices = [actors.setdefault(pair, len(actors)) for pair in zip(player_ids, names)]
+    return list(actors), indices
+
+
+def _compact_frames(payload, round_id, states, fields):
+    actors, rows = [], '[]'
+    if not states.empty:
+        actors, actor_ids = _actor_index(states)
+        values = states[list(fields)]
+        values.insert(0, 'actor', actor_ids)
+        rows = values.to_json(orient='values', force_ascii=False)
+    # Both fragments come from JSON encoders. Keep pandas' null/precision semantics
+    # without expanding thousands of state dictionaries and encoding them again.
+    header = json.dumps({**payload, 'encoding': 'replay-rows-v1', 'round_id': round_id,
+                         'actors': actors, 'columns': fields},
+                        ensure_ascii=False, separators=(',', ':'), allow_nan=False)
+    return Response(header[:-1] + ',"rows":' + rows + '}', media_type='application/json')
+
 
 class Point(BaseModel):
     x: float = Field(ge=-1000000,le=1000000)

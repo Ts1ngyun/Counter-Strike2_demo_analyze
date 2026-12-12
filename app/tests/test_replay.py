@@ -156,3 +156,25 @@ def test_compact_frame_rows_restore_exact_legacy_payload(replay_client):
     assert restored == legacy['states']
     paused = client.get(base + '&compact=true&states_only=true&start=133&end=133&step=1').json()
     assert paused['events'] == [] and len(paused['rows']) == 1
+
+
+def test_compact_frames_keep_aliases_nulls_and_escaped_values(replay_client):
+    client, path, _ = replay_client
+    part = path/'facts'/'fixture'/'player_states'/'part.parquet'
+    states = pd.read_parquet(part).iloc[:4].copy()
+    player_id = '9' * 17
+    states['player_id'] = player_id
+    states['name'] = ['名"字', None, '新名字', '名"字']
+    states['active_weapon_name'] = '特殊"字段\n\\'
+    states['X'] = [1.123456789123, None, float('inf'), -1.]
+    states.to_parquet(part, index=False)
+    url = '/api/jobs/job/replay/frames?round_id=r001&step=1&scene=3d'
+    compact = client.get(url + '&compact=true').json()
+    assert compact['actors'] == [[player_id, '名"字'], [player_id, None], [player_id, '新名字']]
+    assert [row[0] for row in compact['rows']] == [0, 1, 2, 0]
+    legacy = client.get(url).json()
+    assert [row[1:] for row in compact['rows']] == [
+        [state[field] for field in compact['columns']] for state in legacy['states']]
+    empty = client.get(url + '&start=133&end=133&compact=true').json()
+    assert empty['actors'] == empty['rows'] == []
+    assert empty['events'] == legacy['events']

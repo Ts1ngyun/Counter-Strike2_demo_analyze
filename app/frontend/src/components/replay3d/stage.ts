@@ -41,7 +41,7 @@ export class ReplayStage {
   private current: Snapshot | null = null;
   private lastCameraKey = '';
   private followAnchor = new T.Vector3();
-  private overviewTouched = false;
+  private orbits = new Map<CameraMode,{target:T.Vector3;position:T.Vector3}>();
   private quality:SceneQuality='medium';
   private renderedTick:number|null=null;
   private frame: number | null = null;
@@ -70,8 +70,13 @@ export class ReplayStage {
     this.controls.minDistance = 70; this.controls.maxDistance = 42000;
     this.controls.minPolarAngle = .025; this.controls.maxPolarAngle = Math.PI * .492;
     this.controls.enableDamping = false; this.controls.zoomSpeed = 1.1;
-    this.controls.addEventListener('change',this.invalidate);
-    this.controls.addEventListener('start',this.touchCamera);
+    let interacting = false;
+    this.controls.addEventListener('start',() => {interacting = true;});
+    this.controls.addEventListener('end',() => {interacting = false;});
+    this.controls.addEventListener('change',() => {
+      if (interacting) this.rememberOrbit();
+      this.invalidate();
+    });
     this.grid.material.transparent = true; this.grid.material.opacity = .38;
     const sky = new T.HemisphereLight(0xfff2d9,0x83a0b2,1.8);
     const sun = new T.DirectionalLight(0xfff4da,2.4); sun.position.set(-1000,2200,1200);
@@ -98,10 +103,19 @@ export class ReplayStage {
     this.propCamera.aspect=aspect;this.propCamera.updateProjectionMatrix();
     this.camera.aspect=aspect;this.camera.updateProjectionMatrix();
     this.renderer.setDrawingBufferSize(output?.width ?? this.width,output?.height ?? this.height,output?1:this.previewRatio);
-    if (this.current && ['overview','tactical'].includes(this.current.mode) && !this.overviewTouched) this.fit(this.current.scene.bounds);
+    if (this.current && this.controls.enablePan && !this.orbits.has(this.current.mode)) this.fit(this.current.scene.bounds);
     this.invalidate();
   };
-  private touchCamera = () => {this.overviewTouched = true;};
+  // Save only deliberate pan/orbit/zoom changes. A simple click should leave
+  // automatic framing active when the inspector or studio changes the viewport.
+  private rememberOrbit() {
+    const mode = this.current?.mode;
+    if (mode !== 'overview' && mode !== 'tactical') return;
+    const orbit = this.orbits.get(mode) ?? {target:new T.Vector3(),position:new T.Vector3()};
+    orbit.target.copy(this.controls.target);
+    orbit.position.copy(this.camera.position);
+    this.orbits.set(mode,orbit);
+  }
   private invalidate = () => {
     if (this.dead || this.frame !== null) return;
     this.frame = requestAnimationFrame(() => {
@@ -179,6 +193,7 @@ export class ReplayStage {
       this.scene.background=backdrop(s.look.sky,s.look.panorama,this.invalidate);
     }
     if(this.current?.look!==s.look)this.surfaceStyle(s.look);
+    if (this.current?.scene.map.name !== s.scene.map.name) this.orbits.clear();
     this.current = s;
     const keys = new Set(s.scene.players.map(p => p.id));
     for (const [id, a] of this.actors) if (!keys.has(id)) {
@@ -222,7 +237,14 @@ export class ReplayStage {
     this.grid.visible = s.look.grid && mode !== 'pov';
     const fov = mode === 'pov' ? 74 : orbitFov;
     if (this.camera.fov !== fov) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); }
-    if ((mode === 'overview' || mode === 'tactical') && reset) this.fit(s.scene.bounds);
+    if ((mode === 'overview' || mode === 'tactical') && reset) {
+      const orbit = this.orbits.get(mode);
+      if (orbit) {
+        this.controls.target.copy(orbit.target);
+        this.camera.position.copy(orbit.position);
+        this.controls.update();
+      } else this.fit(s.scene.bounds);
+    }
     if (s.anchor) this.observe(s.anchor,reset);
     if (focus && mode === 'follow') this.follow(focus,reset);
     if (focus && mode === 'pov') this.pointOfView(focus);
@@ -244,7 +266,7 @@ export class ReplayStage {
     }
     this.controls.target.copy(center);
     this.camera.position.copy(center).addScaledVector(direction,distance*1.06);
-    this.controls.update(); this.overviewTouched = false;
+    this.controls.update();
   }
 
   private observe(anchor:CameraAnchor, reset:boolean) {
@@ -314,13 +336,17 @@ export class ReplayStage {
     this.camera.lookAt(this.camera.position.clone().add(direction));
   }
 
-  reset() { if (this.current) { this.lastCameraKey = ''; this.update(this.current); } }
+  reset() {
+    if (!this.current) return;
+    this.orbits.delete(this.current.mode);
+    this.lastCameraKey = '';
+    this.update(this.current);
+  }
   zoom(closer: boolean) {
     if (!this.controls.enabled) return;
-    this.touchCamera();
     const delta = this.camera.position.clone().sub(this.controls.target);
     delta.setLength(T.MathUtils.clamp(delta.length()*(closer ? .78 : 1/.78), this.controls.minDistance,this.controls.maxDistance));
-    this.camera.position.copy(this.controls.target).add(delta); this.controls.update();
+    this.camera.position.copy(this.controls.target).add(delta); this.controls.update(); this.rememberOrbit();
   }
   private onKey = (e: KeyboardEvent) => {
     if (!this.controls.enabled || e.altKey || e.metaKey || e.ctrlKey) return;
@@ -332,10 +358,14 @@ export class ReplayStage {
       case 'ArrowDown': this.controls.rotateUp(-step); break;
       case '+': case '=': this.zoom(true); break;
       case '-': this.zoom(false); break;
-      case 'Home': this.reset(); e.preventDefault(); e.stopPropagation(); return;
+      case 'Home': this.reset(); break;
       default: return;
     }
-    this.touchCamera(); this.controls.update(); e.preventDefault(); e.stopPropagation();
+    if (e.key.startsWith('Arrow')) {
+      this.controls.update();
+      this.rememberOrbit();
+    }
+    e.preventDefault(); e.stopPropagation();
   };
   private pick = (e: PointerEvent) => {
     if (!this.pointer || Math.hypot(e.clientX - this.pointer[0],e.clientY - this.pointer[1]) > 4 || !this.controls.enabled) return;

@@ -1,7 +1,22 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
-import { directorCuts } from '../src/components/replay3d/scene.ts';
+import { directorCuts, spectatorTargets } from '../src/components/replay3d/scene.ts';
 import { readLook, paintKey, weaponClass } from '../src/components/replay3d/look.ts';
+
+test('step through living players in stable side and id order, keeping the eliminated slot', () => {
+  const a = { id: '1', team: 2, alive: true, yaw: 0 };
+  const dead = { ...a, id: '2', alive: false };
+  const b = { ...a, id: '3', yaw: null };
+  const c = { ...a, id: '4', team: 3 };
+  const unknown = { ...a, id: '5', team: 3, alive: null };
+  const rows = [c, unknown, b, dead, a];
+  assert.deepEqual(spectatorTargets(rows, '', 'director'), { previous: c, next: a });
+  assert.deepEqual(spectatorTargets(rows, dead.id, 'follow'), { previous: a, next: b });
+  assert.deepEqual(spectatorTargets(rows, dead.id, 'pov'), { previous: a, next: c });
+  assert.deepEqual(spectatorTargets(rows.toReversed(), a.id, 'overview'), { previous: c, next: b });
+  assert.deepEqual(spectatorTargets([b, c, dead], c.id, 'pov'), { previous: undefined, next: undefined });
+  assert.deepEqual(spectatorTargets([], 'missing', 'pov'), { previous: undefined, next: undefined });
+});
 
 test('director holds observed action across bursts and falls back to a single observed subject', () => {
   const a = { x: 10, y: 4, z: -2 },

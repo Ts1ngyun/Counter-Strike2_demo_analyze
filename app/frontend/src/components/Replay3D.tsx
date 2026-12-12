@@ -1,11 +1,11 @@
-import type {ReactNode} from 'react';
+import type {KeyboardEvent, ReactNode} from 'react';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import type {Group} from 'three';
 import type {Obj} from '../app/format';
 import {L, type Lang} from '../i18n';
 import Icon from '../ui/Icon';
 import ReplayMapLayer from './replayMap/ReplayMapLayer';
-import {cameraModes, directorCuts, observationAnchor, spatialEvents, type CameraMode, type ProjectileData, type Scene} from './replay3d/scene';
+import {cameraModes, directorCuts, observationAnchor, spatialEvents, spectatorTargets, type CameraMode, type ProjectileData, type Scene} from './replay3d/scene';
 import {ReplayStage, type SceneQuality} from './replay3d/stage';
 import {StudioPanel} from './replay3d/StudioPanel';
 import {readLook,type Look} from './replay3d/look';
@@ -52,7 +52,8 @@ export default function Replay3D({fileEditor,clipShelf,demoKey,playing,canCaptur
   const selectedCallback = useRef(onSelect); selectedCallback.current = onSelect;
   const attach = useCallback((layer: Group | null) => {map.current = layer; setCollision(layer?.userData.mode==='collision'); engine.current?.setMap(layer);},[]);
   useEffect(() => { onIssue(!!issue); return () => onIssue(false); },[issue,onIssue]);
-  const label = t('三维场景。方向键旋转，加减键缩放，Home 复位。','3D scene. Arrow keys orbit, plus and minus zoom, Home resets the camera.');
+  const shortcuts = t('用 [ 和 ] 切换存活玩家，选中玩家后按 V 切换第一人称与跟随。','Use [ and ] to cycle living players. With a player selected, press V to switch between first person and follow.');
+  const label = t('三维场景。方向键旋转，加减键缩放，Home 复位。','3D scene. Arrow keys orbit, plus and minus zoom, Home resets the camera. ')+shortcuts;
   useEffect(() => {
     if (!host.current) return;
     let stage: ReplayStage;
@@ -67,13 +68,27 @@ export default function Replay3D({fileEditor,clipShelf,demoKey,playing,canCaptur
   useEffect(() => {engine.current?.canvas.setAttribute('aria-label',label);},[label]);
   const marks = useMemo(() => spatialEvents(events,scene.tick),[events,scene.tick]);
   const focus = scene.players.find(p => p.id === selected);
+  const targets = spectatorTargets(scene.players,selected,mode);
+  const canUsePov = !!focus && focus.yaw !== null && focus.alive !== false;
+  const previous = t('上一位存活玩家','Previous living player');
+  const next = t('下一位存活玩家','Next living player');
+  function onCameraKey(e: KeyboardEvent<HTMLDivElement>) {
+    if (busy || issue || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.repeat || e.nativeEvent.isComposing) return;
+    const target = e.key === '[' ? targets.previous : e.key === ']' ? targets.next : undefined;
+    if (target && onSelect) onSelect(target.id);
+    else if (e.key.toLowerCase() === 'v' && focus && (mode === 'pov' || canUsePov)) onMode(mode === 'pov' ? 'follow' : 'pov');
+    else return;
+    // First person hides all player tags, including the one that may own focus.
+    engine.current?.canvas.focus({preventScroll:true});
+    e.preventDefault();
+  }
   const cuts=useMemo(()=>mode==='director'?directorCuts(roundEvents,scene.tickSeconds,selected):[],[mode,roundEvents,scene.tickSeconds,selected]);
   const cut=cuts.find(item=>item.anchor.tick<=scene.tick && scene.tick<item.end);
   const manualAnchor = useMemo(()=>observationAnchor(mode,events,projectiles?.tracks || empty,scene.tick,selected),
     [mode,events,projectiles,scene.tick,selected]);
   const anchor=mode==='director'?cut?.anchor || null:manualAnchor;
   const modeReady = mode==='director' || mode === 'overview' || mode === 'tactical' || !!anchor ||
-    !!focus && (mode==='follow' || mode==='pov' && focus.yaw!==null && focus.alive!==false);
+    (mode === 'follow' && !!focus) || (mode === 'pov' && canUsePov);
   const visibleMode = mode==='director' ? cut?.mode ?? (focus?.alive===true?'follow':'overview') : modeReady ? mode : 'overview';
   useEffect(() => { engine.current?.setQuality(quality); },[quality,attempt]);
   useEffect(() => {
@@ -97,10 +112,17 @@ export default function Replay3D({fileEditor,clipShelf,demoKey,playing,canCaptur
     <div className="replay3d-tools">
       <button className="studio-switch" type="button" aria-expanded={studio} onClick={()=>setStudio(!studio)}>{t('剪辑工作室','Clip studio')} <span aria-hidden="true">{studio?'−':'+'}</span></button>
       <div className="replay3d-modes" role="group" aria-label={t('观察镜头','Camera')}>
-        <label>{t('观察镜头','Camera')}<select value={mode} onChange={e=>onMode(e.target.value as CameraMode)} disabled={!!issue}>
+        <label>{t('观察镜头','Camera')}<select value={mode} title={shortcuts} onChange={e=>onMode(e.target.value as CameraMode)} disabled={!!issue}>
           {cameraModes.map(camera=><option key={camera} value={camera}
-            disabled={(camera==='follow'||camera==='pov') && !focus}>{viewNames[camera]}</option>)}
+            disabled={(camera==='follow' || camera==='pov') && !focus}>{viewNames[camera]}</option>)}
         </select></label>
+        {onSelect && <div className="replay3d-switcher" onKeyDown={onCameraKey}>
+          <button type="button" disabled={busy || !!issue || !targets.previous} aria-label={previous} aria-keyshortcuts="["
+            title={previous+' ( [ ) · '+(targets.previous?.name ?? '—')} onClick={()=>targets.previous && onSelect(targets.previous.id)}><Icon name="arrow-left" size={15}/></button>
+          <span>{t('存活玩家','Living players')}</span><Icon name="users" size={16}/>
+          <button type="button" disabled={busy || !!issue || !targets.next} aria-label={next} aria-keyshortcuts="]"
+            title={next+' ( ] ) · '+(targets.next?.name ?? '—')} onClick={()=>targets.next && onSelect(targets.next.id)}><Icon name="arrow-right" size={15}/></button>
+        </div>}
       </div>
       <div className="replay3d-display">
         <label>{t('画质','Quality')}<select aria-label={t('画质','Quality')} value={quality} onChange={e=>{
@@ -115,7 +137,7 @@ export default function Replay3D({fileEditor,clipShelf,demoKey,playing,canCaptur
     </div>
     <div className="studio-layout" data-open={studio}>
     <div className="replay3d-frame" data-hud={look.hud} data-format={look.format}>
-      <div ref={host} className="replay3d-view" inert={!!issue}/>
+      <div ref={host} className="replay3d-view" inert={!!issue} onKeyDown={onCameraKey}/>
       {!issue && look.hud && killFeed}
       {!issue && <>
         <div className="replay3d-map-id"><strong>{scene.map.name || t('未知地图','Unknown map')}</strong>
@@ -144,7 +166,10 @@ export default function Replay3D({fileEditor,clipShelf,demoKey,playing,canCaptur
       name={['CS2',scene.map.name,scene.roundId].join('-')}/></div>
     <div className="replay3d-status">
       <span>{sample}</span>
-      <span>{mode==='director' ? viewNames.director+' · '+viewNames[visibleMode]+(cut?' · tick '+cut.anchor.tick:'') : !modeReady ? t('当前时间缺少所选目标的实测样本，暂用全景','No observed camera target at this time · showing overview') : anchor ?
+      <span>{mode==='director' ? viewNames.director+' · '+viewNames[visibleMode]+(cut?' · tick '+cut.anchor.tick:'') :
+        mode==='pov' && focus?.alive===false ? t('关注玩家已阵亡，暂用全景','Selected player eliminated · showing overview') +
+          (targets.next ? t(' · 按 [ 或 ] 切换存活玩家',' · Use [ or ] to switch players') : '') :
+        !modeReady ? t('当前时间缺少所选目标的实测样本，暂用全景','No observed camera target at this time · showing overview') : anchor ?
         viewNames[mode]+' · tick '+anchor.tick :
         visibleMode === 'pov' ? (focus?.pitch === null ? t('俯仰未知，水平视线 · 估算眼高','Pitch unknown · horizontal view · estimated eye height') :
           t('录像视角 · 估算眼高','Recorded aim · estimated eye height')) : !focus ?
@@ -160,7 +185,7 @@ export default function Replay3D({fileEditor,clipShelf,demoKey,playing,canCaptur
         {projectiles?.reason && ' · '+projectiles.reason}</p>
       {focus && <p className="replay3d-numbers">{focus.name} · XYZ {Object.values(focus.position).map(v => v.toFixed(1)).join(' / ')}
         {' · Yaw '}{focus.yaw?.toFixed(1) ?? '?'}° · Pitch {focus.pitch?.toFixed(1) ?? '?'}°</p>}
-      <p>{t('画布快捷键：方向键旋转，+ / − 缩放，Home 复位，空格播放或暂停，逗号和句号逐 tick 移动。全景可右键平移。','Focus the canvas. Arrows orbit, + / − zoom, Home resets, Space plays or pauses, and comma or period steps a tick. Right-drag pans in overview.')}</p>
+      <p>{t('画布快捷键：方向键旋转，+ / − 缩放，Home 复位，空格播放或暂停，逗号和句号逐 tick 移动。全景可右键平移。','Focus the canvas. Arrows orbit, + / − zoom, Home resets, Space plays or pauses, and comma or period steps a tick. Right-drag pans in overview. ')}{shortcuts}</p>
     </details>
   </section>;
 }

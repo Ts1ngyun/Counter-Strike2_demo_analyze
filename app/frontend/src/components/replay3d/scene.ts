@@ -26,6 +26,22 @@ export type Scene = {
 export const cameraModes = ['director','overview','tactical','follow','pov','engagement','projectile','event'] as const;
 export type CameraMode = typeof cameraModes[number];
 export type CameraAnchor = {key:string; position:Point; span:number; tick:number};
+
+// Frame rows can arrive in a different order after an exact-tick lookup.
+// Keep the selected slot even after death so stepping continues from that slot.
+export function spectatorTargets(players: ScenePlayer[], selected: string, mode: CameraMode) {
+  const order = players.filter(p => p.id === selected ||
+    (p.alive === true && (mode !== 'pov' || p.yaw !== null)))
+    .sort((a,b) => a.team - b.team || a.id.localeCompare(b.id));
+  const index = order.findIndex(p => p.id === selected);
+  if (index < 0) return {previous: order.at(-1), next: order.at(0)};
+  if (order.length < 2) return {previous: undefined, next: undefined};
+  return {
+    previous: order.at(index - 1),
+    next: order[(index + 1) % order.length],
+  };
+}
+
 export const finite = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
 const numberOrNull = (n: unknown) => finite(n) ? n : null;
 

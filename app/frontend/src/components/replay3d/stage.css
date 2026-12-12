@@ -14,6 +14,17 @@
   padding: 5px 10px; gap: 6px 12px; background: #151e23; border-block: 1px solid var(--stage-border);
 }
 .replay3d-modes, .replay3d-display { display: flex; align-items: center; gap: 3px; }
+.replay3d-modes { flex-wrap: wrap; gap: 5px 10px; }
+.replay3d-switcher {
+  display: flex; align-items: center; color: #d4e2e0; font-size: 11px;
+  border: 1px solid #45555c; border-radius: 4px;
+}
+.replay3d .replay3d-switcher button { min-height: 28px; width: 30px; padding: 4px; }
+.replay3d-switcher > svg { display: none; }
+@container studio (max-width: 410px) {
+  .replay3d-switcher > span { display: none; }
+  .replay3d-switcher > svg { display: block; }
+}
 .replay3d-modes button, .replay3d-camera-tools button {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 31px;
   padding: 4px 10px; border: 1px solid transparent; border-radius: 4px; background: transparent;
@@ -160,6 +171,14 @@
 
 .demo-file-editor fieldset {min-width:0;display:grid;gap:.55rem;padding:.65rem 0;border:0;border-top:1px solid #515c54;}
 .demo-file-editor legend {padding-inline-end:.6rem;font-weight:600;}
-.demo-file-editor input[type=number] {width:7.5rem;max-width:60%;}
+.replay3d .demo-file-editor input[type=number] {width:7.5rem;max-width:60%;min-width:0;background:#101816;color:#f4f7ef;border:1px solid #708177;font-variant-numeric:tabular-nums;}
+.replay3d .demo-file-editor input::placeholder {color:#b4beb5;}
+.demo-file-editor fieldset fieldset legend {color:#faea61;}
+.demo-file-editor .export-receipt {display:grid;gap:8px;min-width:0;padding-top:.6rem;border-top:1px solid #65736c;}
+.replay3d .demo-file-editor .export-receipt>a {background:#efe54e;color:#161d15;display:block;padding:.6rem;text-align:center;text-decoration:none;font-weight:700;scroll-margin-top:4.5rem;}
+.replay3d .demo-file-editor .export-receipt summary {color:#dce6de;cursor:pointer;}
+.demo-file-editor .export-command {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.35rem;align-items:center;background:#141b18;padding:.4rem;}
+.demo-file-editor .export-command small {grid-column:1/-1;}
+.replay3d .demo-file-editor .export-command button {min-height:32px;padding:4px 6px;font-size:12px;}
 .demo-file-editor a {color:#ffed62;text-decoration:underline;}
 .demo-file-editor code {display:block;overflow-wrap:anywhere;user-select:all;}
