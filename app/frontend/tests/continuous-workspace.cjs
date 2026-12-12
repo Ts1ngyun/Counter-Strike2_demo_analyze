@@ -10,9 +10,24 @@ async function check() {
     for (const width of [1440,390]) {
       const page = await browser.newPage({viewport:{width,height:850}, locale:'en', reducedMotion:'reduce'});
       await page.addInitScript(()=>localStorage.setItem('cs2.language.v1','en'));
-      await page.goto(origin);
+      const url = new URL(origin);
+      if (process.env.REVIEW_JOB) url.searchParams.set('job', process.env.REVIEW_JOB);
+      await page.goto(url.href);
       await page.locator('#story-base h1').waitFor();
       await page.locator('#story-atlas option').first().waitFor({state:'attached'});
+      if (process.env.REVIEW_JOB) {
+        const next = page.getByRole('button', {name:'Next demo',exact:true});
+        const prev = page.getByRole('button', {name:'Previous demo',exact:true});
+        const open = page.getByRole('button', {name:'Open 3D theater',exact:true});
+        await open.waitFor();
+        const selected = await page.locator('.desk-picker b').innerText();
+        await next.click();
+        await page.waitForFunction(s=>document.querySelector('.desk-picker b')?.innerText !== s,selected);
+        await prev.click();
+        await page.waitForFunction(s=>document.querySelector('.desk-picker b')?.innerText === s,selected);
+        await open.waitFor();
+        assert.equal(await page.getByLabel('History metric').locator('option[value="rating3"]').count(),1);
+      }
       const chapters = await page.locator('[id^=story-]').evaluateAll(nodes=>nodes.map(el=>el.id));
       const seen = new Set();
       await page.mouse.move(width-15,740);

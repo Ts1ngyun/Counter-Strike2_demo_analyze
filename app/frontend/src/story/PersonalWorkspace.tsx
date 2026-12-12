@@ -4,11 +4,12 @@ import {metricDisplay,type Metric,type Result,type Job} from '../app/format';
 import {useI18n} from '../i18n';
 import Icon from '../ui/Icon';
 import {patternText} from '../components/reviewPatterns';
+import MapScan from './MapScan';
 import './personal-workspace.css';
 
 type Person={player_id:string;name:string};
 type RecordedMatch={demo_hash:string;job_id:string|null;map_name:string|null;filename:string|null;saved_at:number;
-  rounds:number|null;outcome:'win'|'loss'|'draw'|null;rating2:number|null;lab_rating3:number|null;swing:number|null;versions:Record<string,string|null>};
+  rounds:number|null;outcome:'win'|'loss'|'draw'|null;rating3:number|null;rating2:number|null;lab_rating3:number|null;swing:number|null;versions:Record<string,string|null>};
 type HistoricalEvent={job_id:string|null;round_id:string;tick:number;evidence_id:string};
 type PlayerHistory={player_id:string;total_matches:number;matches:RecordedMatch[];patterns:{
   key:string;code:string;count:number;match_count:number;algorithm_version:string;example:HistoricalEvent|null;
@@ -56,7 +57,7 @@ export default function PersonalWorkspace({jobs,queue,loaded,result,active,playe
   },[catalogRevision,catalogRetry,latestJobUpdate]);
   const [history,setHistory]=useState<PlayerHistory|null>(null);
   const [error,setError]=useState('');
-  const [series,setSeries]=useState<'rating2'|'lab_rating3'|'swing'>('rating2');
+  const [preferredSeries,setSeries]=useState<'rating3'|'rating2'|'lab_rating3'|'swing'|null>(null);
   useEffect(()=>{
     setHistory(null);setError('');setShowHistory(false);if(!pid)return;
     const c=new AbortController();
@@ -68,11 +69,12 @@ export default function PersonalWorkspace({jobs,queue,loaded,result,active,playe
   const recent=history?.player_id===pid ? history.matches : [];
   const tag=history?.player_id===pid?history.patterns[0]:undefined;
   const selected=jobs.find(j=>j.id===active) || queue.find(j=>j.id===active);
-  const recorded=(result?.modules.basic_stats?.metrics || []) as Metric[];
+  const recorded:Metric[] = result?.job_id === selected?.id ? result?.modules.basic_stats?.metrics || [] : [];
   function matchValue(id:string){
     const m=recorded.find(m=>m.metric_id===id && m.scope.player_id===pid && Object.keys(m.scope).length===1);
     const formatted=metricDisplay(m);return formatted.unavailable?'—':formatted.text+formatted.suffix;
   }
+  const series=preferredSeries ?? (recent.some(r=>finite(r.rating3))?'rating3':'rating2');
   const recentMetric=recent.find(r=>finite(r[series]) && r.versions[series]);
   const comparable=recent.filter(r=>finite(r[series]) && recentMetric && r.versions[series]===recentMetric.versions[series]);
   const points=comparable.slice().reverse();
@@ -86,37 +88,44 @@ export default function PersonalWorkspace({jobs,queue,loaded,result,active,playe
     onSelect(job);onAnalysis({player:who,scope:'match',section:'overview'});
   }
   const stamp=(unix:number)=>new Date(unix*1000).toLocaleDateString(lang==='zh'?'zh-CN':'en-US',{month:'short',day:'numeric'});
-  const metricName=series==='swing'?'Swing':series==='rating2'?w('Rating 2 估算','Rating 2 est.'):'Lab Rating 3';
+  const metricName=series==='rating3'?w('R3 估计','R3 estimate'):series==='swing'?'Swing':series==='rating2'?w('Rating 2 估算','Rating 2 est.'):'Lab Rating 3';
   const metricValue=(r:RecordedMatch)=>finite(r[series])?r[series]!.toFixed(2)+(series==='swing'?' pp':''):'—';
   const currentReport = selected && result?.job_id === selected.id ? result : null;
-  const firstRound = currentReport?.rounds.find(r=>Number.isFinite(r.freeze_end_tick) || Number.isFinite(r.start_tick));
+  const firstRound = currentReport?.rounds.find(r=>r.complete && Number.isFinite(r.live_tick))
+    ?? currentReport?.rounds.find(r=>Number.isFinite(r.freeze_end_tick) || Number.isFinite(r.start_tick));
   const currentMap = mapName(selected?.map_name);
-  const [missingRadar, setMissingRadar] = useState('');
+  const finalScore = currentReport?.rounds.filter(r=>r.complete).at(-1)?.score_after_by_clan;
+  const teams = Object.entries(finalScore || {}).filter(([,score])=>finite(score));
+  const matchLabel = teams.length===2 ? teams[0][0]+'  '+teams[0][1]+' : '+teams[1][1]+'  '+teams[1][0] : null;
+  const position = jobs.findIndex(j=>j.id===active);
+  function selectAdjacent(step:number) {
+    onSelect(jobs[(position + step + jobs.length) % jobs.length].id);
+  }
+  const estimated = recorded.some(m=>m.metric_id==='rating_3_estimate' && m.scope.player_id===pid && m.scope.team==null);
   return <div className="personal-workspace">
-    <header id="story-base" className="desk-banner" data-map-art={selected?.map_name && selected.map_name !== 'de_mirage' ? 'radar' : 'street'}>
-      <div className="desk-art" aria-hidden="true">
-        {(!selected?.map_name || selected.map_name === 'de_mirage') && <img src="/story/street-800.webp" srcSet="/story/street-800.webp 800w, /story/street-1672.webp 1672w" sizes="(max-width: 720px) 100vw, 70vw" alt=""/>}
-      </div>
+    <header id="story-base" className="desk-banner">
+      <MapScan map={selected?.map_name}/>
+      <h1><Icon name="target" size={19}/>{w('复盘工作台','Match review desk')}</h1>
       <div className="desk-cover-copy">
-        <h1>{w('复盘工作台','Match review desk')}</h1>
-        <strong className="desk-cover-title">{currentMap || w('录像库','Demo library')}</strong>
+        <strong className="desk-cover-title" aria-live="polite">{currentMap || w('录像库','Demo library')}</strong>
+        {selected && <div className="desk-picker">
+          {jobs.length>1 && position>=0 && <button type="button" aria-label={w('上一场录像','Previous demo')} onClick={()=>selectAdjacent(-1)}><Icon name="arrow-left" size={18}/></button>}
+          <p>{position>=0 && <b>{position+1} / {jobs.length}</b>}<span>{matchLabel || stamp(selected.created)}</span></p>
+          {jobs.length>1 && position>=0 && <button type="button" aria-label={w('下一场录像','Next demo')} onClick={()=>selectAdjacent(1)}><Icon name="arrow-right" size={18}/></button>}
+        </div>}
         {selected && <p className="desk-source">{selected.filename}</p>}
         <div className="desk-actions">
-          {selected && firstRound && <button className="desk-primary" type="button" onClick={()=>onReplay(selected.id,{round_id:firstRound.round_id,tick:firstRound.freeze_end_tick ?? firstRound.start_tick,player_id:roster.some(p=>p.player_id===pid)?pid:undefined},'3d')}><Icon name="play" size={16}/>{w('进入 3D 放映室','Open 3D theater')}</button>}
+          {selected && firstRound && <button className="desk-primary" type="button" onClick={()=>onReplay(selected.id,{round_id:firstRound.round_id,tick:firstRound.live_tick ?? firstRound.freeze_end_tick ?? firstRound.start_tick,player_id:roster.some(p=>p.player_id===pid)?pid:undefined},'3d')}><Icon name="play" size={16}/>{w('进入 3D 放映室','Open 3D theater')}</button>}
           <button className={firstRound ? undefined : 'desk-primary'} type="button" onClick={onLibrary}><Icon name="archive" size={16}/>{w('打开录像库','Open match library')}</button>
           {currentReport && <button type="button" onClick={()=>onAnalysis({scope:'match',section:'overview'})}>{w('查看比赛分析','Match analysis')} ↗</button>}
           {resume && queue.some(j=>j.id===resume.jobId) && <button type="button" onClick={()=>onReplay(resume.jobId,{round_id:resume.round,tick:resume.tick,player_id:resume.player},resume.panel)}>
             <Icon name="play" size={15}/>{w('继续上次回放','Resume replay')} · {resume.tick}</button>}
         </div>
       </div>
-      {selected?.map_name && missingRadar !== selected.map_name && <figure className="desk-radar">
-        <img src={'/maps/'+encodeURIComponent(selected.map_name)+'.png'} alt={w('地图雷达图','Map radar')} onError={()=>setMissingRadar(selected.map_name!)}/>
-        <figcaption>{selected.map_name}</figcaption>
-      </figure>}
     </header>
     <dl className="desk-register">
       <div><dt>{w('收录比赛','Library matches')}</dt><dd>{loaded ? jobs.length : '—'}</dd></div>
-      <div><dt>{w('本场回合','Recorded rounds')}</dt><dd>{currentReport?.rounds.length ?? '—'}</dd></div>
+      <div><dt>{w('本场回合','Recorded rounds')}</dt><dd>{currentReport?.rounds.filter(r=>r.complete).length ?? '—'}</dd></div>
       <div><dt>{w('本场选手','Match players')}</dt><dd>{currentReport?.players.length ?? '—'}</dd></div>
     </dl>
     <div className="desk-grid">
@@ -130,11 +139,12 @@ export default function PersonalWorkspace({jobs,queue,loaded,result,active,playe
         </header>
         <div className="desk-match-label"><b>{mapName(selected?.map_name)||w('当前录像','Current demo')}</b><span>{w('本场全部回合','All recorded rounds')}</span></div>
         <dl className="desk-numbers">
-          {[['Lab Rating 3','lab_rating_3_raw'],['Swing','round_swing'],['ADR','adr_raw'],['KAST','kast_local']].map(([label,id])=>
+          {[estimated ? [w('R3 估计','R3 est.'),'rating_3_estimate'] : ['Lab Rating 3','lab_rating_3_raw'],['Swing','round_swing'],['ADR','adr_raw'],['KAST','kast_local']].map(([label,id])=>
             <div key={id}><dt>{label}</dt><dd>{matchValue(id)}</dd></div>)}
         </dl>
         <div className="desk-history"><header className="desk-line"><h3>{w('存档走势','Archived form')}</h3>
           <select aria-label={w('走势指标','History metric')} value={series} onChange={e=>setSeries(e.target.value as typeof series)}>
+            <option value="rating3">{w('R3 估计','R3 estimate')}</option>
             <option value="rating2">{w('Rating 2 估算','Rating 2 estimate')}</option><option value="lab_rating3">Lab Rating 3</option><option value="swing">Swing</option>
           </select></header>
           {error?<p role="alert">{error} <button type="button" onClick={()=>setReload(n=>n+1)}>{w('重试','Retry')}</button></p>:

@@ -14,4 +14,7 @@
 CS2_DATA_DIR="$(cd ../CS2DemoLab-v2-artifacts/private-study/analysis && pwd)" bash -c 'cd app && exec .venv/bin/python -m uvicorn backend.main:app --host 127.0.0.1 --port 19430'
 ```
 
-2026-12-01 alpha.2 冲刺以 [SPRINT_STATE.md](SPRINT_STATE.md) 为当前接续入口，包含服务端口、独立数据、模型复算、验收证据与剩余限制。
+2026-12-01 alpha.2 冲刺记录见 [SPRINT_STATE.md](SPRINT_STATE.md)，包含服务端口、独立数据、模型复算、验收证据与剩余限制。
+
+
+2026-12-12 当前进度见[封装前评估](PREPACKAGE_REVIEW.md)。前端、3D 放映室、文件副本和本地评分均已更新。验证截图和日志保存在旁边的 CS2DemoLab-v2-artifacts/prepackage-review，校准清单位于 private-study/dec12。下一步是 Windows 和 CS2 实机验收。本轮没有生成新的安装包。
