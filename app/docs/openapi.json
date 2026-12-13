@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "CS2 Demo Evidence Lab",
-    "version": "2.0.0-alpha.2"
+    "version": "2.0.0-alpha.3"
   },
   "paths": {
     "/api/demo-catalog": {
@@ -2129,6 +2129,99 @@
         }
       }
     },
+    "/api/jobs/{jid}/demo-edits": {
+      "post": {
+        "summary": "Export Demo",
+        "operationId": "export_demo_api_jobs__jid__demo_edits_post",
+        "parameters": [
+          {
+            "name": "jid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Jid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DemoEdit"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/jobs/{jid}/demo-edits/{key}": {
+      "get": {
+        "summary": "Download Demo",
+        "operationId": "download_demo_api_jobs__jid__demo_edits__key__get",
+        "parameters": [
+          {
+            "name": "jid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Jid"
+            }
+          },
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/jobs/{jid}/replay/meta": {
       "get": {
         "summary": "Replay Meta",
@@ -3497,6 +3590,43 @@
         ],
         "title": "Bookmark"
       },
+      "DemoEdit": {
+        "properties": {
+          "sky": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(off|[0-9a-fA-F]{6})$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sky"
+          },
+          "weapon": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GunEdit"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "weapons": {
+            "items": {
+              "$ref": "#/components/schemas/GunEdit"
+            },
+            "type": "array",
+            "maxItems": 4,
+            "title": "Weapons"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "DemoEdit"
+      },
       "Folders": {
         "properties": {
           "paths": {
@@ -3512,6 +3642,59 @@
           "paths"
         ],
         "title": "Folders"
+      },
+      "GunEdit": {
+        "properties": {
+          "steam_id": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{16}$",
+            "title": "Steam Id"
+          },
+          "definition": {
+            "type": "integer",
+            "title": "Definition"
+          },
+          "paint": {
+            "type": "integer",
+            "maximum": 65535.0,
+            "minimum": 0.0,
+            "title": "Paint",
+            "default": 0
+          },
+          "seed": {
+            "type": "integer",
+            "maximum": 1000.0,
+            "minimum": 0.0,
+            "title": "Seed",
+            "default": 0
+          },
+          "wear": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 1e-07,
+            "title": "Wear",
+            "default": 0.01
+          },
+          "stickers": {
+            "items": {
+              "type": "integer",
+              "maximum": 65535.0,
+              "minimum": 0.0
+            },
+            "type": "array",
+            "maxItems": 5,
+            "minItems": 5,
+            "title": "Stickers"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "steam_id",
+          "definition",
+          "stickers"
+        ],
+        "title": "GunEdit"
       },
       "HTTPValidationError": {
         "properties": {

@@ -1,6 +1,6 @@
 # CS2 Demo Evidence Lab
 
-**2.0.0-alpha.2 local preview.** Read the [preview guide](docs/v2/USER_GUIDE.md) and [validation report](docs/v2/SPRINT_STATE.md). Windows hardware acceptance is pending.
+**2.0.0-alpha.3 Windows Web shell preview.** Read the [preview guide](docs/v2/USER_GUIDE.md) and [validation report](docs/v2/PREPACKAGE_REVIEW.md). Windows hardware acceptance is pending.
 **An offline workspace for Counter-Strike 2 demo analysis and match review.**
 
 English · [简体中文](README.zh-CN.md)
@@ -33,7 +33,7 @@ The included launch scripts target **Windows**.
 
 1. Download or clone the repository.
 2. Extract the Windows release ZIP and run `START.cmd`. First setup installs Python dependencies and requires Internet access. A source checkout also needs Node.js 24 to build the UI.
-3. Run `START.cmd` and open [http://127.0.0.1:8765](http://127.0.0.1:8765).
+3. The launcher opens an Edge or Chrome app window, with the default browser as fallback. Run `STOP.cmd` to shut down the server.
 4. Import a `.dem` file and choose a completed analysis to explore.
 5. Run `STOP.cmd` when you want to stop the local service.
 

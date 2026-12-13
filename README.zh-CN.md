@@ -1,6 +1,6 @@
 # CS2 Demo Evidence Lab
 
-**2.0.0-alpha.2 本地预览版**。参阅[使用手册](docs/v2/USER_GUIDE.md)和[验收报告](docs/v2/SPRINT_STATE.md)。Windows 真机验证仍待完成。
+**2.0.0-alpha.3 Windows Web 套壳预览版**。参阅[使用手册](docs/v2/USER_GUIDE.md)和[验收报告](docs/v2/PREPACKAGE_REVIEW.md)。Windows 真机验证仍待完成。
 **用于 Counter-Strike 2 demo 分析与比赛复盘的离线工作台。**
 
 [English](README.md) · 简体中文
@@ -33,7 +33,7 @@
 
 1. 下载或克隆仓库。
 2. 解压 Windows Release 后运行外层 `START.cmd`，首次联网安装 Python 依赖；从源码启动还需 Node.js 24 构建前端。
-3. 运行 `app/start.cmd`，打开 [http://127.0.0.1:8765](http://127.0.0.1:8765)。
+3. 自动打开 Edge 或 Chrome 独立窗口。缺少这两种浏览器时使用默认浏览器。使用 `STOP.cmd` 关闭后台。
 4. 导入 `.dem` 文件，分析完成后选择对应场次。
 5. 使用 `app/stop.cmd` 停止本地服务。
 

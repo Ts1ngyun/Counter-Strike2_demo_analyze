@@ -14,7 +14,7 @@ PREVIEW_DOCS = {
     'SPRINT_STATE.md', 'SPRINT_60_QA.md', 'research/SPRINT_STUDY.md',
     'research/rating-study-frozen-v2.json','research/rating-study-inferno-test.json',
     'ROADMAP.md', 'BACKLOG.md', 'ARCHITECTURE.md', 'RESEARCH_LOG.md', 'DECISIONS.md',
-    'QUALITY_GATES.md', 'VALIDATION_REPORT.md', 'RESUME.md', 'USER_GUIDE.md',
+    'PREPACKAGE_REVIEW.md', 'QUALITY_GATES.md', 'VALIDATION_REPORT.md', 'RESUME.md', 'USER_GUIDE.md',
     'UI_REVIEW.md', 'INDEPENDENT_REVIEW.md', 'RATING_STUDY.md',
     'research/win-probability-pilot.json', 'research/economy-pilot.json',
     'research/EXTERNAL_VALIDATION.md', 'research/external-match.json',
@@ -100,7 +100,7 @@ def main():
                             'sha256': hashlib.sha256(body).hexdigest()})
         archive.writestr('app/SOURCE_MANIFEST.json', json.dumps({
             'format_version': 2, 'version':version, 'created_utc': stamp,
-            'package_kind': 'Windows source runtime with prebuilt UI' if args.platform == 'windows-x64' else 'Apple Silicon development workspace; Windows is the release target',
+            'package_kind': 'Windows Web shell with prebuilt UI and local Python backend' if args.platform == 'windows-x64' else 'Apple Silicon development workspace; Windows is the release target',
             'platform': args.platform,
             'files': entries,
         }, ensure_ascii=False, indent=2))
