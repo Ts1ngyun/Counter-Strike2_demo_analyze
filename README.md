@@ -11,8 +11,9 @@
 [![Python](https://img.shields.io/badge/Python-3.12-3776ab?style=flat-square&logo=python&logoColor=white)](app/requirements.lock)
 [![Frontend](https://img.shields.io/badge/React%2019%20%C2%B7%20TypeScript%20%C2%B7%20Three.js-111827?style=flat-square&logo=react&logoColor=61dafb)](app/frontend/package.json)
 [![Offline](https://img.shields.io/badge/mode-100%25%20Local%20%26%20Offline-16a34a?style=flat-square)](#quick-start)
+[![License: CC BY-NC 4.0](https://img.shields.io/badge/License-CC%20BY--NC%204.0-dc2626?style=flat-square)](LICENSE)
 
-[Features](#key-features) · [Screenshots](#interface-preview) · [Quick Start](#quick-start) · [Workflow](#review-workflow) · [Limitations](#data-principles-storage-and-limitations) · [Development](#development-and-testing) · [Docs](#documentation)
+[Features](#key-features) · [Screenshots](#interface-preview) · [Quick Start](#quick-start) · [Workflow](#review-workflow) · [Limitations](#data-principles-storage-and-limitations) · [Development](#development-and-testing) · [Docs](#documentation) · [License](#license)
 
 </div>
 
@@ -233,6 +234,17 @@ npm run build --prefix app/frontend
 - [Combat & Aim Review](app/docs/COMBAT_REVIEW.md) · [Match Highlights & Clutches](app/docs/STATIC_MATCH_HIGHLIGHTS.md)
 - [Spatial Analysis API](app/docs/SPATIAL_API.md) · [Player Dashboard API](app/docs/PLAYER_DASHBOARD_API.md)
 - [Archives & V3 Review Notes](app/docs/REVIEW_V3.md) · [Module Extension Guide](app/docs/EXTENDING.md)
+
+---
+
+## License
+
+This project is licensed under the **[Creative Commons Attribution-NonCommercial 4.0 International License (CC BY-NC 4.0)](LICENSE)**.
+
+- **Allowed:** Free to use, copy, modify, adapt, and redistribute for **non-commercial purposes** with attribution.
+- **Not allowed:** Any **commercial use** without explicit permission from the author.
+
+> Third-party assets and optional components listed below retain their own respective licenses.
 
 ---
 

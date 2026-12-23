@@ -11,8 +11,9 @@
 [![Python](https://img.shields.io/badge/Python-3.12-3776ab?style=flat-square&logo=python&logoColor=white)](app/requirements.lock)
 [![Frontend](https://img.shields.io/badge/React%2019%20%C2%B7%20TypeScript%20%C2%B7%20Three.js-111827?style=flat-square&logo=react&logoColor=61dafb)](app/frontend/package.json)
 [![Offline](https://img.shields.io/badge/运行模式-100%25%20本地离线-16a34a?style=flat-square)](#快速开始)
+[![License: CC BY-NC 4.0](https://img.shields.io/badge/协议-CC%20BY--NC%204.0%20非商用-dc2626?style=flat-square)](LICENSE)
 
-[核心功能](#核心功能) · [界面预览](#界面预览) · [快速开始](#快速开始) · [复盘流程](#复盘流程) · [数据与限制](#数据原则存储与已知限制) · [开发与测试](#开发与测试) · [文档导航](#文档导航)
+[核心功能](#核心功能) · [界面预览](#界面预览) · [快速开始](#快速开始) · [复盘流程](#复盘流程) · [数据与限制](#数据原则存储与已知限制) · [开发与测试](#开发与测试) · [文档导航](#文档导航) · [许可协议](#许可协议)
 
 </div>
 
@@ -231,6 +232,17 @@ npm run build --prefix app/frontend
 - [交战与瞄准复盘](app/docs/COMBAT_REVIEW.md) · [外观、对位、多杀与残局](app/docs/STATIC_MATCH_HIGHLIGHTS.md)
 - [空间分析 API](app/docs/SPATIAL_API.md) · [个人档案 API](app/docs/PLAYER_DASHBOARD_API.md)
 - [存档与 V3 验收说明](app/docs/REVIEW_V3.md) · [模块扩展指南](app/docs/EXTENDING.md)
+
+---
+
+## 许可协议
+
+本项目采用 **[知识共享 署名-非商业性使用 4.0 国际许可协议（CC BY-NC 4.0）](LICENSE)**。
+
+- **允许：** 在保留署名的前提下，于**非商业用途**中自由使用、复制、修改、改编和分发。
+- **禁止：** 未经作者明确授权，**禁止任何形式的商业用途**。
+
+> 下文列出的第三方资源与可选组件仍遵循其各自的原始许可证。
 
 ---
 
