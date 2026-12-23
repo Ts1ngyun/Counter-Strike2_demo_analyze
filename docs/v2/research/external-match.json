@@ -1,0 +1,126 @@
+{
+  "schema_version": 1,
+  "match_group": "ESL-S4-EU-2367082",
+  "dataset": {
+    "hash": "0dbf057b8615f83eae5dc65890c1bbaa1d12406837c521d0d1504fe1bb6f16cb",
+    "map": "de_mirage",
+    "cache_version": "1.2.0",
+    "rounds": 22,
+    "samples": 429,
+    "excluded": {
+      "snapshots_without_playable_5v5_roster": 1
+    }
+  },
+  "model_sha256": "de0a12d09725db1f2ae9d745c231b537f6d672b44cdbac7bce9cfa126f429256",
+  "logistic_sha256": "49a7db7c362fd9bbc51bd50c63a2128babbe787c8889ff462412748a70c5e4f3",
+  "metrics": {
+    "empirical": {
+      "brier": 0.2421809197786203,
+      "log_loss": 0.6815578664989705,
+      "ece": 0.12084303806405668,
+      "reliability": [
+        {
+          "lower": 0.1,
+          "upper": 0.2,
+          "samples": 29,
+          "weight": 1.304676804676805,
+          "predicted": 0.19179097981995646,
+          "observed": 0.26013640939835225
+        },
+        {
+          "lower": 0.2,
+          "upper": 0.3,
+          "samples": 400,
+          "weight": 20.6953231953232,
+          "predicted": 0.24600862097306864,
+          "observed": 0.37016121895294857
+        }
+      ]
+    },
+    "logistic": {
+      "brier": 0.19637572143890403,
+      "log_loss": 0.5779844740623433,
+      "ece": 0.1306292702985441,
+      "reliability": [
+        {
+          "lower": 0.1,
+          "upper": 0.2,
+          "samples": 9,
+          "weight": 0.5344827586206895,
+          "predicted": 0.17068231391500663,
+          "observed": 0.0
+        },
+        {
+          "lower": 0.2,
+          "upper": 0.3,
+          "samples": 260,
+          "weight": 12.936695092608284,
+          "predicted": 0.2574791404262069,
+          "observed": 0.23586520432956887
+        },
+        {
+          "lower": 0.3,
+          "upper": 0.4,
+          "samples": 65,
+          "weight": 3.51342128081258,
+          "predicted": 0.34481104781125044,
+          "observed": 0.18947357287533279
+        },
+        {
+          "lower": 0.4,
+          "upper": 0.5,
+          "samples": 69,
+          "weight": 3.7253856260250164,
+          "predicted": 0.4283774015211961,
+          "observed": 0.8033981831837708
+        },
+        {
+          "lower": 0.5,
+          "upper": 0.6,
+          "samples": 21,
+          "weight": 1.002433542586995,
+          "predicted": 0.5138294356844174,
+          "observed": 1.0
+        },
+        {
+          "lower": 0.7,
+          "upper": 0.8,
+          "samples": 5,
+          "weight": 0.28758169934640526,
+          "predicted": 0.7468976954769184,
+          "observed": 1.0
+        }
+      ]
+    },
+    "training_prior": {
+      "brier": 0.23966942148760334,
+      "log_loss": 0.675118914031888,
+      "ece": 0.0909090909090895,
+      "reliability": [
+        {
+          "lower": 0.2,
+          "upper": 0.3,
+          "samples": 429,
+          "weight": 22.000000000000032,
+          "predicted": 0.27272727272727393,
+          "observed": 0.3636363636363634
+        }
+      ]
+    },
+    "neutral": {
+      "brier": 0.25,
+      "log_loss": 0.693147180559943,
+      "ece": 0.13636363636363658,
+      "reliability": [
+        {
+          "lower": 0.5,
+          "upper": 0.6,
+          "samples": 429,
+          "weight": 22.000000000000032,
+          "predicted": 0.5,
+          "observed": 0.3636363636363634
+        }
+      ]
+    }
+  }
+}

@@ -185,3 +185,12 @@ def test_missing_throw_stream_is_unknown_not_zero():
     result = analyze(ctx, {}, None, lambda *args: None)
     throws = [m for m in result['metrics'] if m['metric_id'] in ('smokes_per_round', 'flashbangs_per_round', 'molotovs_per_round', 'he_per_round')]
     assert throws and all(m['value'] is None and m['numerator'] is None and m['quality'] == 'unknown' for m in throws)
+
+
+def test_numeric_round_winner_side_in_reports_with_and_without_identity_fields():
+    for number, side in [(2, 'T'), (3, 'CT'), (0, None)]:
+        for fields in [{}, {'winner_side': None, 'winner_clan': None}]:
+            saved = {'round_id': 'r002', 'winner': number, **fields}
+            displayed = _round_identity(saved)
+            assert displayed['winner_side'] == side
+            assert displayed['winner_clan'] is None and saved.get('winner_side') is None

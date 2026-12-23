@@ -1,10 +1,11 @@
-import {useEffect, useMemo, useState} from 'react';
+import {useEffect, useLayoutEffect, useMemo, useState} from 'react';
 
-export type ThemeStyle = 'signal' | 'midnight' | 'sepia' | 'frost';
+export type ThemeStyle = 'signal' | 'daylight' | 'midnight' | 'sepia' | 'frost';
 export type Density = 'comfortable' | 'compact';
 export type MotionMode = 'system' | 'reduce';
 
 export type Preferences = {
+  layout: 'continuous' | 'modular';
   themeStyle: ThemeStyle;
   motion: MotionMode;
   density: Density;
@@ -18,12 +19,14 @@ export type Preferences = {
 
 export const THEMES: {id: ThemeStyle; nameKey: string; hintKey: string; light: string; dark: string}[] = [
   {id: 'signal', nameKey: 'settings.theme.signal', hintKey: 'settings.theme.signalHint', light: '#ffffff', dark: '#111111'},
+  {id: 'daylight', nameKey: 'settings.theme.daylight', hintKey: 'settings.theme.daylightHint', light: '#f5f5f7', dark: '#0066cc'},
   {id: 'midnight', nameKey: 'settings.theme.midnight', hintKey: 'settings.theme.midnightHint', light: '#f4f5f1', dark: '#08090a'},
   {id: 'sepia', nameKey: 'settings.theme.sepia', hintKey: 'settings.theme.sepiaHint', light: '#e7e3d8', dark: '#171610'},
   {id: 'frost', nameKey: 'settings.theme.frost', hintKey: 'settings.theme.frostHint', light: '#f5f9ff', dark: '#07111e'},
 ];
 
 export const defaults: Preferences = {
+  layout: 'continuous',
   themeStyle: 'signal',
   motion: 'system',
   density: 'comfortable',
@@ -44,9 +47,10 @@ function cleanPreferences(source: any, fallbackTheme: ThemeStyle): Preferences {
   for (const key of ['fullCoverage', 'sampleDetails', 'methodNotes', 'qualityLabels', 'technicalDetails', 'moduleStatus'] as const) {
     if (typeof source?.[key] === 'boolean') clean[key] = source[key];
   }
+  if (source?.layout === 'modular') clean.layout = 'modular';
   if (['comfortable', 'compact'].includes(source?.density)) clean.density = source.density;
   if (['system', 'reduce'].includes(source?.motion)) clean.motion = source.motion;
-  if (['signal', 'midnight', 'sepia', 'frost'].includes(source?.themeStyle)) clean.themeStyle = source.themeStyle;
+  if (['signal', 'daylight', 'midnight', 'sepia', 'frost'].includes(source?.themeStyle)) clean.themeStyle = source.themeStyle;
   return clean;
 }
 
@@ -64,14 +68,14 @@ function migrateV2(source: any): ThemeStyle {
   return 'sepia';
 }
 
-function initialPreferences(): Preferences {
+export function initialPreferences(): Preferences {
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey) || 'null');
     if (saved) {
       const clean = cleanPreferences(saved, 'signal');
       const query = new URLSearchParams(window.location.search);
       const forced = query.get('theme');
-      if (forced === 'signal' || forced === 'midnight' || forced === 'sepia' || forced === 'frost') clean.themeStyle = forced;
+      if (forced === 'daylight' || forced === 'signal' || forced === 'midnight' || forced === 'sepia' || forced === 'frost') clean.themeStyle = forced;
       if (query.get('motion') === 'reduce') clean.motion = 'reduce';
       if (query.get('density') === 'compact') clean.density = 'compact';
       return clean;
@@ -105,7 +109,7 @@ export function useAppearance(): AppearanceState {
   const [reducedMotion, setReducedMotion] = useState(false);
   const applied = preview || prefs;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
     const apply = () => {
       const motion = applied.motion === 'reduce' || reduce.matches;

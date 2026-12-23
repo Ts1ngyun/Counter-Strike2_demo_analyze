@@ -2,17 +2,16 @@ import React, {useEffect, useMemo, useRef, useState} from 'react';
 import './Profiles.css';
 import PlayerDashboard from './PlayerDashboard';
 import ArchiveBatch from './ArchiveBatch';
+import ShootingRevision from './components/ShootingRevision';
 import {EmptyState} from './ui/primitives';
 import Icon from './ui/Icon';
 import type {Obj} from './app/format';
+import {api} from './app/api';
 import {L, useI18n} from './i18n';
 import {SideSwitch, type Side} from './components/analysis';
 
 async function request(path: string, body?: any, method = 'GET') {
-  const response = await fetch('/api/profiles' + path, {method, headers: body ? {'Content-Type': 'application/json'} : undefined, body: body ? JSON.stringify(body) : undefined});
-  const data = await response.json();
-  if (!response.ok) throw Error(typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail));
-  return data;
+  return api('/profiles' + path, {method, headers: body ? {'Content-Type': 'application/json'} : undefined, body: body ? JSON.stringify(body) : undefined});
 }
 const stamp = (t: number, lang: 'zh' | 'en') => t ? new Date(t * 1000).toLocaleString(lang === 'zh' ? 'zh-CN' : 'en-US', {year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit'}) : L('时间未知', 'time unknown', lang);
 
@@ -20,7 +19,7 @@ export default function Profiles({jobId, result, currentPlayer, onOpenJob, onRep
   jobId: string;
   result: Obj | null;
   currentPlayer?: string;
-  onOpenJob: (id: string, player: string) => void;
+  onOpenJob: (id: string, player: string, side?: Side, module?: string) => void;
   onReplay?: (jobId: string, focus: {tick: number; round_id?: string; player_id?: string}) => void;
   showFullCoverage?: boolean;
   technicalDetails?: boolean;
@@ -44,7 +43,6 @@ export default function Profiles({jobId, result, currentPlayer, onOpenJob, onRep
   const [archiveView, setArchiveView] = useState<'player' | 'records'>('player');
   const [showCreate, setShowCreate] = useState(false);
   const [saveFeedback, setSaveFeedback] = useState('');
-  const [fetchedResult, setFetchedResult] = useState<Obj | null>(null);
   const archive = loadedArchive?.id === selected ? loadedArchive : null;
 
   async function refresh() {
@@ -60,7 +58,7 @@ export default function Profiles({jobId, result, currentPlayer, onOpenJob, onRep
     const data = await request('/' + id + '?include_hidden=true');
     if (requestId !== archiveRequest.current) return;
     setArchive(data); setEditName(data.name); setRevision(v => v + 1);
-    setPlayerId(current => data.players?.some((p: Obj) => p.player_id === current) ? current : (data.players?.[0]?.player_id || ''));
+    setPlayerId(current => [current,currentPlayer].find(id=>id && data.players?.some((p:Obj)=>p.player_id===id)) || data.players?.[0]?.player_id || '');
   }
   useEffect(() => { refresh().catch(e => setError(e.message)); }, []);
   useEffect(() => {
@@ -68,18 +66,11 @@ export default function Profiles({jobId, result, currentPlayer, onOpenJob, onRep
     if (selected) reloadArchive(selected).catch(e => setError(e.message));
     return () => { archiveRequest.current++; };
   }, [selected]);
-  const jobResult = result?.job_id === jobId ? result : fetchedResult?.job_id === jobId ? fetchedResult : null;
+  const jobResult = result?.job_id === jobId ? result : null;
   useEffect(() => {
     if (!jobResult || jobResult.job_id !== jobId) { setChosen([]); return; }
     setChosen(currentPlayer && jobResult.players.some((p: Obj) => p.player_id === currentPlayer) ? [currentPlayer] : []);
   }, [jobId, currentPlayer, jobResult]);
-  useEffect(() => {
-    if (!jobId || result?.job_id === jobId) { setFetchedResult(null); return; }
-    let live = true;
-    fetch('/api/jobs/' + encodeURIComponent(jobId) + '/result').then(r => r.ok ? r.json() : null).then(data => { if (live) setFetchedResult(data); }).catch(() => { if (live) setFetchedResult(null); });
-    return () => { live = false; };
-  }, [jobId, result?.job_id]);
-
   async function run(work: () => Promise<void>) {
     setBusy(true); setError(''); setMessage('');
     try { await work(); } catch (e: any) { setError(e.message); } finally { setBusy(false); }
@@ -143,7 +134,7 @@ export default function Profiles({jobId, result, currentPlayer, onOpenJob, onRep
         <button aria-pressed={archiveView === 'player'} onClick={() => setArchiveView('player')}>{L('玩家趋势', 'Player trends', lang)}</button>
         <button aria-pressed={archiveView === 'records'} onClick={() => setArchiveView('records')}>{L('收录与快照', 'Collection and snapshots', lang)}</button>
       </div>
-      {archiveView === 'player' ? <PlayerDashboard archive={archive} revision={revision} playerId={playerId} side={side} onSide={setSide} onOpenJob={onOpenJob} onRefresh={() => reloadArchive()} /> : <>
+      {archiveView === 'player' ? <PlayerDashboard archive={archive} revision={revision} playerId={playerId} side={side} onSide={setSide} onOpenJob={onOpenJob} onReplay={onReplay} onRefresh={() => reloadArchive()} /> : <>
 
       <div className="archive-actions">
         <details className="archive-collect">
@@ -167,8 +158,17 @@ export default function Profiles({jobId, result, currentPlayer, onOpenJob, onRep
 
       {snapshot && <section className="snapshot-panel">
         <div className="snapshot-head"><h3>{snapshot.snapshot?.player?.name} · {snapshot.snapshot?.map_name}</h3><button type="button" className="ghost" onClick={() => setSnapshot(null)}>{t('common.close')}</button></div>
-        <div className="snapshot-meta"><span>{L('当前版本', 'current revision', lang)} #{snapshot.revision}</span><select value={snapshot.revision} onChange={e => run(async () => setSnapshot(await request('/' + selected + '/entries/' + snapshot.id + '?revision=' + e.target.value)))}>{snapshot.revisions?.map((r: Obj) => <option key={r.revision} value={r.revision}>{L('第', 'Revision', lang)} {r.revision} · {stamp(r.saved, lang)}</option>)}</select></div>
-        <details><summary>{L('快照内容与历史', 'Snapshot content & history', lang)}</summary><pre>{JSON.stringify({source_job_id: snapshot.current_job_id, demo_hash: snapshot.snapshot?.demo_hash, modules: Object.fromEntries(Object.entries(snapshot.snapshot?.modules || {}).map(([k, v]: [string, any]) => [k, {status: v.status, metrics: v.metrics?.length, evidence: v.evidence?.length}]))}, null, 2)}</pre></details>
+        <div className="snapshot-meta"><label htmlFor="snapshot-revision">{L('查看版本', 'Viewing revision', lang)}</label><select id="snapshot-revision" disabled={busy} value={snapshot.revision} onChange={e => run(async () => setSnapshot(await request('/' + selected + '/entries/' + snapshot.id + '?revision=' + e.target.value)))}>{snapshot.revisions?.map((r: Obj) => <option key={r.revision} value={r.revision}>{L('第', 'Revision', lang)} {r.revision} · {stamp(r.saved, lang)}</option>)}</select></div>
+        <ShootingRevision history={snapshot.shooting_history || []} side={side} onSide={setSide}/>
+        {snapshot.snapshot?.source_job_id && <button type="button" className="link" onClick={() =>
+          onOpenJob(snapshot.snapshot.source_job_id, snapshot.snapshot.player.player_id)}>
+          {L('打开此版本的分析', 'Open this revision’s analysis', lang)} →
+        </button>}
+        {snapshot.snapshot?.ability_backfilled && (snapshot.snapshot.modules?.player_ability?.source_job_id ?
+          <button type="button" className="link" onClick={() => onOpenJob(snapshot.snapshot.modules.player_ability.source_job_id,
+            snapshot.snapshot.player.player_id, side, 'player_ability')}>{L('打开补算能力的任务', 'Open the ability analysis', lang)} →</button> :
+          <p className="muted">{L('这份历史快照未记录补算能力的来源任务。','The source job for the backfilled abilities was not recorded in this snapshot.',lang)}</p>)}
+        <details><summary>{L('快照内容与历史', 'Snapshot content & history', lang)}</summary><pre>{JSON.stringify({source_job_id: snapshot.snapshot?.source_job_id ?? null, demo_hash: snapshot.snapshot?.demo_hash, modules: Object.fromEntries(Object.entries(snapshot.snapshot?.modules || {}).map(([k, v]: [string, any]) => [k, {status: v.status, metrics: v.metrics?.length, evidence: v.evidence?.length}]))}, null, 2)}</pre></details>
       </section>}
       </>}
     </>}

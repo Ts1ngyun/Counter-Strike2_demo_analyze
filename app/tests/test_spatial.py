@@ -127,3 +127,25 @@ def test_api_boundaries_and_archive_survives_fact_cleanup(snapshot,tmp_path,monk
     assert client.get('/api/profiles/p/spatial?player_id=missing').status_code==422
     empty=client.get('/api/profiles/empty/spatial').json()
     assert empty['status']=='empty' and empty['players']==[] and empty['legacy_sources']==0
+
+
+def test_archive_filters_align_scored_rounds_and_keep_uncertain_rounds_source_local(snapshot):
+    _, snap = snapshot
+    # The first scored round has a different internal id in each demo.
+    def source(job, prefix):
+        entries = [{'round_id': prefix + n, 'team': 2} for n in ('2','3','4','5')]
+        points = [['fire', 100+i, r['round_id'], 0., 0., 0., 2, 'glock', 'f'+str(i)] for i,r in enumerate(entries)]
+        saved = {**snap, 'rounds': entries, 'points': points, 'demo_hash': job}
+        report = [dict(round_id=r['round_id'], complete=True, score_after_total=score, score_delta=1)
+                  for r,score in zip(entries, [1,2,2,None])]
+        return spatial.map_source(saved, job, report)
+    sources = [source('one','a'), source('two','b')]
+    view = spatial.aggregate(sources, official_round=1)
+    assert view['numbered_rounds'] == [{'number': 1, 'sources': 2}]
+    assert view['round_count'] == 2 and view['total'] == 2
+    assert {(e['job_id'], e['round_id'], e['official_round']) for e in view['events']} == {('one','a2',1),('two','b2',1)}
+    assert len(view['unnumbered_rounds']) == 6
+    old = spatial.aggregate(sources, round_id='a3', source_job='one')
+    assert old['round_count'] == old['total'] == 1
+    assert old['events'][0]['official_round'] is None
+    assert spatial.aggregate(sources, round_id='a3', source_job='two')['total'] == 0

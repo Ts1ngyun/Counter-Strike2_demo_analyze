@@ -1,4 +1,4 @@
-import React, {useEffect, useRef} from 'react';
+import React, {useEffect, useLayoutEffect, useRef} from 'react';
 import {createPortal} from 'react-dom';
 import Icon, {type IconName} from './Icon';
 import Explain from '../explain/MetricExplain';
@@ -57,8 +57,26 @@ export function EmptyState({icon = 'target', title, children, actions}: {icon?: 
 export type SegmentedOption = {value: string; label: string; icon?: IconName; hint?: string; disabled?: boolean};
 
 export function Segmented({value, options, onChange, label, className}: {value: string; options: SegmentedOption[]; onChange: (value: string) => void; label: string; className?: string}) {
+  const group = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const node = group.current!;
+    const selected = node.querySelector<HTMLButtonElement>('button[aria-pressed="true"]');
+    if (!selected) { delete node.dataset.indicator; return; }
+    const position = () => {
+      node.style.setProperty('--selected-x', selected.offsetLeft + 'px');
+      node.style.setProperty('--selected-y', selected.offsetTop + 'px');
+      node.style.setProperty('--selected-w', selected.offsetWidth + 'px');
+      node.style.setProperty('--selected-h', selected.offsetHeight + 'px');
+      node.dataset.indicator = 'on';
+    };
+    position();
+    const observer = new ResizeObserver(position);
+    observer.observe(node);
+    node.querySelectorAll('button').forEach(button => observer.observe(button));
+    return () => observer.disconnect();
+  }, [value, label, options.length]);
   return (
-    <div className={'segmented' + (className ? ' ' + className : '')} role="group" aria-label={label}>
+    <div ref={group} className={'segmented' + (className ? ' ' + className : '')} role="group" aria-label={label}>
       {options.map(option => (
         <button
           key={option.value}
@@ -70,7 +88,7 @@ export function Segmented({value, options, onChange, label, className}: {value: 
           onKeyDown={event => {
             if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
             event.preventDefault();
-            const buttons = Array.from((event.currentTarget.parentElement?.querySelectorAll('button') || [])) as HTMLButtonElement[];
+            const buttons = Array.from((event.currentTarget.parentElement?.querySelectorAll('button:not(:disabled)') || [])) as HTMLButtonElement[];
             const index = buttons.indexOf(event.currentTarget);
             const next = buttons[(index + (event.key === 'ArrowRight' ? 1 : buttons.length - 1)) % buttons.length];
             next?.focus();
@@ -132,7 +150,11 @@ export function Modal({open, onClose, title, eyebrow, children, footer, side = f
       window.clearTimeout(timer);
       document.body.style.overflow = previous;
       document.removeEventListener('keydown', onKey);
-      if (lastFocus.current instanceof HTMLElement) lastFocus.current.focus();
+      if (lastFocus.current instanceof HTMLElement && lastFocus.current.isConnected) {
+        lastFocus.current.focus({preventScroll:true});
+      } else {
+        document.querySelector<HTMLElement>('.station-settings,.survey-settings')?.focus({preventScroll:true});
+      }
     };
   }, [open]);
 

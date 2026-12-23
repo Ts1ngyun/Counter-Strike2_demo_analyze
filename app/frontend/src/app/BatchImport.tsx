@@ -1,15 +1,17 @@
 import React, {useEffect, useRef, useState} from 'react';
 import Icon from '../ui/Icon';
 import {uploadDemo} from './api';
+import {formatBytes} from './format';
 import type {Job} from './format';
 import {Badge} from '../ui/primitives';
 import {useI18n} from '../i18n';
 import './batch-import.css';
+import DemoFolders from './DemoFolders';
 
 type Config = {modules: string[]; parameters: object; players: string[]};
 type Item = {id: number; file: File; config: Config; policy: 'reuse' | 'reanalyze'; state: 'waiting' | 'uploading' | 'done' | 'failed' | 'cancelled'; progress: number; error?: string; jobId?: string; reused?: boolean};
 
-export default function BatchImport({importFiles, onFilesHandled, config, jobs, hidden, onCreated, onConfig, onCancelJob, onRetryJob}: {importFiles?: File[]; onFilesHandled: () => void; config: Config; jobs: Job[]; hidden?: boolean; onCreated: (id: string) => void; onConfig: () => void; onCancelJob: (id: string) => void; onRetryJob: (id: string) => void}) {
+export default function BatchImport({folderVisit,onCatalogChange,importFiles, onFilesHandled, config, jobs, hidden, onCreated, onConfig, onCancelJob, onRetryJob}: {folderVisit?:number;onCatalogChange?:()=>void;importFiles?: File[]; onFilesHandled: () => void; config: Config; jobs: Job[]; hidden?: boolean; onCreated: (id: string) => void; onConfig: () => void; onCancelJob: (id: string) => void; onRetryJob: (id: string) => void}) {
   const {lang} = useI18n();
   const T = (zh: string, en: string) => lang === 'zh' ? zh : en;
   const [items, setItems] = useState<Item[]>([]);
@@ -94,7 +96,7 @@ export default function BatchImport({importFiles, onFilesHandled, config, jobs, 
         </div>
       </div>
       <div className="batch-options">
-        <span>{T('相同内容与配置会打开已有任务', 'Identical content and config open the existing job')}</span>
+        <span key={String(reanalyze)} className="policy-note">{reanalyze ? T('相同文件将创建新的分析任务', 'Identical files will start a new analysis') : T('相同内容与配置会打开已有任务', 'Identical content and config open the existing job')}</span>
         <label><input type="checkbox" checked={reanalyze} onChange={event => setReanalyze(event.target.checked)}/>{T('重新分析已有文件', 'Re-analyse existing files')}</label>
       </div>
       {warning && <p className="batch-warning" role="alert">{warning}</p>}
@@ -112,7 +114,7 @@ export default function BatchImport({importFiles, onFilesHandled, config, jobs, 
                 <li key={item.id}>
                   <div className="batch-file">
                     <strong title={item.file.name}>{item.file.name}</strong>
-                    <small>{(item.file.size / 1024 ** 2).toFixed(1)} MB{item.reused ? T(' · 已复用任务', ' · job reused') : ''}</small>
+                    <small>{formatBytes(item.file.size)}{item.reused ? T(' · 已复用任务', ' · job reused') : ''}</small>
                     {item.error && <span className="batch-warning">{item.error}</span>}
                   </div>
                   <div className="batch-state" role="status">
@@ -132,6 +134,7 @@ export default function BatchImport({importFiles, onFilesHandled, config, jobs, 
           {!pending && <button type="button" className="ghost" onClick={() => { queue.current = []; publish(true); }}>{T('清空导入记录', 'Clear import list')}</button>}
         </section>
       )}
+      <DemoFolders folderVisit={folderVisit} onCatalogChange={onCatalogChange} config={config} onCreated={onCreated}/>
     </section>
   );
 }

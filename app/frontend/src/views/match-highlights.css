@@ -40,3 +40,12 @@
   .duel-head, .duel-row > summary { grid-template-columns: minmax(0, 1fr) 54px 54px 44px; gap: 4px; }
   .multi-cards { grid-template-columns: repeat(2, 1fr); }
 }
+
+.open-match-details { margin: 0 0 16px; }
+.replay-match-details .replay-controls { flex-wrap: wrap; align-items: end; margin-block: 10px; }
+.replay-match-details .highlights { margin-block: 12px; }
+@media (max-width: 580px) {
+  .replay-workspace .replay-tabs { flex-wrap: wrap; }
+  .replay-match-details .replay-controls { align-items: stretch; }
+  .replay-match-details .highlights-head { flex-wrap: wrap; }
+}

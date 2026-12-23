@@ -36,13 +36,13 @@ const EN_NAMES: Record<string, string> = {
   he_per_round: 'HE grenades per round', utility_damage_per_round: 'Utility damage per round', rating_estimate: 'Rating 2.0 estimate',
 };
 
-const POSITIVE = new Set(['kills','assists','flash_assists','hs_kills','hs_kill_pct','adr_raw','adr_effective','kpr','kd','kast_local','survival_rate','opening_kills','opening_difference','multi_kill_rate','multikill_2k','multikill_3k','multikill_4k','multikill_5k_plus','kills_per_round','kills_per_win_round','damage_diff_per_round','rounds_with_kill_share','multi_kill_round_share','deaths_traded_share','opening_deaths_traded_share','trade_kills_per_round','assisted_kills_per_round','opening_kill_share','time_alive_per_round','alive_post_plant_share','last_alive_share','clutch_win_share','sniper_kills_per_round','awp_kills_per_round','rating_estimate','flash_detonations','flash_assists_recorded','enemy_affected_flashes','teammate_flash_effects','teammates_flashed','teammate_blind_seconds','teammate_flash_incidents','review_clips','descriptive_sequences']);
+const POSITIVE = new Set(['kills','assists','flash_assists','hs_kills','hs_kill_pct','adr_raw','adr_effective','kpr','kd','kast_local','survival_rate','opening_kills','opening_difference','multi_kill_rate','multikill_2k','multikill_3k','multikill_4k','multikill_5k_plus','kills_per_round','kills_per_win_round','damage_diff_per_round','rounds_with_kill_share','multi_kill_round_share','deaths_traded_share','opening_deaths_traded_share','trade_kills_per_round','assisted_kills_per_round','opening_kill_share','time_alive_per_round','alive_post_plant_share','last_alive_share','clutch_win_share','sniper_kills_per_round','awp_kills_per_round','rating_estimate','flash_detonations','flash_assists_recorded','enemy_affected_flashes','review_clips','descriptive_sequences']);
 const NEGATIVE = new Set(['dpr','deaths','tradeable_deaths_per_round','clutch_attempts_per_round','time_alive_per_round_negative']);
 
 const UI_TITLES: Record<string, [string, string]> = {
   kills: ['击杀', 'Kills'], deaths: ['死亡', 'Deaths'], assists: ['助攻', 'Assists'],
   kd: ['K/D', 'K/D'], kpr: ['每回合击杀', 'Kills per round'], dpr: ['每回合死亡', 'Deaths per round'],
-  adr_raw: ['每回合伤害', 'Damage per round'], kast_local: ['KAST', 'KAST'],
+  adr_raw: ['每回合原始伤害', 'Raw damage per round'], adr_effective: ['每回合有效伤害', 'Effective damage per round'], kast_local: ['KAST', 'KAST'],
   hs_kill_pct: ['爆头率', 'Headshot rate'], opening_difference: ['首杀净差', 'Opening difference'],
   multi_kill_rate: ['多杀回合占比', 'Multi-kill round share'], survival_rate: ['存活回合占比', 'Survival share'],
 };
@@ -68,6 +68,7 @@ export function metricUnit(metric: Pick<Metric, 'metric_id' | 'unit'>, lang: Lan
   if (metric.unit === 'seconds' || metric.unit === 'second') return lang === 'zh' ? ' 秒' : ' s';
   if (metric.unit === 'degrees') return '°';
   if (metric.unit === 'index' || metric.unit === 'ordinal' || metric.unit === 'kills/death') return '';
+  if (metric.metric_id === 'teammate_flash_incidents') return lang === 'zh' ? ' 颗' : '';
   if (metric.metric_id === 'teammates_flashed') return lang === 'zh' ? ' 人' : '';
   if (metric.unit === 'count') return lang === 'zh' ? ' 次' : '';
   return '';
@@ -78,7 +79,7 @@ export function metricValue(metric: Metric | null | undefined, lang: Lang, digit
   const v = metric.value;
   if (typeof v !== 'number' || !Number.isFinite(v)) {
     let why = lang === 'zh' ? '样本不足或未知' : 'not enough data';
-    if (metric.denominator === 0) why = lang === 'zh' ? '零分母，不能算成 0' : 'zero denominator, not 0';
+    if (metric.denominator === 0) why = lang === 'zh' ? '无可用分母' : 'No eligible denominator';
     return {text: '—', suffix: '', unavailable: true, status: why};
   }
   const ratio = metric.unit === 'ratio' && metric.metric_id !== 'kd';
@@ -107,6 +108,25 @@ export function Quality({metric, lang}: {metric: Metric; lang: Lang}) {
   return <span className={'quality-tag ' + q}>{label}</span>;
 }
 
+export function positionMetricDetail(details: HTMLDetailsElement) {
+  const body = details.querySelector<HTMLElement>('.metric-detail-body');
+  const trigger = details.querySelector('summary');
+  if (!details.open || !body || !trigger) return;
+  const margin = 12;
+  const box = trigger.getBoundingClientRect();
+  body.style.visibility = box.bottom < 0 || box.top > innerHeight ? 'hidden' : '';
+  const width = Math.min(320, innerWidth - 2 * margin);
+  body.style.width = width + 'px';
+  const height = body.getBoundingClientRect().height;
+  const left = Math.max(margin, Math.min(box.left, innerWidth - margin - width));
+  const below = box.bottom + 6;
+  const top = below + height <= innerHeight - margin ? below
+    : Math.max(margin, Math.min(box.top - height - 6, innerHeight - margin - height));
+  const parent = body.offsetParent?.getBoundingClientRect();
+  body.style.left = left - (parent?.left || 0) + 'px';
+  body.style.top = top - (parent?.top || 0) + 'px';
+}
+
 export function MetricStat({metric, lang, peers = [], onEvidence, compact = false}: {
   metric: Metric; lang: Lang; peers?: number[]; onEvidence?: () => void; compact?: boolean;
 }) {
@@ -115,8 +135,15 @@ export function MetricStat({metric, lang, peers = [], onEvidence, compact = fals
     metric.evaluated_count ?? metric.eligible_count ?? 0, metric.quality, metric.coverage);
   const def: Obj = metric.definition || {};
   const plain = lang === 'zh' ? METRICS[metric.metric_id] : METRICS_EN[metric.metric_id];
+  const damageCoverage = metric.metric_id === 'adr_effective' && Number.isInteger(metric.evaluated_count) && Number.isInteger(metric.eligible_count)
+    ? L(`已核实 ${metric.evaluated_count} / ${metric.eligible_count} 次伤害`, `${metric.evaluated_count} of ${metric.eligible_count} damage events verified`, lang) : '';
   const n = metric.numerator, d = metric.denominator;
   const detailRows: [string, string][] = [];
+  if (metric.metric_id === 'kast_local') {
+    const seconds = metric.parameter_snapshot?.trade_seconds;
+    detailRows.push([L('本次补枪时限', 'Trade window for this analysis', lang), typeof seconds === 'number' && seconds >= 0 && seconds <= 15
+      ? seconds + L(' 秒', ' s', lang) : L('未记录', 'Not recorded', lang)]);
+  }
   const formula = lang === 'en' ? def.formula_en : def.formula;
   if (formula) detailRows.push([L('公式', 'Formula', lang), String(formula)]);
   if (n !== null && n !== undefined && d !== null && d !== undefined) detailRows.push([L('分子 / 分母', 'Numerator / denominator', lang), `${n} / ${d}`]);
@@ -130,12 +157,12 @@ export function MetricStat({metric, lang, peers = [], onEvidence, compact = fals
       <div className="metric-stat-head">
         <div className="metric-stat-name">
           <h4>{metricTitle(metric, lang)}</h4>
-          <details className="metric-detail" onToggle={e => { const details = e.currentTarget as HTMLDetailsElement; if (!details.open) return; requestAnimationFrame(() => { const body = details.querySelector<HTMLElement>('.metric-detail-body'); const summary = details.querySelector<HTMLElement>('summary'); if (!body || !summary) return; const rect = summary.getBoundingClientRect(); const width = Math.min(320, window.innerWidth - 24); body.style.position = 'absolute'; body.style.width = width + 'px'; const height = Math.min(Math.max(body.scrollHeight || 0, 300), window.innerHeight - 24); const left = Math.min(Math.max(12, rect.left), window.innerWidth - width - 12); let top = rect.bottom + 6; if (top + height > window.innerHeight - 12) top = Math.max(12, rect.top - height - 6); const parent = body.offsetParent as HTMLElement | null; const pr = parent?.getBoundingClientRect() || {left: 0, top: 0}; body.style.left = (left - pr.left) + 'px'; body.style.top = (top - pr.top) + 'px'; body.style.right = 'auto'; body.style.bottom = 'auto'; }); }} onKeyDown={e => { if (e.key === 'Escape') { const details = e.currentTarget as HTMLDetailsElement; details.open = false; details.querySelector<HTMLElement>('summary')?.focus(); e.preventDefault(); } }}>
+          <details className="metric-detail" onToggle={e => {const details=e.currentTarget; if (details.open) requestAnimationFrame(()=>positionMetricDetail(details));}} onKeyDown={e => { if (e.key === 'Escape') { const details = e.currentTarget as HTMLDetailsElement; details.open = false; details.querySelector<HTMLElement>('summary')?.focus(); e.preventDefault(); } }}>
             <summary aria-label={L('指标定义、分母与限制', 'Metric definition, denominator and limits', lang)} title={L('查看定义与口径', 'Definition and basis', lang)}>?</summary>
             <div className="metric-detail-body">
               {plain ? <><p>{plain.oneLine}</p>{plain.example && <p><b>{L('例子：', 'Example: ', lang)}</b>{plain.example}</p>}{plain.cannot && <p><b>{L('不能说明：', 'Does not show: ', lang)}</b>{plain.cannot}</p>}</> : <p>{String(lang === 'en' ? (def.definition_en || 'No English definition is stored for this legacy metric; its fields and denominator are listed below.') : (def.definition_zh || def.definition || '该旧指标没有存储定义。'))}</p>}
               {detailRows.length > 0 && <dl>{detailRows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>}
-              {onEvidence && metric.evidence_refs?.length ? <button type="button" className="link" onClick={onEvidence}>{L('在回放中查看证据', 'Open evidence in replay', lang)} →</button> : null}
+              {onEvidence && (metric.damage_sample || metric.evidence_refs?.length) ? <button type="button" className="link" onClick={onEvidence}>{L('在回放中查看证据', 'Open evidence in replay', lang)} →</button> : null}
             </div>
           </details>
         </div>
@@ -145,6 +172,10 @@ export function MetricStat({metric, lang, peers = [], onEvidence, compact = fals
       <div className={'metric-stat-value metric-' + assessment.tone} title={val.unavailable ? val.status : undefined}>
         <strong>{val.text}</strong>{val.suffix && <em>{val.suffix}</em>}
       </div>
+      {damageCoverage ? <small className="metric-sample-note">{damageCoverage}</small> : val.unavailable ? <small className="metric-sample-note">{val.status}</small> :
+        metric.unknown_count > 0 && <small className="metric-sample-note">
+          {L(`未判定 ${metric.unknown_count} / ${metric.eligible_count}`, `${metric.unknown_count} of ${metric.eligible_count} undetermined`, lang)}
+        </small>}
     </article>
   );
 }

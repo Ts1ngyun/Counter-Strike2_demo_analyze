@@ -46,7 +46,8 @@ def p_quantile(values, q):
 
 def rating_estimate(c):
     rounds = c['rounds']
-    if not rounds or not c['kills_known'] or not c['damage_known']:
+    if (not rounds or not c['kills_known'] or not c['damage_known']
+            or c['rating_unknown_rounds']):
         return None
     kpr = c['kills'] / rounds
     dpr = c['deaths'] / rounds
@@ -141,7 +142,7 @@ def analyze(ctx, params, cancel, progress):
             continue
         sides = {pid: m['team'] for pid, m in membership.items()}
         round_team_names = {str(t): names.get(t) for t in (2, 3)}
-        winner_side = {'T': 2, 'CT': 3}.get(r.get('winner'))
+        winner_side = {'T': 2, 'CT': 3, 2: 2, 3: 3}.get(r.get('winner'))
         win_team = 'T' if winner_side == 2 else 'CT' if winner_side == 3 else None
         events = clean(ctx.query('events', round_id=rid).drop_duplicates('event_id').to_dict('records'))
         live_events = [e for e in events if e.get('in_live_round')]
@@ -168,12 +169,14 @@ def analyze(ctx, params, cancel, progress):
         # Damage and utility are independent per-event observations.
         damage_by_player = Counter()
         utility_damage = Counter()
+        missing_damage = set()
         for e in hurts:
             if not enemy(e):
                 continue
             attacker, victim = str(e.get('attacker_steamid')), str(e.get('user_steamid'))
             raw = e.get('dmg_health')
             if not isinstance(raw, (int, float)) or not math.isfinite(raw):
+                missing_damage.add(attacker)
                 continue
             if attacker in membership:
                 damage_by_player[attacker] += raw
@@ -314,7 +317,8 @@ def analyze(ctx, params, cancel, progress):
 
         # Survival and round-end state.
         end_states = states[states.tick == int(r['end_tick'])] if r.get('end_tick') is not None else states.iloc[:0]
-        end_alive = {str(x.get('player_id')): bool(x.get('is_alive')) for x in end_states.to_dict('records')}
+        end_alive = {str(x['player_id']): x.get('is_alive') for x in
+                     clean(end_states.drop_duplicates('player_id', keep=False).to_dict('records'))}
         for pid in membership:
             death = next((e for e in deaths_live if str(e.get('user_steamid')) == pid), None)
             end_tick = int(r.get('end_tick') or r.get('live_tick') or 0)
@@ -366,7 +370,14 @@ def analyze(ctx, params, cancel, progress):
         for pid in membership:
             rows = states[(states.player_id.astype(str) == pid) &
                           (states.tick >= int(r['live_tick'])) & (states.tick <= int(r.get('end_tick') or r['live_tick']))]
-            weapons = {ctx.providers.weapons.normalize(x) for x in rows.get('active_weapon_name', []).dropna().tolist()}
+            weapon_rows = rows.get('active_weapon_name')
+            observed = weapon_rows.dropna().tolist() if weapon_rows is not None else []
+            weapons = {ctx.providers.weapons.normalize(x) for x in observed}
+            if len(observed) != len(rows) or not observed:
+                if not weapons & SNIPERS:
+                    bump(pid, sides[pid], 'sniper_weapon_unknown')
+                if 'awp' not in weapons:
+                    bump(pid, sides[pid], 'awp_weapon_unknown')
             if weapons & SNIPERS:
                 bump(pid, sides[pid], 'sniper_rounds')
             if 'awp' in weapons:
@@ -404,14 +415,14 @@ def analyze(ctx, params, cancel, progress):
             team = sides[pid]
             kills = sum(1 for e in enemy_deaths if str(e.get('attacker_steamid')) == pid)
             deaths_n = sum(1 for e in deaths if str(e.get('user_steamid')) == pid)
-            assists = sum(1 for e in enemy_deaths if str(e.get('assister_steamid')) == pid)
-            traded = any(e.get('event_name') == 'player_death' and str(e.get('user_steamid')) == pid
-                         for e in deaths if False)
+            assists = sum(1 for e in enemy_deaths if str(e.get('assister_steamid')) == pid
+                          and pid not in (str(e.get('attacker_steamid')), str(e.get('user_steamid')))
+                          and sides.get(str(e.get('attacker_steamid'))) == team)
             values = {
                 'team': team, 'team_name': round_team_names.get(str(team)),
                 'winner_side': r.get('winner'), 'winner_clan': r.get('winner_clan'),
                 'kills': kills, 'deaths': deaths_n, 'assists': assists,
-                'damage_dealt': damage_by_player.get(pid, 0),
+                'damage_dealt': None if pid in missing_damage else damage_by_player.get(pid, 0),
                 'damage_taken': sum((e.get('dmg_health') or 0) for e in hurts
                                     if str(e.get('user_steamid')) == pid and isinstance(e.get('dmg_health'), (int, float))),
                 'multi_kill': int(kills >= 2), 'kast': 0,
@@ -421,10 +432,12 @@ def analyze(ctx, params, cancel, progress):
                 'first_contact_order': next((v[3] for v in round_values if v[0] == 'first_order' and v[1] == rid and v[2] == pid), None),
                 'swing_computed': swing is not None,
             }
-            # KAST is computed below from the already-known per-round survival
-            # and trade flags; fill a stable per-round proxy here.
-            values['kast'] = int(kills > 0 or assists > 0 or (bool(end_alive.get(pid)) and pid not in post_dead))
-            values['survived'] = int(bool(end_alive.get(pid)) and pid not in post_dead)
+            alive_at_end = False if pid in death_by_victim else end_alive.get(pid)
+            survival = None if alive_at_end is None else int(bool(alive_at_end))
+            kast = 1 if kills or assists or pid in traded_victims else survival
+            values.update(survived=survival, kast=kast)
+            if kast is None or pid in missing_damage:
+                bump(pid, team, 'rating_unknown_rounds')
             values['round_id'] = rid
             round_values.append(('round', rid, pid, values))
             evidence.append({'evidence_id': f'ability:{rid}:{pid}', 'round_id': rid, 'player_id': pid,
@@ -440,35 +453,16 @@ def analyze(ctx, params, cancel, progress):
                              'limitations': ['原始伤害可能含过量伤害', '首战顺序同 tick 不唯一时不计', '没有距离/视线/经济基线']})
         round_meta.append({'round_id': rid, 'team_names': round_team_names, 'winner_side': r.get('winner'),
                            'winner_clan': r.get('winner_clan'), 'swing_computed': swing is not None})
-        for pid in membership:
-            # KAST per round is defined exactly like basic_stats: kill, assist,
-            # survive, or be traded. It is computed from the per-round evidence
-            # after the trade loop; store on the evidence value for downstream.
-            pass
-
-    # KAST and multi-kill counters need one more pass over round evidence so
-    # the definition is visible and cannot drift from the evidence row.
     for kind, rid, pid, values in round_values:
         if kind != 'round':
             continue
         team = values['team']
-        # traded = this player's death was traded (computed in counter pass)
-        traded = counters[(pid, None)]['deaths_traded'] > 0 and False
-        # Derive KAST for this round from kills/assists/survive; traded is not
-        # available as a per-round boolean in the evidence, so be conservative:
-        # only claim KAST when one of the three certain conditions holds.
-        kast = int(values['kills'] > 0 or values['assists'] > 0 or values['survived'] > 0 or values.get('traded') > 0)
-        values['kast'] = kast
-        bump(pid, team, 'kast_rounds', kast)
-        if values['survived'] > 0:
-            bump(pid, team, 'survived_rounds', 0)  # already counted; keep idempotent
+        if values['kast'] == 1:
+            bump(pid, team, 'kast_rounds')
         if values['kills'] > 0:
             bump(pid, team, 'rounds_with_kill')
         if values['kills'] >= 2:
             bump(pid, team, 'multi_kill_rounds')
-        if values['kills'] > 0 and values['winner_side']:
-            # Winner side is stored as T/CT; compare in the metric pass.
-            pass
 
     # Attach round-level counters to counters for ratio construction. Counters
     # already contain kills/deaths/assists/damage. Add no duplicate quantities.
@@ -545,15 +539,17 @@ def analyze(ctx, params, cancel, progress):
                    n=c['clutch_attempts'], d=r, evidence=refs, method='1vN 局面次数 / 参与回合')
         add_metric(metrics, c, pid, side, 'clutch_win_share', ratio(c['clutch_wins'], c['clutch_attempts']), 'ratio',
                    n=c['clutch_wins'], d=c['clutch_attempts'], evidence=refs, method='赢下 1vN 局面 / 1vN 局面')
-        # Sniping
-        add_metric(metrics, c, pid, side, 'sniper_round_share', ratio(c['sniper_rounds'], r), 'ratio',
-                   n=c['sniper_rounds'], d=r, evidence=refs, method='本回合持有 AWP/SSG08 的回合 / 参与回合')
-        add_metric(metrics, c, pid, side, 'sniper_kills_per_round', ratio(c['sniper_kills'], r), unit='per_round',
-                   n=c['sniper_kills'], d=r, evidence=refs, method='AWP/SSG08 击杀 / 参与回合')
-        add_metric(metrics, c, pid, side, 'awp_round_share', ratio(c['awp_rounds'], r), 'ratio',
-                   n=c['awp_rounds'], d=r, evidence=refs, method='本回合持有 AWP / 参与回合')
-        add_metric(metrics, c, pid, side, 'awp_kills_per_round', ratio(c['awp_kills'], r), unit='per_round',
-                   n=c['awp_kills'], d=r, evidence=refs, method='AWP 击杀 / 参与回合')
+        # Kill events remain countable independently of held-weapon observations.
+        for key, label in [('sniper','AWP/SSG08'),('awp','AWP')]:
+            unknown = c[key + '_weapon_unknown']
+            count = c[key + '_rounds']
+            add_metric(metrics, c, pid, side, key + '_round_share',
+                       None if unknown else ratio(count, r), 'ratio', n=None if unknown else count, d=r,
+                       unknown=unknown, evaluated_count=r-unknown, quality='unknown' if unknown else 'derived',
+                       evidence=refs, method=f'本回合持有 {label} 的回合 / 参与回合')
+            count = c[key + '_kills']
+            add_metric(metrics, c, pid, side, key + '_kills_per_round', ratio(count, r), unit='per_round',
+                       n=count, d=r, evidence=refs, method=f'{label} 击杀 / 参与回合')
         # Utility
         for key, mid in [('smokes', 'smokes_per_round'), ('flashbangs', 'flashbangs_per_round'),
                          ('molotovs', 'molotovs_per_round'), ('hes', 'he_per_round')]:
@@ -562,9 +558,15 @@ def analyze(ctx, params, cancel, progress):
         add_metric(metrics, c, pid, side, 'utility_damage_per_round', ratio(c['utility_damage'], r), unit='hp/round',
                    n=c['utility_damage'], d=r, evidence=refs, method='手雷/燃烧原始伤害 / 参与回合')
         # Rating / Swing
+        inventory = ctx.meta.get('event_inventory') or {}
+        if inventory.get('extraction_complete'):
+            returned = inventory.get('returned', [])
+            c['kills_known'] = 'player_death' in returned
+            c['damage_known'] = 'player_hurt' in returned
         rating = rating_estimate(c)
         add_metric(metrics, c, pid, side, 'rating_estimate', rating, unit='index',
-                   n=None, d=None, eligible=r, evidence=refs, quality='estimated',
+                   n=None, d=None, eligible=r, evidence=refs, quality='estimated' if rating is not None else 'unknown',
+                   unknown=c['rating_unknown_rounds'] if c['kills_known'] and c['damage_known'] else r,
                    aggregation='weighted_mean',
                    method='Dave community Rating 2.0 regression; KAST local; ADR raw; match aggregate is a mean weighted by participated rounds (not a synthetic ratio)',
                    limitations=['非 HLTV 官方评分；公式未公开完整 HLTV 2.0/2.1/3.0；ADR 含过量伤害'])

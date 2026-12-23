@@ -464,3 +464,10 @@
   .lineups,.round-band,.modules { padding:14px 12px; }
   .dossier-empty h2 { font-size:34px; }
 }
+.overtime-periods { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.overtime-periods button { display: inline-flex; align-items: center; gap: 5px; min-height: 32px; padding: 4px 8px; font-size: 12px; }
+
+.scoreboard .score-name { white-space: normal; overflow-wrap: anywhere; text-align: end; }
+
+.library-version-picker {display:grid; gap:4px; min-width:0; max-width:100%; color:var(--muted); font-size:.8rem;}
+.library-version-picker select {max-width:100%; width:100%; color:var(--text); font-variant-numeric:tabular-nums;}

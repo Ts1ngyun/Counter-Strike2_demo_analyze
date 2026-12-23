@@ -7,6 +7,25 @@ DATA = Path(os.environ.get('CS2_DATA_DIR', APP / 'data')).resolve()
 VERSION = '1.2.0'
 PROVIDERS_VERSION = 'experimental-1'
 
+def official_round_numbers(rounds):
+    by_id = {}
+    used = set()
+    ambiguous = set()
+    for row in rounds:
+        rid = row.get('round_id')
+        score = row.get('score_after_total')
+        if (not rid or not row.get('complete') or row.get('score_delta') != 1
+                or type(score) not in (int, float) or score < 1
+                or (isinstance(score, float) and not score.is_integer())
+                or (row.get('score_before_total') is not None and row['score_before_total'] != score - 1)):
+            continue
+        if score in used:
+            ambiguous.add(score)
+        used.add(score)
+        by_id[rid] = int(score)
+    return {rid: score for rid, score in by_id.items() if score not in ambiguous}
+
+
 def clean(x):
     if isinstance(x, dict): return {str(k): clean(v) for k,v in x.items()}
     if isinstance(x, (list, tuple, np.ndarray)): return [clean(v) for v in x]

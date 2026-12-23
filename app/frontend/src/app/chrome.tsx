@@ -1,3 +1,4 @@
+import {revealTheme} from '../theme/revealTheme';
 import {version} from '../../package.json';
 import React, {useEffect, useState} from 'react';
 import {BackgroundPanel} from '../theme/Background';
@@ -31,6 +32,9 @@ export function WorkspaceNav({tab, onSelect, onSettings, onHome}: {
     <button type="button" className="station-brand" onClick={onHome} aria-label={t('app.title')}>
       <span aria-hidden="true">CS2</span> DEMO LAB
     </button>
+    <select className="compact-navigation" aria-label={t('analysis.leftNav')} value={tab} onChange={e=>onSelect(e.target.value as Tab)}>
+      {NAV.map(item=><option key={item.id} value={item.id}>{t(item.labelKey)}</option>)}
+    </select>
     <nav aria-label={t('analysis.leftNav')}>
       {NAV.map(item => <button key={item.id} type="button" aria-current={tab === item.id ? 'page' : undefined}
         onClick={() => onSelect(item.id)}><Icon name={item.icon} size={17}/>{t(item.labelKey)}</button>)}
@@ -99,12 +103,20 @@ export function SettingsDialog({open, prefs, onChange, onClose, onShowEntrance, 
           ))}
         </nav>
 
+        <div className="settings-layout-choice">
+          <span className="field-label">{lang === 'zh' ? '工作区布局' : 'Workspace layout'}</span>
+            <Segmented label={lang === 'zh' ? '工作区布局' : 'Workspace layout'} value={prefs.layout}
+              options={[{value:'continuous',label:lang === 'zh' ? '一页式 · 连续滚动' : 'Single page · scroll'},
+                        {value:'modular',label:lang === 'zh' ? '模块式 · 点击切换' : 'Modules · tabs'}]}
+              onChange={layout => onChange({...prefs, layout:layout as Preferences['layout']})}/>
+
+        </div>
         {tab === 'theme' && <section className="settings-section">
           <div className="settings-heading"><div><h3>{t('settings.themeTitle')}</h3><p>{t('settings.themeHint')}</p></div></div>
           <div className="theme-grid">
             {THEMES.map(theme => (
               <button key={theme.id} type="button" className={'theme-card theme-' + theme.id + (prefs.themeStyle === theme.id ? ' selected' : '')}
-                aria-pressed={prefs.themeStyle === theme.id} onClick={() => onChange({...prefs, themeStyle: theme.id as ThemeStyle})}>
+                aria-pressed={prefs.themeStyle === theme.id} onClick={event => { if (prefs.themeStyle !== theme.id) revealTheme(event, () => onChange({...prefs, themeStyle: theme.id as ThemeStyle})); }}>
                 <span className="theme-preview" aria-hidden="true"><i /><i /><i /><i /><b /><em /></span>
                 <span className="theme-copy"><strong>{t(theme.nameKey)}</strong><small>{t(theme.hintKey)}</small></span>
                 <span className="theme-state">{prefs.themeStyle === theme.id ? '●' : ''}</span>

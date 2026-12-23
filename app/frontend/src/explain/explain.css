@@ -44,5 +44,5 @@
 .explain-example p, .explain-cannot p { display: inline; margin: 0; }
 
 @media (max-width: 560px) {
-  .explain-pop { left: 10px !important; right: 10px; width: auto !important; top: auto !important; bottom: calc(10px + env(safe-area-inset-bottom)); max-height: 72vh; border-radius: var(--r-lg); }
+  .explain-pop { left: 10px !important; right: 10px; width: auto !important; top: auto !important; bottom: max(10px, env(safe-area-inset-bottom)) !important; max-height: min(72dvh, calc(100dvh - 24px)) !important; border-radius: var(--r-lg); }
 }

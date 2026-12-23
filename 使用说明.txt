@@ -1,11 +1,13 @@
-CS2 Demo Lab 1.2.0
+CS2 Demo Lab 2.0.0-alpha.3
 
 Windows x64 运行包：
 1. 完整解压 ZIP，先安装 Python 3.12 x64 并勾选 Add Python to PATH。
-2. 双击 START.cmd。首次联网安装依赖，完成后打开 http://127.0.0.1:8765。
+2. 双击 START.cmd。首次联网安装依赖，完成后打开 Edge 或 Chrome 独立窗口，或通过默认浏览器访问 http://127.0.0.1:8765。
 3. 双击 STOP.cmd 停止服务。仅关闭浏览器不会停止服务。
 包内已构建前端；日常使用不需要 Node.js。源码开发或重建前端需要 Node.js 24。
 这不是免安装 EXE，不包含 Python 解释器。安装完成后可离线分析。
+
+3D 碰撞网格和 Demo 文件重写器需另行准备。详见 docs/v2/USER_GUIDE.md。
 
 macos-arm64-dev 包：
 仅作为 M 系列 Mac 的开发工作区，不是正式 Mac 客户端。

@@ -1,0 +1,127 @@
+{
+  "model": {
+    "version": "lab-firearm-equipment-v1",
+    "prior": 0.36507936507936506,
+    "strength": 8,
+    "counts": {
+      "0-999/0-999": [
+        3,
+        7
+      ],
+      "0-999/1000-2999": [
+        0,
+        2
+      ],
+      "1000-2999/0-999": [
+        1,
+        1
+      ],
+      "0-999/3000+": [
+        3,
+        9
+      ],
+      "1000-2999/3000+": [
+        3,
+        13
+      ],
+      "3000+/1000-2999": [
+        2,
+        4
+      ],
+      "3000+/3000+": [
+        10,
+        25
+      ]
+    }
+  },
+  "model_sha256": "73bbd1e2e07eed9350dbbc1827d998e86615c0864adecc81e8902e7e538e2133",
+  "training": {
+    "hash": "84a1a4191302bdd2a3bbb5a727842093744b1fb1a228aeec630369e44b622cb2",
+    "map": "de_mirage",
+    "patch": "13984",
+    "cache_key": "91f977812926acf1a7b68d8a",
+    "rounds": 9,
+    "deaths": 64,
+    "duels": 61,
+    "excluded": {
+      "non_enemy_or_non_firearm": 1,
+      "outside_live_window": 2
+    },
+    "team_context_complete": 61,
+    "equipment_change_duels": 31,
+    "match_group": "sample-mirage"
+  },
+  "validation": {
+    "hash": "ab09a78268e24db2fe6c21672c9faadd631452cdc735b20aa193e86d2173801f",
+    "map": "de_nuke",
+    "patch": "14155",
+    "cache_key": "5910f245d3cef81890c87f41",
+    "rounds": 2,
+    "deaths": 14,
+    "duels": 14,
+    "excluded": {},
+    "team_context_complete": 14,
+    "equipment_change_duels": 7,
+    "match_group": "sample-nuke"
+  },
+  "heldout_unseen_cell_duels": 3,
+  "metrics": {
+    "equipment": {
+      "brier": 0.28087244006290085,
+      "log_loss": 0.7600009699850048,
+      "ece": 0.13603282582874415,
+      "reliability": [
+        {
+          "lower": 0.2,
+          "upper": 0.3,
+          "samples": 3,
+          "weight": 3.0,
+          "predicted": 0.2819349962207105,
+          "observed": 0.6666666666666666
+        },
+        {
+          "lower": 0.3,
+          "upper": 0.4,
+          "samples": 11,
+          "weight": 11.0,
+          "predicted": 0.38633958633958637,
+          "observed": 0.45454545454545453
+        }
+      ]
+    },
+    "global": {
+      "brier": 0.2682035777273871,
+      "log_loss": 0.7309478913699899,
+      "ece": 0.134920634920635,
+      "reliability": [
+        {
+          "lower": 0.3,
+          "upper": 0.4,
+          "samples": 14,
+          "weight": 14.0,
+          "predicted": 0.365079365079365,
+          "observed": 0.5
+        }
+      ]
+    },
+    "fair": {
+      "brier": 0.25,
+      "log_loss": 0.6931471805599453,
+      "ece": 0.0,
+      "reliability": [
+        {
+          "lower": 0.5,
+          "upper": 0.6,
+          "samples": 14,
+          "weight": 14.0,
+          "predicted": 0.5,
+          "observed": 0.5
+        }
+      ]
+    }
+  },
+  "heldout_weight_range": [
+    0.563869992441421,
+    1.436130007558579
+  ]
+}

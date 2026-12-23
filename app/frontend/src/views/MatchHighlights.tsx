@@ -1,20 +1,20 @@
-import React, {useState} from 'react';
+import React from 'react';
 import type {Obj, Result} from '../app/format';
 import {L, useI18n} from '../i18n';
-import {roundNumber} from '../components/analysis';
+import {roundText} from '../components/analysis';
 import './match-highlights.css';
 
-type Props = {result: Result; player: string; roundId?: string; team?: string; onPlayer:(id:string)=>void;
+type Props = {result: Result; player: string; roundId?: string; team?: string; onOpenDetails?:()=>void;
+  tab?: string; onTab?:(tab:string)=>void;
   onReplay:(focus:{tick:number;round_id?:string;player_id?:string})=>void; onRerun:()=>void};
 
-export default function MatchHighlights({result,player,roundId,team,onPlayer,onReplay,onRerun}:Props) {
+export default function MatchHighlights({result,player,roundId,team,onOpenDetails,tab,onTab,onReplay,onRerun}:Props) {
   const {lang} = useI18n();
   const T = (zh: string, en: string) => L(zh, en, lang);
-  const [tab,setTab]=useState('duels');
   const details=result.modules.basic_stats?.details;
   const data=details?.highlights;
   const name=(id:string)=>result.players.find(p=>p.player_id===id)?.name || id;
-  const roundLabel=(id:string)=>{const r=result.rounds.find(r=>r.round_id===id);const number = roundNumber(r || {round_id: id}); return T(`回合 ${number}`, `Round ${number}`);};
+  const roundLabel=(id:string)=>{const r=result.rounds.find(r=>r.round_id===id);return r ? roundText(r,lang) : id;};
   const membership:Obj[]=details?.round_stats || [];
   const ownRounds=membership.filter(r=>r.player_id===player && (!roundId||r.round_id===roundId) && (!team||String(r.team)===team));
   const ids=new Set(ownRounds.map(r=>r.round_id));
@@ -36,8 +36,33 @@ export default function MatchHighlights({result,player,roundId,team,onPlayer,onR
   };
   const replay=(row:Obj)=>onReplay({tick:row.tick,round_id:row.round_id,player_id:player});
 
-  return (
-    <section className="highlights" aria-label={T('对位、多杀与残局', 'Duels, multi-kills and clutches')}>
+  const coverageAvailable = Array.isArray(data?.clutch_rounds) && Array.isArray(details?.round_stats);
+  const knownRounds = new Set((data?.clutch_rounds || []).filter((r:Obj)=>r.known && ids.has(r.round_id)).map((r:Obj)=>r.round_id));
+  const missingRounds = ids.size - knownRounds.size;
+  const won = clutches.filter(r=>r.outcome==='won');
+  const undecided = clutches.filter(r=>r.outcome!=='won' && r.outcome!=='lost');
+  const examples = [won[0], clutches.find(r=>r.outcome==='lost'), undecided[0]].filter((row): row is Obj => row !== undefined);
+
+  if (onOpenDetails) return <>
+    <article className="clutch-finding">
+      <strong>{T('最后一名队员存活时', 'When you were the last teammate alive')}</strong>
+      {!coverageAvailable ? <p>{T('这份报告缺少残局判定范围。启用基础统计后重新分析可补齐。','Clutch coverage is missing. Re-analyze with Basic stats enabled.')}</p>
+        : !ids.size ? <p>{T('这组筛选下没有正式参赛回合。','No official rounds played in this selection.')}</p>
+        : <>
+          <p>{T(`可判定 ${knownRounds.size} / ${ids.size} 回合`,`Assessable rounds: ${knownRounds.size} of ${ids.size}`)}
+            {knownRounds.size>0 && T(`，进入残局 ${clutches.length} 次，赢下 ${won.length} 次`,`. Clutches: ${clutches.length}, won: ${won.length}`)}
+            {missingRounds>0 && T(`，${missingRounds} 回合数据不足`,`. Incomplete rounds: ${missingRounds}`)}
+            {undecided.length>0 && T(`，${undecided.length} 次胜负未知`,`. Unknown outcomes: ${undecided.length}`)}{T('。','.')}</p>
+          <details><summary>{T('判定方法与回看片段','Method and replay clips')}</summary>
+            <p>{T('正式回合中首次只剩该玩家、对手仍存活时记一次。按该回合最终胜方判定结果。同一 tick 的死亡同时处理。','Count the first time this player was alone against living opponents in each official round. Use the round winner for the outcome and apply deaths on the same tick together.')}</p>
+            {unknown.map(r=><p key={r.round_id}>{roundLabel(r.round_id)} · {lang==='zh' ? r.reason : clutchReasons[r.reason] || 'Incomplete round data'}</p>)}
+            {examples.map(r=><button type="button" key={r.round_id} onClick={()=>replay(r)}>{roundLabel(r.round_id)} · 1v{r.opponents} · {r.outcome==='won'?T('胜','Won'):r.outcome==='lost'?T('负','Lost'):T('胜负未知','Unknown')} · tick {r.tick} ↗</button>)}
+          </details>
+        </>}
+    </article>
+    <button type="button" className="open-match-details" onClick={onOpenDetails}>{T('在回放查看对位、多杀与残局','Review duels, multi-kills and clutches in replay')} ↗</button>
+  </>;
+  return <section className="highlights" aria-label={T('对位、多杀与残局', 'Duels, multi-kills and clutches')}>
       <div className="highlights-head">
         <div>
           <span className="eyebrow">Duels / Highlights</span>
@@ -45,7 +70,7 @@ export default function MatchHighlights({result,player,roundId,team,onPlayer,onR
           <p>{player ? name(player) + ' · ' : ''}{roundId ? roundLabel(roundId) : T('全场', 'Whole match')}{team ? (String(team) === '2' ? ' · T' : ' · CT') : ''} · {T('全武器 · 正式计分回合', 'All weapons · Official scored rounds')}</p>
         </div>
         <div className="mini-seg" role="group" aria-label={T('对局细看内容', 'Match detail tabs')}>
-          {[['duels',T('对位', 'Duels')],['highlights',T('多杀与残局', 'Multi-kills and clutches')]].map(([id,label])=><button key={id} type="button" aria-pressed={tab===id} onClick={()=>setTab(id)}>{label}</button>)}
+          {[['duels',T('对位', 'Duels')],['highlights',T('多杀与残局', 'Multi-kills and clutches')]].map(([id,label])=><button key={id} type="button" aria-pressed={tab===id} onClick={()=>onTab?.(id)}>{label}</button>)}
         </div>
       </div>
       {!data ? <p className="highlights-empty">{T('旧报告还没有这些明细。', 'This report predates match details. ')}<button type="button" className="link" onClick={onRerun}>{T('重新分析', 'Re-analyse')}</button></p>
@@ -99,6 +124,5 @@ export default function MatchHighlights({result,player,roundId,team,onPlayer,onR
             </div>
           </div>
         )}
-    </section>
-  );
+    </section>;
 }

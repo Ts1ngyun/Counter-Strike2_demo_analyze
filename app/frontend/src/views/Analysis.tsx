@@ -5,24 +5,29 @@ import {api, ApiError} from '../app/api';
 import {Callout, EmptyState, Spinner} from '../ui/primitives';
 import Icon from '../ui/Icon';
 import {L, useI18n} from '../i18n';
-import {AbilityPanels, Awards, RatingBadge, RoundLabel, roundNumber, SideSwitch, type Side, sideNum} from '../components/analysis';
+import {RoundCoverageNote, AbilityPanels, Awards, RatingBadge, RoundLabel, roundCode, SideSwitch, type Side, sideNum} from '../components/analysis';
 import {MetricStat} from '../components/metrics';
+import RatingLab from './RatingLab';
+import OpeningReview from './OpeningReview';
 import Heatmap from '../components/Heatmap';
+import FirstShotFinding from './FirstShotFinding';
 import MatchHighlights from './MatchHighlights';
+import AimGeometry from './AimGeometry';
+import TeammateFlashes from './TeammateFlashes';
+import WeaponPreference from './WeaponPreference';
 import './analysis-ledger.css';
 
 type ScopeMode = 'match' | 'round';
 type OpenReplay = (focus: {tick: number; round_id?: string; player_id?: string; module?: string; evidence?: string}, jobId?: string) => void;
 
-const NAV_SECTIONS = ['overview','abilities','aim','stop','spray','flash','heatmap','awards'] as const;
+const NAV_SECTIONS = ['overview','rating','abilities','aim','stop','spray','flash','heatmap','awards'] as const;
 type Section = typeof NAV_SECTIONS[number];
 
-const CORE = ['kills','deaths','assists','kd','kpr','dpr','adr_raw','kast_local','hs_kill_pct','opening_difference','multi_kill_rate','survival_rate'];
+const CORE = ['kills','deaths','assists','kd','kpr','dpr','adr_raw','adr_effective','kast_local','hs_kill_pct','opening_difference','multi_kill_rate','survival_rate'];
 const AIM = ['kill_pitch_span_p50','kill_pitch_range_p50','eligible_kill_windows','death_pitch_span_p50','nonkill_pitch_span_p50'];
 const STOP = ['movement_to_first_shot_ready_rate','shot_stationary_ready_rate','reverse_input_evidence'];
 const SPRAY = ['view_pitch_delta_p50','descriptive_sequences','compensation_residual_rms','actual_impact_dispersion'];
 const FLASH = ['enemy_affected_flashes','flash_detonations','flash_assists_recorded','enemy_blind_records','teammate_blind_records'];
-const FUN = ['teammate_flash_effects','teammates_flashed','teammate_blind_seconds','teammate_flash_incidents'];
 
 function sideOf(scope: Obj, side: Side) {
   const team = sideNum(side);
@@ -71,20 +76,18 @@ function ModuleGrid({module, ids, side, playerId, lang, onEvidence, emptyText}: 
 }
 
 export default function Analysis({
-  result, job, active, modules, section, onSection, player, onPlayer, round, onRound,
-  scopeMode, onScope, prefs, onOpenConfig, onReplay, onRerun,
+  restoreInitialSection=true, result, job, active, modules, section, onSection, player, onPlayer, round, onRound,
+  scopeMode, onScope, side, onSide, prefs, onOpenConfig, onReplay, onOpenDetails, onRerun,
 }: {
-  result: Result; job?: Job; active: string; modules: Obj[];
+  restoreInitialSection?:boolean; result: Result; job?: Job; active: string; modules: Obj[];
   section: string; onSection: (section: string) => void;
   player: string; onPlayer: (id: string) => void;
   round: string; onRound: (id: string) => void;
+  side: Side; onSide: (side: Side) => void;
   scopeMode: ScopeMode; onScope: (mode: ScopeMode) => void;
-  prefs: Preferences; onOpenConfig: () => void; onReplay: OpenReplay; onRerun: () => void;
+  prefs: Preferences; onOpenConfig: () => void; onReplay: OpenReplay; onOpenDetails: (player:string)=>void; onRerun: () => void;
 }) {
   const {t, lang} = useI18n();
-  const [side, setSide] = useState<Side>(() => {
-    try { const v = new URLSearchParams(window.location.search).get('side'); return v === 'T' || v === 'CT' ? v : 'both'; } catch { return 'both'; }
-  });
   const [roundData, setRoundData] = useState<RoundStatsResponse | null>(null);
   const [roundError, setRoundError] = useState('');
   const [roundLoading, setRoundLoading] = useState(false);
@@ -96,23 +99,15 @@ export default function Analysis({
   const basic = result.modules.basic_stats;
   const role = result.modules.role_analysis?.details?.roles?.find((entry: Obj) =>
     String(entry.scope.player_id) === String(current) && sideOf(entry.scope, side));
-  const selectedRound = result.rounds.find(r => r.round_id === round);
+  const selectedRound = scopeMode === 'round' ? result.rounds.find(r => r.round_id === round) : undefined;
   const roundOptions = result.rounds.filter(r => r.complete && r.phase === 'official')
-    .map(r => ({id: r.round_id, label: `R${roundNumber(r)}`}));
+    .map(r => ({id: r.round_id, label: roundCode(r)}));
   const selectRound = (id: string) => {
     onRound(id);
     onScope(id ? 'round' : 'match');
   };
   const mapName = result.demo?.header?.map_name || job?.map_name || '';
   const totalRounds = roundOptions.length;
-
-  useEffect(() => {
-    try {
-      const u = new URLSearchParams(window.location.search);
-      if (side === 'both') u.delete('side'); else u.set('side', side);
-      window.history.replaceState(null, '', window.location.pathname + (u.toString() ? '?' + u.toString() : ''));
-    } catch {}
-  }, [side]);
 
   useEffect(() => {
     setRoundData(null); setRoundError('');
@@ -127,7 +122,7 @@ export default function Analysis({
   }, [active, round, scopeMode]);
 
   const refs = useRef<Record<string, HTMLElement | null>>({});
-  const initialSection = useRef(section);
+  const initialSection = useRef(restoreInitialSection ? section : 'overview');
   useEffect(() => {
     const list = NAV_SECTIONS.map(id => refs.current[id]).filter(Boolean) as HTMLElement[];
     if (!list.length) return;
@@ -144,31 +139,29 @@ export default function Analysis({
     if (initial && initialSection.current !== 'overview') {
       initial.scrollIntoView({behavior: 'instant', block: 'start'});
     }
-    let frame = 0;
+    let thresholds: number[] = [];
     const updateSection = () => {
-      frame = 0;
-      let visible = list[0];
+      let index = list.length - 1;
+      if (scrollY + innerHeight < document.documentElement.scrollHeight - 2) {
+        while (index > 0 && thresholds[index] > scrollY) index--;
+      }
+      onSection(list[index].id.replace('section-', ''));
+    };
+    const measure = () => {
       const padding = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
-      for (const el of list) {
-        const offset = parseFloat(getComputedStyle(el).scrollMarginTop) || 0;
-        if (el.getBoundingClientRect().top <= padding + offset + 2) visible = el;
-      }
-      if (window.scrollY > 0 && window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2) {
-        visible = list[list.length - 1];
-      }
-      onSection(visible.id.replace('section-', ''));
+      thresholds = list.map(el => scrollY + el.getBoundingClientRect().top - padding -
+        (parseFloat(getComputedStyle(el).scrollMarginTop) || 0) - 2);
+      updateSection();
     };
-    const scheduleUpdate = () => {
-      if (!frame) frame = requestAnimationFrame(updateSection);
-    };
-    window.addEventListener('scroll', scheduleUpdate, {passive: true});
-    window.addEventListener('resize', scheduleUpdate);
-    scheduleUpdate();
+    const observer = new ResizeObserver(measure);
+    list.forEach(el => observer.observe(el));
+    observer.observe(document.body);
+    measure();
+    window.addEventListener('scroll', updateSection, {passive: true});
     return () => {
-      cancelAnimationFrame(frame);
+      observer.disconnect();
       headerObserver.disconnect();
-      window.removeEventListener('scroll', scheduleUpdate);
-      window.removeEventListener('resize', scheduleUpdate);
+      window.removeEventListener('scroll', updateSection);
     };
   }, [onSection]);
 
@@ -197,6 +190,11 @@ export default function Analysis({
   }, [basic, side, scopeMode, roundData, current]);
 
   const openEvidence = (moduleId: string, metric: Metric) => {
+    if (metric.damage_sample) {
+      const {tick, round_id, evidence_id} = metric.damage_sample;
+      onReplay({tick, round_id, player_id: String(current), module: moduleId, evidence: evidence_id}, active);
+      return;
+    }
     const evidence = metric.evidence_refs?.[0];
     onReplay({tick: 0, round_id: metric.scope.round_id, player_id: String(current), module: moduleId, evidence}, active);
   };
@@ -210,7 +208,7 @@ export default function Analysis({
   };
   const [chapterQuery,setChapterQuery] = useState('');
   const sections: {id: Section; label: string}[] = [
-    {id:'overview', label:t('analysis.overview')}, {id:'abilities', label:t('analysis.abilities')},
+    {id:'overview', label:t('analysis.overview')}, {id:'rating', label:'Rating Lab'}, {id:'abilities', label:t('analysis.abilities')},
     {id:'aim', label:t('analysis.aim')}, {id:'stop', label:t('analysis.stop')},
     {id:'spray', label:t('analysis.spray')}, {id:'flash', label:t('analysis.flash')},
     {id:'heatmap', label:t('analysis.heatmap')}, {id:'awards', label:t('analysis.awards')},
@@ -223,6 +221,9 @@ export default function Analysis({
   };
   return <div className="analysis-ledger">
     <div className="ledger-layout">
+      <label className="compact-section-nav">{t('analysis.leftNav')}
+        <select value={section} onChange={e=>jumpSection(e.target.value)}>{sections.map(s=><option key={s.id} value={s.id}>{s.label}</option>)}</select>
+      </label>
       <nav className="section-rail" aria-label={t('analysis.leftNav')}>
         <input type="search" aria-label={L('查找分析章节','Find section',lang)} placeholder={L('查找章节','Find section',lang)} value={chapterQuery}
           onChange={e=>setChapterQuery(e.target.value)} onKeyDown={e=>{if(e.key==='Enter' && visibleSections[0]) jumpSection(visibleSections[0].id); if(e.key==='Escape') setChapterQuery('');}}/>
@@ -235,20 +236,21 @@ export default function Analysis({
           <div className="ledger-hero-grid">
             <div className="hero-identity">
               <h1>{playerInfo?.name || t('analysis.pickPlayer')}<span>{playerTeam?.name || L('队伍未知','team unknown',lang)}</span></h1>
-              <p>{selectedRound ? <RoundLabel round={selectedRound} lang={lang} /> : (L('全部正式回合','All official rounds',lang))} · {L('按实际阵营','actual side',lang)}</p>
+              <p>{selectedRound ? <RoundLabel round={selectedRound} lang={lang} /> : (L('全部已收录正式回合','All recorded official rounds',lang))} · {side === 'both' ? L('双方','Both sides',lang) : L(side + ' 方', side + ' side',lang)}</p>
               <div className="hero-actions">
 
                 <button type="button" className="ghost" onClick={onOpenConfig}><Icon name="sliders" size={14} />{lang === 'zh' ? '分析配置' : 'Run config'}</button>
               </div>
             </div>
             <div className="hero-score">
-              <span className="score-team">{groups[0]?.name || 'T'}</span>
+              <span className="hero-team-name">{groups[0]?.name || 'T'}</span>
               <b>{groups[0]?.wins ?? '—'}<i>:</i>{groups[1]?.wins ?? '—'}</b>
-              <span className="score-team">{groups[1]?.name || 'CT'}</span>
-              <small>{L('本场回合胜负','round wins',lang)} · {totalRounds} {L('回合','rounds',lang)}</small>
+              <span className="hero-team-name">{groups[1]?.name || 'CT'}</span>
+              <small>{L('已收录回合胜负','recorded round wins',lang)} · {totalRounds} {L('回合','rounds',lang)}</small>
             </div>
             <RatingBadge rating={ratingMetric?.value} swing={swingMetric?.value} lang={lang} />
           </div>
+          <RoundCoverageNote coverage={result.round_coverage} lang={lang}/>
         </header>
 
         <div className="ledger-controls station-filters">
@@ -259,44 +261,55 @@ export default function Analysis({
               </optgroup>)}
             </select>
           </label>
-                <label className="hero-round"><span>{t('analysis.roundScope')}</span><select value={round} onChange={e => selectRound(e.target.value)}><option value="">{t('analysis.allRounds')}</option>{roundOptions.map(r => <option key={r.id} value={r.id}>{r.label}</option>)}</select></label>
-          <SideSwitch side={side} onChange={setSide} lang={lang} />
+                <label className="hero-round"><span>{t('analysis.roundScope')}</span><select value={scopeMode === 'round' ? round : ''} onChange={e => selectRound(e.target.value)}><option value="">{t('analysis.allRounds')}</option>{roundOptions.map(r => <option key={r.id} value={r.id}>{r.label}</option>)}</select></label>
+          <SideSwitch side={side} onChange={onSide} lang={lang} />
           <span className="side-note" title={t('analysis.sideBasis')}>{side === 'both' ? L('双方合计。','Combined sides.',lang) : L('仅显示该阵营的回合。','Only rounds on this side.',lang)}</span>
         </div>
 
         <section className="ledger-section" id="section-overview" ref={el => {refs.current.overview = el;}}>
           <div className="section-title"><div><span className="section-no">01</span><h2>{t('analysis.basic')}</h2><p>{scopeMode === 'round' ? L('基础统计只显示所选回合。','Core stats show the selected round.',lang) : L('本场表现概览。','A quick read of this match.',lang)}</p></div><span className="section-meta">{scopeMode === 'round' ? <RoundLabel round={selectedRound} lang={lang} compact /> : L('全部回合','all rounds',lang)}</span></div>
           {scopeMode === 'round' && <p className="muted">{L('基础统计、热力图和对局明细按所选回合筛选。能力、瞄准、射击、闪光汇总和奖项采用整场所选阵营。','Core stats, the heatmap and match details use the selected round. Ability, aim, shooting, flash summaries and awards use the selected side across the match.',lang)}</p>}
+          <OpeningReview key={[active,current,side,scopeMode,round].join('/')} result={result} player={String(current)} side={side} round={scopeMode==='round'?round:undefined}
+            onReplay={focus=>onReplay(focus,active)} onRerun={onRerun}/>
           {scopeMode === 'round' && roundLoading && <p className="muted"><Spinner label={t('common.loading')} /></p>}
           {roundError && <Callout tone="danger" title={L('单回合读取失败','Round stats failed',lang)}>{roundError}</Callout>}
-          {scopeMode === 'round' && roundLoading ? <div className="core-skeleton" role="status" aria-live="polite"><Spinner label={t('common.loading')} /></div> : <div className="core-grid">{coreMetrics.map((m: Metric) => <MetricStat key={m.metric_id + JSON.stringify(m.scope)} metric={m} lang={lang} peers={corePeers(m)} />)}</div>}
+          {scopeMode === 'round' && roundLoading ? <div className="core-skeleton" role="status" aria-live="polite"><Spinner label={t('common.loading')} /></div> : <div className="core-grid">{coreMetrics.map((m: Metric) => <MetricStat key={m.metric_id + JSON.stringify(m.scope)} metric={m} lang={lang} peers={corePeers(m)} onEvidence={m.damage_sample || (scopeMode === 'round' && m.metric_id === 'kast_local') ? () => openEvidence('basic_stats', m) : undefined} />)}</div>}
           {!coreMetrics.length && !roundLoading && <p className="muted">{emptyCoreMessage}</p>}
-          <details className="fun-block"><summary>{L('队友闪光 · 整场所选阵营','Teammate flashes · selected side across the match',lang)}</summary><div className="core-grid compact-grid">{(FUN.map(id => simple(result.modules.fun_stats, id, side, String(current))).filter(Boolean) as Metric[]).map((m: Metric) => <MetricStat key={m.metric_id} metric={m} lang={lang} peers={[]} />)}</div>{simple(result.modules.fun_stats, 'teammate_flash_effects', side, String(current)) && result.modules.fun_stats?.details?.side_support?.supported === false && <p className="muted">{(lang === 'en' ? result.modules.fun_stats?.details?.side_support?.reason_en : result.modules.fun_stats?.details?.side_support?.reason) || L('该模块缺少原生致盲输入；分侧趣味统计保持未知，不是 0。','This module lacks a native blind input; side fun stats stay unknown, not zero.',lang)}</p>}{!simple(result.modules.fun_stats, 'teammate_flash_effects', side, String(current)) && <p className="muted">{(lang === 'en' ? result.modules.fun_stats?.details?.side_support?.reason_en : result.modules.fun_stats?.details?.side_support?.reason) || L('该模块缺少原生致盲输入；趣味统计保持未知，不是 0。','This module lacks a native blind input; fun stats stay unknown, not zero.',lang)}</p>}</details>
+          <TeammateFlashes module={result.modules.fun_stats} player={String(current)} side={side}
+            roundLabel={id => roundOptions.find(r => r.id === id)?.label || id}
+            onReplay={row => onReplay({tick: row.tick, round_id: row.round_id, player_id: String(current)}, active)}/>
           <p className="section-footnote">{L('颜色仅表示同场同位置表现；未知保持中性。','Colours compare like-for-like in this match; unknown stays neutral.',lang)}</p>
         </section>
 
-        <details className="fun-block">
-          <summary>{L('对局细看 · 对位、多杀与残局', 'Match details · Duels, multi-kills and clutches', lang)}</summary>
-          <MatchHighlights result={result} player={String(current)} roundId={scopeMode === 'round' ? round : undefined} team={sideNum(side) === null ? undefined : String(sideNum(side))} onPlayer={onPlayer} onReplay={focus => onReplay(focus, active)} onRerun={onRerun} />
-        </details>
+        <section className="ledger-section" id="section-rating" ref={el => {refs.current.rating = el;}}>
+          <RatingLab result={result} player={String(current)} side={side} onSide={onSide} onPlayer={onPlayer} onRerun={onRerun}
+            onReplay={row => onReplay({tick:row.tick, round_id:row.round_id, player_id:String(current), module:'basic_stats', evidence:row.evidence_id},active)}/>
+        </section>
+
+        <MatchHighlights result={result} player={String(current)} roundId={scopeMode === 'round' ? round : undefined} team={sideNum(side) === null ? undefined : String(sideNum(side))} onOpenDetails={() => onOpenDetails(String(current))} onReplay={focus => onReplay(focus, active)} onRerun={onRerun} />
 
         <section className="ledger-section" id="section-abilities" ref={el => {refs.current.abilities = el;}}>
           <div className="section-title"><div><span className="section-no">02</span><h2>{t('analysis.abilities')}</h2><p>{t('analysis.abilityIntro')}</p></div><span className="section-meta">{ability?.details?.side_support?.supported ? L('分侧可用','side-ready',lang) : L('未能分侧','side unavailable',lang)}</span></div>
-          {role && <details className="fun-block">
-            <summary>{L('武器使用倾向', 'Weapon preference', lang)} · {role.role === 'sniper' ? L('狙击枪', 'Sniper rifles', lang) : role.role === 'rifle' ? L('步枪', 'Rifles', lang) : L('未知', 'Unknown', lang)}</summary>
-            <p>{role.shots} {L('次已识别开火', 'identified shots', lang)} · {role.rounds} {L('个开火回合', 'rounds with shots', lang)} · {L('整场所选阵营', 'Selected side across the match', lang)}</p>
-            <p>{L('按已识别开火次数计算武器占比。样本不足或用枪较分散时显示未知。射速会影响占比，结果仅用于描述用枪倾向。', 'Shares use identified shots. Small or mixed samples stay unknown. Fire rates affect the shares, which describe weapon preference only.', lang)}</p>
-          </details>}
+          <WeaponPreference role={role} available={Array.isArray(result.modules.role_analysis?.details?.roles)} settings={result.config?.parameters?.role_analysis}
+            roundLabel={id=>roundOptions.find(r=>r.id===id)?.label || id}
+            onReplay={(tick,id)=>onReplay({tick,round_id:id,player_id:String(current)},active)} />
           {!ability ? <Callout tone="danger" title={L('这次分析没有能力模块','No ability module in this analysis',lang)} action={<button type="button" onClick={onRerun}>{L('重新分析','Re-analyse',lang)}</button>}>{L('历史任务保持原算法版本。重新分析会在新版本中生成能力明细。','Historical jobs keep their algorithm version. Re-analysing creates the new capability module.',lang)}</Callout> : <AbilityPanels module={ability} side={side} playerId={String(current)} lang={lang} onEvidence={m => openEvidence('player_ability', m)} />}
         </section>
 
         <section className="ledger-section" id="section-aim" ref={el => {refs.current.aim = el;}}>
           <div className="section-title"><div><span className="section-no">03</span><h2>{t('analysis.aim')}</h2><p>{t('analysis.aimHint')}</p></div></div>
           <ModuleGrid module={result.modules.head_line} ids={AIM} side={side} playerId={String(current)} lang={lang} onEvidence={m => openEvidence('head_line', m)} emptyText={t('analysis.unknownSide')} />
+          <AimGeometry metrics={result.modules.head_line?.metrics || []} player={String(current)} side={side}
+            onReplay={sample => onReplay({tick: sample.tick, round_id: sample.round_id, player_id: String(current),
+              module: 'head_line', evidence: sample.evidence_id}, active)}/>
         </section>
 
         <section className="ledger-section" id="section-stop" ref={el => {refs.current.stop = el;}}>
           <div className="section-title"><div><span className="section-no">04</span><h2>{t('analysis.stop')}</h2><p>{t('analysis.stopHint')}</p></div></div>
+          <FirstShotFinding key={[active,current,side,scopeMode,round].join('/')} job={active} player={String(current)} side={side}
+            round={scopeMode==='round' ? round : ''} available={!!result.modules.combat_review?.details?.first_shot_review}
+            roundLabel={id=>roundOptions.find(r=>r.id===id)?.label || id}
+            onReplay={(tick,id)=>onReplay({tick,round_id:id,player_id:String(current)},active)} onRerun={onRerun}/>
           <ModuleGrid module={result.modules.stop_shooting} ids={STOP} side={side} playerId={String(current)} lang={lang} onEvidence={m => openEvidence('stop_shooting', m)} emptyText={t('analysis.unknownSide')} />
         </section>
 

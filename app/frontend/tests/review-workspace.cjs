@@ -10,7 +10,10 @@ async function verify() {
     const page = await browser.newPage({viewport:{width:1366,height:768}});
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
-    await page.addInitScript(() => localStorage.setItem('cs2.language.v1','en'));
+    await page.addInitScript(() => {
+      localStorage.setItem('cs2.language.v1','en');
+      localStorage.setItem('demo-lab.appearance.v3',JSON.stringify({layout:'modular'}));
+    });
     await page.goto(origin + '/?intro=on');
     await page.locator('.home-match').first().waitFor();
     await page.locator('.home-actions button').last().click();
@@ -32,13 +35,13 @@ async function verify() {
     assert.ok(await page.locator('.section-rail button').count()>1);
 
     await page.locator('.station-bar nav button').nth(3).click();
-    await page.locator('.replay-tabs button').last().click();
-    await page.locator('.replay-coordinate-preview').waitFor();
+    await page.locator('.replay-tabs [data-panel="3d"]').click();
+    await page.locator('.replay3d-view canvas').waitFor();
     await page.waitForFunction(()=>new URLSearchParams(location.search).get('panel')==='3d');
     const tick = new URL(page.url()).searchParams.get('tick');
     await page.locator('.station-brand').click();
     await page.getByRole('button',{name:'Resume review'}).click();
-    await page.locator('.replay-coordinate-preview').waitFor();
+    await page.locator('.replay3d-view canvas').waitFor();
     assert.equal(new URL(page.url()).searchParams.get('tick'),tick);
     assert.deepEqual(errors,[]);
   } finally { await browser.close(); }

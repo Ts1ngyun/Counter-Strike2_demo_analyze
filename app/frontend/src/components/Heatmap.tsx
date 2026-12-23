@@ -1,3 +1,4 @@
+import {api} from '../app/api';
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import type {Lang} from '../i18n';
 import {serverText} from '../explain/serverText';
@@ -96,8 +97,7 @@ export default function Heatmap({jobId, playerId, side, lang, mapName, round, ro
     }
     setData(null);
     setError('');
-    fetch('/api/jobs/' + encodeURIComponent(jobId) + '/spatial?' + q.toString(), {signal: controller.signal})
-      .then(async r => { const d = await r.json(); if (!r.ok) throw Error(d.detail || (lang === 'zh' ? '空间数据读取失败' : 'Spatial data failed')); return d; })
+    api('/jobs/' + encodeURIComponent(jobId) + '/spatial?' + q.toString(), {signal: controller.signal})
       .then(d => { if (!controller.signal.aborted) setData(d); })
       .catch(e => { if (!controller.signal.aborted) setError(e.message); });
     return () => controller.abort();

@@ -195,7 +195,8 @@ def dashboard(rows, player_id, summarize, compact_summary, map_name=None, side=N
         all_rounds.extend(rounds)
         stale = analytics.get('status') != 'ready' or analytics.get('version') != VERSION
         spatial_stale = snap.get('spatial', {}).get('status') != 'ready'
-        ability_stale = not snap.get('modules', {}).get('player_ability')
+        ability_module = snap.get('modules', {}).get('player_ability') or {}
+        ability_stale = not ability_module or ability_module.get('status') == 'failed'
         needs_refresh += int(stale or spatial_stale or ability_stale)
         weapons_missing += int(stale)
         spatial_missing += int(spatial_stale)
@@ -206,6 +207,7 @@ def dashboard(rows, player_id, summarize, compact_summary, map_name=None, side=N
         trends.append(dict(entry_id=row['id'], demo_hash=row['demo_hash'], saved=row['saved'], map_name=snap.get('map_name'), **per_match))
         # Only exact side-scoped aggregate metrics are eligible for side selection.
         projected = {**snap, 'modules': {}}
+        selected_round_ids = {r['round_id'] for r in rounds if r.get('round_id')}
         for mid, module in snap['modules'].items():
             eligible = []
             for m in module.get('metrics', []):
@@ -219,7 +221,12 @@ def dashboard(rows, player_id, summarize, compact_summary, map_name=None, side=N
                 if not side_num and scope.get('team') is not None:
                     continue
                 eligible.append(m)
-            projected['modules'][mid] = {**module, 'metrics': eligible}
+            evidence = module.get('evidence', [])
+            if side_num and mid == 'combat_review':
+                # A clip has no reliable side without the player's matching round roster.
+                evidence = [e for e in evidence if e.get('round_id') in selected_round_ids
+                            and e.get('team') in (None,side_num)]
+            projected['modules'][mid] = {**module, 'metrics': eligible, 'evidence': evidence}
         compact = compact_summary(projected)
         match_basic_keys = []
         for m in compact.get('modules', {}).get('basic_stats', {}).get('metrics', []):
@@ -299,7 +306,7 @@ def dashboard(rows, player_id, summarize, compact_summary, map_name=None, side=N
         limitations.append('已保存快照没有该玩家/该阵营的能力组；旧快照不会被伪造成 0，可在原任务重新收录或补全。')
     return dict(player_id=player_id, filters=dict(map_name=map_name, side=side, saved_after=saved_after, saved_before=saved_before, date_basis='saved', weapon_category=weapon_category),
                 summary=dict(match_count=len(matches), **total, needs_refresh_count=needs_refresh, weapon_snapshot_match_count=len(matches)-weapons_missing, spatial_snapshot_match_count=len(matches)-spatial_missing),
-                metrics=generic['series'], matches=sorted(matches, key=lambda x: x['saved']),
+                metrics=generic['series'], patterns=generic['patterns'], matches=sorted(matches, key=lambda x: x['saved']),
                 trends=sorted(trends, key=lambda x: x['saved']), weapons=weapons,
                 ability_groups=ability_groups, ability_status=ability_status,
                 ability_group_meta=[{'id': gid, 'title_zh': zh, 'title_en': en} for gid, zh, en, _ in ABILITY_GROUPS],

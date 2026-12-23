@@ -17,7 +17,7 @@ BASE=['X','Y','Z','health','is_alive','team_num','team_clan_name','team_rounds_t
 # Native endpoint records only. Inferno ignition is a burn-start position, not an
 # inferred projectile impact. The adapter source hash scopes extraction caches.
 SPATIAL_EVENTS=['hegrenade_detonate','smokegrenade_detonate','inferno_startburn','decoy_detonate']
-EVENTS=['round_start','round_end','round_freeze_end','round_announce_match_start','cs_pre_restart','player_death','player_hurt','weapon_fire','player_spawn','player_team','player_disconnect','player_connect_full','bomb_planted','bomb_defused','bomb_exploded','grenade_thrown','player_blind','flashbang_detonate',*SPATIAL_EVENTS]
+EVENTS=['round_start','round_end','round_freeze_end','round_announce_match_start','cs_pre_restart','player_death','player_hurt','weapon_fire','player_spawn','player_team','player_disconnect','player_connect_full','bomb_planted','bomb_defused','bomb_exploded','bomb_dropped','bomb_pickup','grenade_thrown','player_blind','flashbang_detonate',*SPATIAL_EVENTS]
 
 def write_table(root,name,df,part='0000'):
     d=Path(root)/name;d.mkdir(exist_ok=True,parents=True)
@@ -30,6 +30,17 @@ def make_rounds(events,max_tick):
     ends=[e for e in events if e['event_name']=='round_end']
     freezes=[e for e in events if e['event_name']=='round_freeze_end']
     restarts=[e['tick'] for e in events if e['event_name']=='cs_pre_restart']
+    # GOTV can start during freeze time. Keep r001 and later IDs stable for
+    # saved bookmarks; reserve r000 for a single unambiguous leading segment.
+    first_start = starts[0]['tick'] if starts else max_tick + 1
+    early_freezes = [e for e in freezes if e['tick'] < first_start]
+    early_ends = [e for e in ends if e['tick'] < first_start]
+    leading = (len(early_freezes) == len(early_ends) == 1
+               and early_freezes[0]['tick'] < early_ends[0]['tick']
+               and early_ends[0].get('winner') in (2,3,'T','CT')
+               and all(e.get('is_warmup_period') in (False,0) for e in (early_freezes[0], early_ends[0])))
+    if leading:
+        starts.insert(0, early_freezes[0])
     rounds=[]
     for i,s in enumerate(starts):
         next_t=starts[i+1]['tick'] if i+1<len(starts) else max_tick+1
@@ -43,30 +54,48 @@ def make_rounds(events,max_tick):
         warm=flag in (True,1)
         warm_unknown=flag not in (True,False,0,1)
         live_events=[e for e in events if freeze and end and freeze['tick']<=e['tick']<=end['tick']]
-        warm=warm or any(e.get('is_warmup_period') in (True,1) for e in live_events)
+        live_warmup = any(e.get('is_warmup_period') in (True,1) for e in live_events)
+        warm = warm or live_warmup
         # cs_pre_restart is also emitted between ordinary rounds. Only an
         # interruption before a valid round_end invalidates a round.
         restart=any(s['tick']<t<(end['tick'] if end else next_t) for t in restarts)
         phase='warmup' if warm else 'restart' if restart else 'unknown' if warm_unknown else 'official' if freeze and end else 'incomplete'
-        rounds.append({'round_id':f'r{i+1:03d}','raw_round':s.get('round'),'raw_total_rounds':s.get('total_rounds_played'),
+        rounds.append({'round_id':f'r{i+1-int(leading):03d}', 'recorded_round_number':i+1,'raw_round':s.get('round'),'raw_total_rounds':s.get('total_rounds_played'),
          'tick':s['tick'],'start_tick':s['tick'],'live_tick':freeze['tick'] if freeze else None,'end_tick':end['tick'] if end else next_t-1,'next_tick':next_t,
          'phase':phase,'complete':phase=='official','exclusion_reason':None if phase=='official' else phase,
-         'classification_version':'4',
+         'classification_version':'6',
+         'warmup_transition_candidate': bool(flag in (True,1) and freeze and end
+             and freeze.get('is_warmup_period') in (False,0) and end.get('is_warmup_period') in (False,0)
+             and not live_warmup and not restart),
          'winner':end.get('winner') if end else None,'reason':end.get('reason') if end else None,
-         'source_start':s['event_id'],'source_end':end['event_id'] if end else None})
+         'source_start':s['event_id'] if s['event_name']=='round_start' else None,
+         'start_basis':s['event_name'], 'source_freeze':freeze['event_id'] if freeze else None,
+         'source_end':end['event_id'] if end else None})
     return rounds
 
-def score_total(rows):
-    """Sum both sides, independent of halftime swaps; require consistent data."""
-    sides={2:set(),3:set()}
+def score_snapshot(rows):
+    """Two consistent side scores can establish a total even if clan identities are missing."""
+    scores = {2: set(), 3: set()}
+    clans = {2: set(), 3: set()}
     for row in clean(rows):
-        team=row.get('team_num')
-        if team not in sides:continue
-        value=row.get('team_rounds_total')
-        if not isinstance(value,(int,float)) or not np.isfinite(value) or value<0 or int(value)!=value:
-            return None
-        sides[team].add(int(value))
-    return sum(next(iter(v)) for v in sides.values()) if all(len(v)==1 for v in sides.values()) else None
+        team = row.get('team_num')
+        if team not in scores:
+            continue
+        value = row.get('team_rounds_total')
+        if not isinstance(value, (int, float)) or not np.isfinite(value) or value < 0 or int(value) != value:
+            return None, None
+        scores[team].add(int(value))
+        clans[team].add(str(row.get('team_clan_name') or '').strip())
+    if any(len(values) != 1 for values in scores.values()):
+        return None, None
+    total = sum(next(iter(values)) for values in scores.values())
+    if any(len(names) != 1 or '' in names for names in clans.values()) or clans[2] == clans[3]:
+        return total, None
+    return total, {next(iter(clans[team])): next(iter(scores[team])) for team in (2, 3)}
+
+
+def score_total(rows):
+    return score_snapshot(rows)[0]
 
 
 def finalize_round_scores(rounds,snapshots):
@@ -76,7 +105,11 @@ def finalize_round_scores(rounds,snapshots):
         before,after=snap.get('before'),snap.get('after')
         delta=after-before if before is not None and after is not None else None
         r.update(score_before_total=before,score_after_total=after,score_delta=delta,
-                 score_observation_tick=snap.get('after_tick'))
+                 score_observation_tick=snap.get('after_tick'),
+                 score_before_by_clan=snap.get('before_by_clan'), score_after_by_clan=snap.get('after_by_clan'))
+        if (r.get('warmup_transition_candidate') and delta == 1
+                and snap.get('after_tick', -1) >= r['end_tick']):
+            r['phase'] = 'official'
         if r['phase'] in ('official','unknown') and r.get('live_tick') is not None and r.get('source_end'):
             settled=snap.get('after_tick',-1)>=r['end_tick']
             r['phase']=('score_unknown' if delta is None or not settled else
@@ -152,12 +185,97 @@ def round_team_identity(r, roster):
     return r
 
 
+OVERTIME_FIELD = 'CCSGameRulesProxy.CCSGameRules.m_nOvertimePlaying'
+
+def annotate_overtime(rounds, parser, updated_fields):
+    """Read the game rules at live start. Keep pre-match and absent observations unknown."""
+    ticks = sorted({r['live_tick'] for r in rounds if r['complete'] and r['live_tick'] is not None})
+    periods = {}
+    if ticks and OVERTIME_FIELD in updated_fields:
+        frame = parser.parse_ticks([OVERTIME_FIELD], ticks=ticks)
+        if OVERTIME_FIELD in frame:
+            for tick, group in frame.groupby('tick'):
+                values = group[OVERTIME_FIELD].dropna().unique()
+                if len(values) == 1 and np.isfinite(values[0]) and values[0] >= 0 and int(values[0]) == values[0]:
+                    periods[int(tick)] = int(values[0])
+    for r in rounds:
+        r['overtime_period'] = periods.get(r['live_tick']) if r['complete'] else None
+
+EQUIPMENT_FIELD = 'CCSPlayerPawn.m_unCurrentEquipmentValue'
+
+
+def annotate_opening_equipment(rounds, rosters, parser, updated_fields):
+    """Read current inventory value only at each scored freeze end."""
+    eligible = [r for r in rounds if r['complete'] and r.get('live_tick') is not None]
+    ticks = sorted({r['live_tick'] for r in eligible})
+    lookup = {}
+    reason = None
+    if ticks and EQUIPMENT_FIELD in updated_fields:
+        try:
+            frame = parser.parse_ticks([EQUIPMENT_FIELD], ticks=ticks)
+            if {'tick','steamid',EQUIPMENT_FIELD}.issubset(frame):
+                unique = frame.drop_duplicates(['tick','steamid'], keep=False)
+                for tick, pid, value in unique[['tick','steamid',EQUIPMENT_FIELD]].itertuples(index=False, name=None):
+                    if pd.notna(value) and np.isfinite(value) and value >= 0 and int(value) == value:
+                        lookup[int(tick), str(pid)] = int(value)
+            else:
+                reason = 'equipment_column_unavailable'
+        except Exception as error:
+            reason = 'equipment_read_failed:' + type(error).__name__
+    else:
+        reason = 'equipment_field_unavailable'
+    for r in eligible:
+        teams = {}
+        roster = rosters.get(r['round_id'], [])
+        for team in (2,3):
+            ids = [str(row.get('player_id')) for row in roster if row.get('team_num') == team
+                   and row.get('is_alive') in (True,1)]
+            players = [{'player_id':pid, 'value':lookup.get((r['live_tick'],pid))}
+                       for pid in ids if pid.isdecimal() and int(pid)>0 and ids.count(pid)==1]
+            amounts = [player['value'] for player in players if player['value'] is not None]
+            teams[str(team)] = {'players':players, 'observed':len(amounts),
+                                'value':sum(amounts) if len(ids)==len(amounts)==5 else None}
+        r['opening_equipment_json'] = json.dumps({'basis':'freeze_end','tick':r['live_tick'],
+            'field':EQUIPMENT_FIELD,'teams':teams,'reason':reason})
+
+
+def supplement_players(players, rounds):
+    """Recover missing player-info identities only from observed scored-round rosters."""
+    known = {str(p.get('player_id')) for p in players}
+    recovered = {}
+    official = [r for r in rounds if r.get('complete')]
+    for index, r in enumerate(official):
+        try:
+            roster = json.loads(r.get('participants_json') or '[]')
+        except (ValueError, TypeError):
+            continue
+        if not isinstance(roster, list):
+            continue
+        observations = {}
+        for row in roster:
+            if not isinstance(row, dict):
+                continue
+            pid = str(row.get('player_id'))
+            if pid in known or not pid.isdecimal() or int(pid) == 0 or row.get('team_num') not in (2, 3):
+                continue
+            observations.setdefault(pid, []).append(row)
+        for pid, rows in observations.items():
+            if len(rows) != 1:
+                continue
+            row = rows[0]
+            recovered[pid] = dict(player_id=pid, steamid=pid, name=row.get('name'),
+                                  team_number=row['team_num'] if index == len(official)-1 else None,
+                                  identity_source='round_freeze_roster', identity_round_id=r.get('round_id'))
+    return [*players, *recovered.values()]
+
+
 def extract(source,root,demo_hash,requested_fields,progress,cancel):
     root=Path(root);root.mkdir(parents=True,exist_ok=True)
     progress('校验容器','扫描命令边界和文件完整性')
     container=scan(source,root/'commands',lambda:check_cancel(cancel))
     p=DemoParser(str(source));header=p.parse_header();parser_version=importlib.metadata.version('demoparser2')
-    save(root/'raw_fields.json',p.list_updated_fields())
+    updated_fields=p.list_updated_fields()
+    save(root/'raw_fields.json',updated_fields)
     progress('解析事件','提取原始事件与回合边界；事件序号仅在同一事件流内有效')
     check_cancel(cancel)
     available_events=p.list_game_events()
@@ -182,7 +300,7 @@ def extract(source,root,demo_hash,requested_fields,progress,cancel):
         types={type(x) for x in values}
         if str in types and len(types)>1:event_df[col]=event_df[col].map(lambda x:None if x is None or isinstance(x,float) and np.isnan(x) else str(x))
     write_table(root,'events',event_df);write_table(root,'rounds',pd.DataFrame(rounds))
-    players=p.parse_player_info();players['steamid']=players['steamid'].astype(str);players['player_id']=players['steamid'];write_table(root,'players',players)
+    players=p.parse_player_info();players['steamid']=players['steamid'].astype(str);players['player_id']=players['steamid']
     duration=container.get('playback_seconds');ticks=container.get('playback_ticks')
     tick_s=duration/ticks if duration and ticks else None
     if not tick_s or not 0.001<=tick_s<=0.1:raise ValueError('缺少可信 FileInfo 时间比例，不能执行高频机械分析')
@@ -205,15 +323,23 @@ def extract(source,root,demo_hash,requested_fields,progress,cancel):
         fields[prop]={'canonical_name':prop,'raw_path':RAW.get(prop,prop),'unit':'degrees' if prop in ('pitch','yaw','recoil_base') else 'Source units' if prop in ('X','Y','Z') else 'seconds (parser-derived)' if prop=='game_time' else 'field-specific; see raw parser schema',
          'coordinate_convention':'Source right-handed X/Y plane, Z up; pitch positive downward' if prop in ('X','Y','Z','pitch','yaw') else None,
          'type':caps[prop]['dtype'],'source':'demoparser2 '+parser_version,'transformation_version':VERSION,'time_semantics':'end-of-demo-tick observation, not pre-event','null_rule':'absent/unavailable retained as NULL; no zero imputation','valid_range':{'duck_amount':[0,1],'pitch':[-90,90]}.get(prop),'dependencies':['X','Y','Z','continuous_time'] if prop.startswith('velocity') else []}
-    supported=[x for x in props if x in probe.columns]
+    observed_columns = set()
     # Filtered DataFrames, not streaming decoding: each bounded call reparses the file.
     batch=8192;last=container['last_command_tick'];all_time_deltas=[]
     for lo in range(0,last+1,batch):
         check_cancel(cancel);hi=min(lo+batch-1,last)
         progress('高频状态',f'请求 tick {lo}–{hi}，每次最多 {batch} tick；解析库会重扫文件')
-        df=p.parse_ticks([RAW.get(x,x) for x in supported],ticks=list(range(lo,hi+1)))
+        df=p.parse_ticks([RAW.get(x,x) for x in props],ticks=list(range(lo,hi+1)))
         df.rename(columns={v:k for k,v in RAW.items()},inplace=True)
         if df.empty:continue
+        # A spectator-only warmup partition may contain no team or weapon entity.
+        # The probe tests aliases; only the actual partitions determine coverage.
+        present = set(props).intersection(df.columns)
+        for field in present - observed_columns:
+            caps[field]['column_present'] = True
+            caps[field]['dtype'] = str(df[field].dtype)
+            fields[field]['type'] = caps[field]['dtype']
+        observed_columns.update(present)
         df['player_id']=df['steamid'].astype(str);df.drop(columns='steamid',inplace=True)
         df.sort_values(['player_id','tick'],inplace=True)
         df['demo_time']=df['tick']*tick_s;df['net_tick']=None;df['subtick']=None
@@ -224,11 +350,12 @@ def extract(source,root,demo_hash,requested_fields,progress,cancel):
             if not observed.empty:
                 snap=score_snapshots.setdefault(r['round_id'],{})
                 latest=observed[observed.tick==observed.tick.max()]
-                snap['after']=score_total(latest.to_dict('records'))
+                snap['after'], snap['after_by_clan'] = score_snapshot(latest.to_dict('records'))
                 snap['after_tick']=int(observed.tick.max())
             if r['live_tick'] is not None and lo<=r['live_tick']<=hi:
-                score_snapshots.setdefault(r['round_id'],{})['before']=score_total(df[df.tick==r['live_tick']].to_dict('records'))
-                rosters[r['round_id']]=df[df.tick==r['live_tick']][['player_id','name','team_num','team_clan_name','is_alive']].to_dict('records')
+                snap = score_snapshots.setdefault(r['round_id'], {})
+                snap['before'], snap['before_by_clan'] = score_snapshot(df[df.tick==r['live_tick']].to_dict('records'))
+                rosters[r['round_id']]=clean(df[df.tick==r['live_tick']].reindex(columns=['player_id','name','team_num','team_clan_name','is_alive']).to_dict('records'))
         g=df.groupby('player_id',sort=False);dt=g.game_time.diff();tk=g.tick.diff();ok=(tk==1)&dt.notna()
         time_errors.extend((dt[ok]-tick_s).abs().nlargest(4).tolist());all_time_deltas.extend(dt[ok].head(10).tolist())
         for field in props:
@@ -241,7 +368,7 @@ def extract(source,root,demo_hash,requested_fields,progress,cancel):
         total+=len(df)
         weapon_cols=[c for c in ['player_id','tick','demo_time','round_id','weapon_handle','active_weapon_name','active_weapon_ammo','recoil_index','recoil_base','accuracy_penalty','shots_fired','is_scoped'] if c in df]
         write_table(root,'weapon_states',df[weapon_cols],f'{lo:08d}');write_table(root,'player_states',df,f'{lo:08d}')
-        final=df[df.tick==df.tick.max()][['player_id','name','team_num','team_clan_name','team_rounds_total']].to_dict('records')
+        final=df[df.tick==df.tick.max()].reindex(columns=['player_id','name','team_num','team_clan_name','team_rounds_total']).to_dict('records')
         del df;gc.collect()
     time_ok=bool(time_errors and max(time_errors)<max(0.0005,tick_s*0.05))
     for f in props:
@@ -257,7 +384,6 @@ def extract(source,root,demo_hash,requested_fields,progress,cancel):
       'effective_recoil':{'usable':False,'reason':'baseAngle 非当前生效 punch；base tick/velocity/interpolation 未还原'},
       'input_buttons':{'usable':False,'reason':'未验证网络输入语义；没有原始键盘日志'},
       'movement_accuracy':{'usable':False,'reason':'accuracy_penalty 含连续射击等混合因素，不等于纯移动误差'}})
-    players['name_history_json']=players.player_id.map(lambda x:json.dumps(name_history.get(x,{}),ensure_ascii=False));write_table(root,'players',players)
     returned=[n for n,df in parsed]
     # list_game_events() is not exhaustive for every demoparser2 build (for
     # example round_end can parse while being absent from that listing). Keep
@@ -268,13 +394,21 @@ def extract(source,root,demo_hash,requested_fields,progress,cancel):
                'counts':{n:len(df) for n,df in parsed},'extraction_complete':True,
                'unsupported_requested':sorted(set(EVENTS)-set(returned)),
                'requested_but_not_returned':sorted(set(EVENTS)-set(returned))}
-    meta={'demo_hash':demo_hash,'source_name':Path(source).name,'size_bytes':Path(source).stat().st_size,'header':header,'parser':{'name':'demoparser2','version':parser_version},'normalization_version':VERSION,'protocol':header.get('network_protocol'),'container':container,'tick_seconds':tick_s,'state_rows':total,'extracted_fields':supported,'event_inventory':inventory,'final_state':final,'time_contract':{'command_tick':'commands.tick','demo_tick':'player_states.tick; alias to command tick not server tick','net_tick':None,'game_time':'parser-derived time with origin offset; not recording relative','demo_time':'tick * FileInfo interval, subject to continuity checks','subtick':None,'state_semantics':'end-of-tick','event_order':'index within each event type, cross-type order unknown','command_offsets':'available only in command table; cannot map an entity/event to a byte offset'}}
+    meta={'demo_hash':demo_hash,'source_name':Path(source).name,'size_bytes':Path(source).stat().st_size,'header':header,'parser':{'name':'demoparser2','version':parser_version},'normalization_version':VERSION,'protocol':header.get('network_protocol'),'container':container,'tick_seconds':tick_s,'state_rows':total,'extracted_fields':sorted(observed_columns),'event_inventory':inventory,'final_state':final,'time_contract':{'command_tick':'commands.tick','demo_tick':'player_states.tick; alias to command tick not server tick','net_tick':None,'game_time':'parser-derived time with origin offset; not recording relative','demo_time':'tick * FileInfo interval, subject to continuity checks','subtick':None,'state_semantics':'end-of-tick','event_order':'index within each event type, cross-type order unknown','command_offsets':'available only in command table; cannot map an entity/event to a byte offset'}}
     finalize_round_scores(rounds,score_snapshots)
     mark_knife_rounds(rounds,events)
+    annotate_overtime(rounds,p,updated_fields)
+    annotate_opening_equipment(rounds,rosters,p,updated_fields)
     for r in rounds:
         event_df.loc[event_df.round_id==r['round_id'],'in_live_round']=bool(r['complete']) & event_df.loc[event_df.round_id==r['round_id'],'tick'].between(r['live_tick'] if r['live_tick'] is not None else -1,r['end_tick'])
     write_table(root,'events',event_df)
     for r in rounds:r['participants_json']=json.dumps(clean(rosters.get(r['round_id'],[])),ensure_ascii=False)
+    records = supplement_players(players.to_dict('records'), rounds)
+    players = pd.DataFrame(records, columns=list(dict.fromkeys([*players.columns,'identity_source','identity_round_id'])))
+    players['name_history_json'] = players.player_id.map(lambda pid: json.dumps(name_history.get(pid, {}), ensure_ascii=False))
+    write_table(root, 'players', players)
+    meta['fact_table_counts'] = {'players': len(players), 'rounds': len(rounds),
+                                 'commands': container['command_count'], 'weapon_states': total}
     for r in rounds:round_team_identity(r,rosters.get(r['round_id'],[]))
     write_table(root,'rounds',pd.DataFrame(rounds))
     save(root/'fields.json',enrich_catalog(fields,VERSION,tick_s));save(root/'capabilities.json',caps);save(root/'demos.json',meta)

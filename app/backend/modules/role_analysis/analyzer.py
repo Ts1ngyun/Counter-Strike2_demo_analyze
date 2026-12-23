@@ -13,6 +13,7 @@ def analyze(ctx, parameters, cancel, progress):
         progress('人物定位：武器使用观测', r['round_id'])
         events = clean(ctx.query('events', round_id=r['round_id']).to_dict('records'))
         counts = defaultdict(Counter)
+        examples = defaultdict(dict)
         seen = set()
         for event in events:
             if event.get('event_name') != 'weapon_fire' or not event.get('in_live_round'):
@@ -30,10 +31,15 @@ def analyze(ctx, parameters, cancel, progress):
                 continue
             category = profile['group']
             counts[(pid, team)][category] += 1
+            if category in ('rifle','sniper') and isinstance(event.get('tick'), (int, float)):
+                sample = {'tick':int(event['tick']), 'round_id':r['round_id'], 'weapon':profile['weapon'], 'event_id':eid}
+                earlier = examples[(pid,team)].get(category)
+                if earlier is None or sample['tick'] < earlier['tick']:
+                    examples[(pid,team)][category] = sample
         for (pid, team), weapons in counts.items():
             row = dict(evidence_id=f'role:{r["round_id"]}:{pid}:{team}', player_id=pid,
                        round_id=r['round_id'], team=team, tick=r['live_tick'],
-                       end_tick=r['end_tick'], weapon_shots=dict(weapons),
+                       end_tick=r['end_tick'], weapon_shots=dict(weapons), examples=examples[(pid,team)],
                        raw_field_paths=['weapon_fire', 'weapon', 'player_id', 'team_num'],
                        reason='记录本回合枪械开火类型；不是战术职责或水平评分')
             evidence.append(row)
@@ -50,7 +56,13 @@ def analyze(ctx, parameters, cancel, progress):
         scope = {'player_id': pid, **({'team': team} if team is not None else {})}
         shares = {k: counts[k] / total for k in ('sniper', 'rifle')}
         role = next((k for k in ('sniper', 'rifle') if enough and shares[k] >= parameters['dominant_share']), 'unknown')
-        roles.append(dict(scope=scope, role=role, rounds=len(rows), shots=total,
+        examples_by_group = {}
+        for row in rows:
+            for category,sample in row['examples'].items():
+                if category not in examples_by_group or sample['tick'] < examples_by_group[category]['tick']:
+                    examples_by_group[category] = sample
+        roles.append(dict(scope=scope, role=role, rounds=len({x['round_id'] for x in rows}), shots=total,
+                          weapon_shots=dict(counts), examples=examples_by_group,
                           reason='dominant_observed_weapon_use' if role != 'unknown' else 'insufficient_or_mixed_sample'))
         for weapon in ('sniper', 'rifle'):
             metrics.append(metric('role_analysis', weapon + '_shot_share', shares[weapon] if enough else None,

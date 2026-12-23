@@ -1,3 +1,4 @@
+import {localizeError} from './app/api';
 import {useEffect, useMemo, useRef, useState} from 'react';
 import Icon from './ui/Icon';
 import {Callout, EmptyState, Field, Segmented, Spinner} from './ui/primitives';
@@ -11,13 +12,13 @@ type Obj = Record<string, any>;
 type Bounds = {xMin: number; xMax: number; yMin: number; yMax: number};
 type Props = {jobId: string; result: any | null; onReplay: (focus: {tick: number; round_id?: string; player_id?: string}, jobId?: string) => void};
 
-const LAYER_NAMES: Record<string, string> = {fire: '射击', death: '死亡', throw: '道具投掷', detonation: '爆开 / 起燃', utility: '投掷 + 爆开'};
+const LAYER_NAMES: Record<string, string> = {fire: '武器使用', death: '死亡', throw: '道具投掷', detonation: '爆开 / 起燃', utility: '投掷 + 爆开'};
 const LAYER_COLORS: Record<string, string> = {fire: 'accent', death: 'ink', throw: 'accent2', detonation: 'warn'};
 
 async function get(path: string, signal?: AbortSignal) {
   const r = await fetch(path, {signal});
   const d = await r.json();
-  if (!r.ok) throw Error(typeof d.detail === 'string' ? d.detail : tr('地图数据请求失败', 'Map data request failed'));
+  if (!r.ok) throw Error(typeof d.detail === 'string' ? localizeError(d.detail,r.status) : tr('地图数据请求失败', 'Map data request failed'));
   return d;
 }
 function prettyMap(name?: string | null) {
@@ -86,7 +87,12 @@ export default function MapAnalysis({jobId, result, onReplay}: Props) {
   useEffect(() => {
     if (!source && !jobId) { setData(null); setBusy(false); setError(''); return; }
     const controller = new AbortController(); setBusy(true); setError('');
-    const q = new URLSearchParams({layer, side, round_id: round, normalize: String(normal), offset: String(offset), limit: '150', bins: '96'});
+    const q = new URLSearchParams({layer, side, normalize: String(normal), offset: String(offset), limit: '150', bins: '96'});
+    if (round && source) {
+      const [numberOrJob, internal] = round.split(':');
+      if (internal) { q.set('source_job', numberOrJob); q.set('round_id', internal); }
+      else q.set('official_round', numberOrJob);
+    } else if (round) q.set('round_id', round);
     if (player) q.set('player_id', player);
     if (source && group) q.set('group', group);
     if (fixedBounds) { q.set('x_min', String(fixedBounds.xMin)); q.set('x_max', String(fixedBounds.xMax)); q.set('y_min', String(fixedBounds.yMin)); q.set('y_max', String(fixedBounds.yMax)); }
@@ -106,9 +112,12 @@ export default function MapAnalysis({jobId, result, onReplay}: Props) {
   const players = data?.players || result?.players || [];
   const eventPage: Obj[] = data?.events || [];
   // Round numbers only exist per match, so cross-match views keep the shared id.
-  const roundText = (id: unknown) => roundTag(source ? null : result?.rounds, id);
+  const unknownRound = (id: string) => T('正式编号未知', 'Official round unknown') + ' · ' + id;
+  const eventRound = (e: Obj) => source
+    ? (Number.isInteger(e.official_round) ? 'R' + e.official_round : unknownRound(e.round_id))
+    : roundTag(result?.rounds, e.round_id);
   const openReplay = (e: Obj) => onReplay({tick: e.tick, round_id: e.round_id, player_id: e.player_id}, e.job_id);
-  const layerText = (key: string) => lang === 'en' ? ({fire:'Shots', death:'Deaths', throw:'Throws', detonation:'Detonation', utility:'Utility'}[key] || key) : (LAYER_NAMES[key] || key);
+  const layerText = (key: string) => lang === 'en' ? ({fire:'Weapon use', death:'Deaths', throw:'Throws', detonation:'Detonation', utility:'Utility'}[key] || key) : (LAYER_NAMES[key] || key);
   const layerLabel = layerText(layer);
   const activeLayers = layer === 'utility' ? ['throw', 'detonation'] : [layer];
 
@@ -258,7 +267,7 @@ export default function MapAnalysis({jobId, result, onReplay}: Props) {
             </select>
           </label>}
           <label className="field"><span className="field-label">{T('记录图层','Recorded layer')}</span>
-            <select value={layer} onChange={e => setLayer(e.target.value)}>{Object.entries(LAYER_NAMES).map(([k, v]) => <option key={k} value={k}>{T(v, ({fire:'Shots', death:'Deaths', throw:'Throws', detonation:'Detonation', utility:'Utility'})[k] || k)}</option>)}</select>
+            <select value={layer} onChange={e => setLayer(e.target.value)}>{Object.keys(LAYER_NAMES).map(k => <option key={k} value={k}>{layerText(k)}</option>)}</select>
           </label>
         </div>
         <button type="button" className="map-extra-toggle" aria-expanded={extraOpen} onClick={() => setExtraOpen(v => !v)}>{extraOpen ? T('收起显示设置','Hide display settings') : T('更多显示设置','More display settings')}</button>
@@ -267,7 +276,10 @@ export default function MapAnalysis({jobId, result, onReplay}: Props) {
             <select value={side} onChange={e => setSide(e.target.value)}><option value="">{T('全部阵营','All sides')}</option><option value="2">T</option><option value="3">CT</option></select>
           </label>
           <label className="field"><span className="field-label">{T('回合','Round')}</span>
-            <select value={round} onChange={e => setRound(e.target.value)}><option value="">{T('全部完整回合','All complete rounds')}</option>{(data?.rounds || []).map((r: string) => <option key={r} value={r}>{roundText(r)}{source ? tr('（跨所选场次）', ' (across selected demos)') : ''}</option>)}</select>
+            <select value={round} onChange={e => setRound(e.target.value)}><option value="">{T('全部完整回合','All complete rounds')}</option>{source ? <>
+              {(data?.numbered_rounds || []).map((r: Obj) => <option key={r.number} value={r.number}>R{r.number} · {r.sources} {T('场','matches')}</option>)}
+              {(data?.unnumbered_rounds || []).map((r: Obj) => <option key={r.job_id + ':' + r.round_id} value={r.job_id + ':' + r.round_id}>{unknownRound(r.round_id)} · {(r.demo_hash || r.job_id).slice(0, 8)}</option>)}
+            </> : (data?.rounds || []).map((id: string) => <option key={id} value={id}>{roundTag(result?.rounds, id)}</option>)}</select>
           </label>
           <Segmented label={T('显示方式','Display mode')} value={mode} onChange={setMode} options={[{value: 'heat', label: T('热力分布','Heat')}, {value: 'points', label: T(tr('事件落点', 'event points'),'Event points')}]} />
           <label className="field"><span className="field-label">{T('底图','Base map')}</span>
@@ -342,18 +354,19 @@ export default function MapAnalysis({jobId, result, onReplay}: Props) {
               <div className="evidence-pager"><button disabled={!offset} onClick={() => setOffset(Math.max(0, offset - 150))}>{T('上一页','Previous')}</button><button disabled={!data.has_more} onClick={() => setOffset(offset + 150)}>{T('下一页','Next')}</button></div>
             </div>
             <div className="table-scroll">
-              <table>
-                <thead><tr><th>{T('事件','Event')}</th><th>{T('道具 / 武器','Utility / weapon')}</th><th>{T('回合','Round')}</th><th className="num">Tick</th><th className="num">{T('高度 Z','Z')}</th><th className="num">{T('坐标','Position')}</th><th /></tr></thead>
+              <table className="map-event-table">
+                <thead><tr>{source && <th>{T('来源比赛','Source match')}</th>}<th>{T('事件','Event')}</th><th>{T('道具 / 武器','Utility / weapon')}</th><th>{T('回合','Round')}</th><th className="num">Tick</th><th className="num">{T('高度 Z','Z')}</th><th className="num">{T('坐标','Position')}</th><th /></tr></thead>
                 <tbody>
                   {eventPage.map((e: Obj, i: number) => (
                     <tr key={(e.event_id || '') + i}>
+                      {source && <td className="map-event-source">{e.teams?.join(' / ')} <small>{(e.demo_hash || e.job_id || '').slice(0, 8)}</small></td>}
                       <td>{layerText(e.layer)}</td>
                       <td>{e.weapon}</td>
-                      <td>{roundText(e.round_id)}</td>
-                      <td className="num">{e.tick}</td>
-                      <td className="num">{Math.round(e.z)}</td>
-                      <td className="num">{Math.round(e.x)}, {Math.round(e.y)}</td>
-                      <td><button type="button" onClick={() => openReplay(e)}>{T('打开回放','Open replay')}</button></td>
+                      <td>{eventRound(e)}</td>
+                      <td className="num" data-label="Tick">{e.tick}</td>
+                      <td className="num" data-label="Z">{Math.round(e.z)}</td>
+                      <td className="num" data-label="X, Y">{Math.round(e.x)}, {Math.round(e.y)}</td>
+                      <td className="map-event-action"><button type="button" onClick={() => openReplay(e)}>{T('打开回放','Open replay')}</button></td>
                     </tr>
                   ))}
                 </tbody>
@@ -365,7 +378,8 @@ export default function MapAnalysis({jobId, result, onReplay}: Props) {
           <details className="map-method">
             <summary>{T('数据口径与地图说明','Method & map notes')}</summary>
             {(data.limitations || []).map((x: string) => <p key={x}>{serverText(x)}</p>)}
-            <p>{T('只合并同一 SteamID、同一地图及兼容版本；版本未知时逐场隔离。不同场次的相同回合编号可合并筛选。投掷点为实心点，爆开点为双环；不存在推算连线。','Only the same SteamID, map and compatible version are merged; unknown versions stay isolated. Equal round numbers across matches can be filtered together. Throws are filled dots and detonations double rings; no inferred lines.')}</p>
+            <p>{T('武器使用取自原生 weapon_fire 事件，包括枪械开火，也包括以该事件记录的道具使用。', 'Weapon use follows native weapon_fire events, including gunfire and utility uses recorded by the game.')}</p>
+            <p>{T('只合并同一 SteamID、同一地图及兼容版本；版本未知时逐场隔离。R 编号取自每场录像的正式比分，同号可跨场筛选。缺少正式编号时可单独查该场的原始记录。投掷点为实心点，爆开点为双环；不存在推算连线。','Only the same SteamID, map and compatible version are merged; unknown versions stay isolated. R numbers follow each match’s official scoreboard. The same number can be filtered across matches. Unnumbered records remain selectable within their source match. Throws are filled dots and detonations double rings; no inferred lines.')}</p>
             <p>{tr('爆开数据覆盖：', 'Detonation coverage: ')}{(data.inventories || []).map((i: Obj, n: number) => (n + 1) + ': ' + ((i.returned || []).filter((s: string) => s.includes('detonate') || s === 'inferno_startburn').join(tr('、', ', ')) || tr('未记录爆开类型', 'no detonation types recorded'))).join(tr('；', '; '))}{tr('。零记录不代表已完整采集所有道具类型。', '. Zero records does not mean every utility type was captured.')}</p>
             <p>{T('离线雷达资源复用 Awpy-data / Valve 底图；世界坐标与本地校准沿用 X 向右、Y 向上规则。底图不提供视野、烟雾或弹体轨迹。','Offline radar reuses Awpy-data / Valve basemaps; world and local calibration use X right, Y up. Basemaps do not provide visibility, smoke or projectile paths.')}</p>
           </details>

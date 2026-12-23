@@ -1,17 +1,22 @@
 """Explicit multi-player local archives; selected-player snapshots survive job cleanup."""
 from ..services.match_eligibility import knife_only
 import json
+from pathlib import Path
+from ..core.backup import backup_before_migration
 import sqlite3
 import time
 import uuid
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
-from ..core.common import DATA, dumps, fingerprint, read_json
+from ..core.common import DATA, dumps, fingerprint, hash_file, read_json
 from ..core import jobs
+from ..core.pipeline import validated_config
+from ..core.registry import discover
 from ..services.results import load_result
 from ..services.player_analytics import enrich_snapshot, dashboard
 from ..services.spatial import build_snapshot
+from ..services.workspace import desk_metrics, recent_patterns, recorded_outcome
 
 router = APIRouter(prefix='/api/profiles', tags=['personal archives'])
 
@@ -35,14 +40,22 @@ def connect():
       CREATE TABLE IF NOT EXISTS profiles(id TEXT PRIMARY KEY,name TEXT NOT NULL,note TEXT NOT NULL,created REAL NOT NULL);
       CREATE TABLE IF NOT EXISTS entries(id TEXT PRIMARY KEY,profile_id TEXT NOT NULL,demo_hash TEXT NOT NULL,
         player_id TEXT NOT NULL,job_id TEXT NOT NULL,saved REAL NOT NULL,revision INTEGER NOT NULL,
-        signature TEXT NOT NULL,snapshot TEXT NOT NULL,hidden INTEGER NOT NULL DEFAULT 0,
+        signature TEXT NOT NULL,snapshot TEXT NOT NULL,summary TEXT,hidden INTEGER NOT NULL DEFAULT 0,
         UNIQUE(profile_id,demo_hash,player_id));
       CREATE TABLE IF NOT EXISTS revisions(entry_id TEXT NOT NULL,revision INTEGER NOT NULL,saved REAL NOT NULL,
         snapshot TEXT NOT NULL,PRIMARY KEY(entry_id,revision));
     ''')
     if 'summary' not in {r['name'] for r in con.execute('PRAGMA table_info(entries)')}:
-        con.execute('ALTER TABLE entries ADD COLUMN summary TEXT')
-        con.commit()
+        try:
+            con.execute('BEGIN IMMEDIATE')
+            if 'summary' not in {r['name'] for r in con.execute('PRAGMA table_info(entries)')}:
+                backup_before_migration(DATA / 'profiles.sqlite',
+                                        DATA / 'migrations' / 'profiles-before-summary-v1.sqlite')
+                con.execute('ALTER TABLE entries ADD COLUMN summary TEXT')
+            con.commit()
+        except BaseException:
+            con.close()
+            raise
     return con
 
 
@@ -108,6 +121,8 @@ def player_snapshot(result, player_id):
             'modules': modules, 'source_job_id': result.get('job_id'), 'review_annotations':annotations,'bookmarks':bookmarks,'shared_bookmarks':shared_bookmarks,
             'limitations': ['保存的是所选玩家的指标与证据快照；2D 回放仍需要原任务事实缓存。',
                             '存档时间不是比赛发生时间；不同 SteamID、参数和算法版本不混合统计。']}
+    snapshot['workspace'] = {'filename': result['demo'].get('source_name'),
+                             'outcome': recorded_outcome(result, player_id)}
     snapshot['analytics'] = enrich_snapshot(result, player_id, snapshot)
     snapshot['spatial'] = build_snapshot(result, player_id)
     return snapshot
@@ -126,7 +141,9 @@ def compact_summary(snapshot):
         evidence = [{k:e.get(k) for k in ('evidence_id','tags','algorithm_version','parameter_snapshot','tick','round_id','reason')}
                     for e in module.get('evidence',[]) if mid == 'combat_review']
         modules[mid] = {'metrics':metrics,'evidence':evidence}
-    return {**{k:snapshot.get(k) for k in ('player','map_name','patch_version','contract_version')},'modules':modules, 'knife_only':knife_only(snapshot)}
+        if module.get('source_job_id') or (mid == 'player_ability' and snapshot.get('ability_backfilled')):
+            modules[mid]['source_job_id'] = module.get('source_job_id')
+    return {**{k:snapshot.get(k) for k in ('player','map_name','patch_version','contract_version','workspace')},'modules':modules, 'knife_only':knife_only(snapshot), 'summary_version':2}
 
 
 @router.get('')
@@ -252,7 +269,7 @@ def summarize(rows, map_name=None, player_id=None):
                     'points': [], 'value': None, 'numerator': None, 'denominator': None,
                     'eligible_count': 0, 'evaluated_count': 0, 'unknown_count': 0, 'unavailable_matches': 0,
                     'weighted_sum': 0, 'weight_total': 0})
-                point = {**entry, 'value': metric.get('value'), 'coverage': metric.get('coverage'), 'quality': metric.get('quality'),
+                point = {**entry, 'job_id': module.get('source_job_id', entry['job_id']), 'value': metric.get('value'), 'coverage': metric.get('coverage'), 'quality': metric.get('quality'),
                          'numerator': metric.get('numerator'), 'denominator': metric.get('denominator')}
                 group['points'].append(point)
                 for count in ['eligible_count', 'evaluated_count', 'unknown_count']:
@@ -263,7 +280,7 @@ def summarize(rows, map_name=None, player_id=None):
                     group['numerator'] = (group['numerator'] or 0) + (metric.get('numerator') or 0)
                     group['denominator'] = (group['denominator'] or 0) + (metric.get('denominator') or 0)
                 elif metric.get('aggregation') == 'weighted_mean' and metric.get('value') is not None:
-                    weight = metric.get('eligible_count') or 0
+                    weight = metric.get('aggregation_weight', metric.get('eligible_count')) or 0
                     if weight > 0:
                         group['weighted_sum'] += metric['value'] * weight
                         group['weight_total'] += weight
@@ -290,13 +307,50 @@ def summarize(rows, map_name=None, player_id=None):
                             '趋势按保存时间排序，不代表比赛实际日期。']}
 
 
+@router.get('/workspace/{player_id}')
+def player_workspace(player_id: str, limit: int = Query(12, ge=1, le=30)):
+    """Newest visible save per demo across archives, including inaccessible source jobs."""
+    with connect() as con:
+        candidates = con.execute("""SELECT id, COUNT(*) OVER () AS total FROM (
+            SELECT id, saved, ROW_NUMBER() OVER (PARTITION BY demo_hash ORDER BY saved DESC, id DESC) AS pos
+            FROM entries WHERE player_id=? AND hidden=0
+            AND COALESCE(json_extract(summary, '$.knife_only'),0)=0)
+            WHERE pos=1 ORDER BY saved DESC,id DESC LIMIT ?""", (player_id, limit)).fetchall()
+        matches, summaries, source_ids = [], [], []
+        for candidate in candidates:
+            row = con.execute('SELECT demo_hash,job_id,saved,summary FROM entries WHERE id=?', (candidate['id'],)).fetchone()
+            summary = json.loads(row['summary']) if row['summary'] else None
+            if not summary or summary.get('summary_version', 0) < 2:
+                snapshot = con.execute('SELECT snapshot FROM entries WHERE id=?', (candidate['id'],)).fetchone()[0]
+                summary = compact_summary(json.loads(snapshot))
+            if summary.get('knife_only'):
+                continue
+            details = summary.get('workspace') or {}
+            matches.append({'demo_hash': row['demo_hash'], 'job_id': None, 'map_name': summary.get('map_name'),
+                            'saved_at': row['saved'], 'filename': details.get('filename'), 'outcome': details.get('outcome'),
+                            **desk_metrics(summary, player_id)})
+            summaries.append(summary)
+            source_ids.append(row['job_id'])
+    if matches:
+        with jobs.connect() as con:
+            placeholders = ','.join('?' for _ in source_ids)
+            sources = {r['id']: r for r in con.execute(
+                f'SELECT id,demo_hash,filename,result FROM jobs WHERE id IN ({placeholders})', source_ids)}
+        for match, jid in zip(matches, source_ids):
+            source = sources.get(jid)
+            if source and source['demo_hash'] == match['demo_hash'] and source['result'] and Path(source['result']).is_file():
+                match.update(job_id=jid, filename=source['filename'] or match['filename'])
+    return {'player_id': player_id, 'total_matches': candidates[0]['total'] if candidates else 0,
+            'matches': matches, 'patterns': recent_patterns(matches, summaries)}
+
+
 @router.get('/{profile_id}')
 def get_profile(profile_id: str, player_id: str | None = None, map_name: str | None = None, include_hidden: bool = False):
     with connect() as con:
         profile = require_profile(con, profile_id)
         # Migrate older archives lazily, one snapshot at a time.
         pending = con.execute("SELECT id FROM entries WHERE profile_id=? "
-                              "AND (summary IS NULL OR json_type(summary, '$.knife_only') IS NULL)", (profile_id,))
+                              "AND COALESCE(json_extract(summary, '$.summary_version'), 0) < 2", (profile_id,))
         for row in pending.fetchall():
             old = con.execute('SELECT revision,snapshot FROM entries WHERE id=?', (row['id'],)).fetchone()
             summary = dumps(compact_summary(json.loads(old['snapshot'])))
@@ -309,17 +363,44 @@ def get_profile(profile_id: str, player_id: str | None = None, map_name: str | N
     return {**profile, **payload}
 
 
+def shooting_revision(snapshot, number):
+    """Small comparison rows for each saved side, independent of the fact cache."""
+    sides = {}
+    for metric in snapshot.get('modules', {}).get('stop_shooting', {}).get('metrics', []):
+        scope = metric.get('scope') or {}
+        if metric.get('metric_id') != 'shot_stationary_ready_rate' or scope.get('weapon_set') != 'all':
+            continue
+        if set(scope) - {'player_id', 'weapon_set', 'team'}:
+            continue
+        side = {None: 'both', 2: 'T', 3: 'CT'}.get(scope.get('team'))
+        if side and str(scope.get('player_id')) == str(snapshot.get('player', {}).get('player_id')):
+            sides[side] = {key: metric.get(key) for key in (
+                'value', 'numerator', 'evaluated_count', 'eligible_count', 'unknown_count',
+                'excluded_count', 'algorithm_version', 'parameter_snapshot')}
+            sides[side]['parser'] = (metric.get('identities') or {}).get('facts', {}).get('parser')
+    return {'revision': number, 'sides': sides, 'job_id': snapshot.get('source_job_id')}
+
+
 @router.get('/{profile_id}/entries/{entry_id}')
 def get_entry(profile_id: str, entry_id: str, revision: int | None = Query(default=None, ge=1)):
     with connect() as con:
-        row = con.execute('SELECT * FROM entries WHERE profile_id=? AND id=?', (profile_id, entry_id)).fetchone()
+        row = con.execute('SELECT job_id,revision FROM entries WHERE profile_id=? AND id=?', (profile_id, entry_id)).fetchone()
         if not row:
             raise HTTPException(404, '存档条目不存在')
         revisions = [dict(r) for r in con.execute('SELECT revision,saved FROM revisions WHERE entry_id=? ORDER BY revision DESC', (entry_id,))]
         version = con.execute('SELECT snapshot FROM revisions WHERE entry_id=? AND revision=?', (entry_id, revision or row['revision'])).fetchone()
         if not version:
             raise HTTPException(404, '该历史版本不存在')
-        return {'id': entry_id, 'current_job_id': row['job_id'], 'revision': revision or row['revision'], 'revisions': revisions, 'snapshot': json.loads(version['snapshot'])}
+        number = revision or row['revision']
+        snapshot = json.loads(version['snapshot'])
+        history = [shooting_revision(snapshot, number)]
+        if number > 1:
+            previous = con.execute('SELECT snapshot FROM revisions WHERE entry_id=? AND revision=?',
+                                   (entry_id, number - 1)).fetchone()
+            if previous:
+                history.insert(0, shooting_revision(json.loads(previous['snapshot']), number - 1))
+        return {'id': entry_id, 'current_job_id': row['job_id'], 'revision': number,
+                'revisions': revisions, 'snapshot': snapshot, 'shooting_history': history}
 
 
 @router.patch('/{profile_id}/entries/{entry_id}')
@@ -407,7 +488,8 @@ def get_player_ability(profile_id: str, player_id: str, side: str = Query(defaul
         if selected:
             groups.append({**group, 'metrics': selected})
     snap = json.loads(latest['snapshot'])
-    return {'status': 'ready', 'player_id': player_id, 'side': side, 'job_id': latest['job_id'],
+    ability_source = snap['modules']['player_ability'].get('source_job_id', None if snap.get('ability_backfilled') else latest['job_id'])
+    return {'status': 'ready', 'player_id': player_id, 'side': side, 'job_id': ability_source,
             'saved': latest['saved'], 'revision': latest['revision'], 'map_name': snap.get('map_name'),
             'groups': groups, 'awards': details.get('awards_by_side', {}).get(side, details.get('awards') if side == 'both' else None), 'awards_scope': side,
             'formulas': details.get('formulas'), 'limitations': details.get('limitations', []),
@@ -434,6 +516,24 @@ def get_player_dashboard(profile_id: str, player_id: str, map_name: str | None =
     return dashboard(rows, player_id, summarize, compact_summary, map_name, side, saved_after, saved_before, weapon_category)
 
 
+@router.post('/{profile_id}/entries/{entry_id}/ability-job')
+def archive_ability_job(profile_id: str, entry_id: str):
+    with connect() as con:
+        entry = con.execute('SELECT demo_hash, player_id, job_id FROM entries WHERE id=? AND profile_id=?',
+                            (entry_id, profile_id)).fetchone()
+    if not entry:
+        raise HTTPException(404, '存档条目不存在')
+    original = jobs.get(entry['job_id'])
+    source = Path(original['source']) if original and original.get('source') else None
+    if not source or not source.is_file() or hash_file(source) != entry['demo_hash']:
+        raise HTTPException(410, '请重新选择同一份原始录像')
+    config = validated_config({'modules': ['player_ability'], 'players': [entry['player_id']]})
+    manifests = discover()
+    versions = {mid: manifests[mid]['version'] for mid in config['modules']}
+    job, reused = jobs.create_or_reuse(entry['demo_hash'], original['filename'], source, config, versions)
+    return {'id': job['id'], 'status': job['status'], 'reused': reused}
+
+
 @router.post('/{profile_id}/entries/{entry_id}/refresh')
 def refresh_entry(profile_id: str, entry_id: str):
     with connect() as con:
@@ -442,12 +542,19 @@ def refresh_entry(profile_id: str, entry_id: str):
         if not entry:
             raise HTTPException(404, '存档条目不存在')
         saved_snapshot = json.loads(entry['snapshot'])
-    result = load_result(entry['job_id'])
-    if result['demo']['demo_hash'] != entry['demo_hash']:
+    source_error = None
+    try:
+        result = load_result(entry['job_id'])
+    except HTTPException as error:
+        if error.status_code not in (404, 410):
+            raise
+        source_error = error
+        result = None
+    if result and result['demo']['demo_hash'] != entry['demo_hash']:
         raise HTTPException(409, '保留任务与存档 demo 不匹配')
-    candidate = enrich_snapshot(result, entry['player_id'], saved_snapshot)
-    spatial = build_snapshot(result, entry['player_id'])
-    refreshed = dict(saved_snapshot)
+    candidate = enrich_snapshot(result, entry['player_id'], saved_snapshot) if result else {}
+    spatial = build_snapshot(result, entry['player_id']) if result else {}
+    refreshed = {**saved_snapshot, 'modules': dict(saved_snapshot.get('modules') or {})}
     improved = []
     for key, value in (('analytics', candidate), ('spatial', spatial)):
         if value.get('status') == 'ready':
@@ -457,29 +564,34 @@ def refresh_entry(profile_id: str, entry_id: str):
     # Older snapshots predate player_ability. Backfill only that missing module
     # from a same-demo job that actually produced it; never rewrite an existing
     # version. Prefer the newest usable job, not necessarily the saved entry job.
-    current = player_snapshot(result, entry['player_id'])
-    current_ability = current.get('modules', {}).get('player_ability')
-    if not current_ability:
-        for candidate_job in jobs.list_jobs():
-            if candidate_job.get('demo_hash') != entry['demo_hash'] or not candidate_job.get('result'):
+    saved_ability = refreshed['modules'].get('player_ability') or {}
+    if not saved_ability or saved_ability.get('status') == 'failed':
+        sources = [result] if result else []
+        for job in jobs.list_jobs():
+            if job['id'] == entry['job_id'] or job.get('demo_hash') != entry['demo_hash'] or not job.get('result'):
                 continue
-            if candidate_job.get('status') not in ('succeeded', 'partial'):
-                continue
+            if job.get('status') in ('succeeded', 'partial'):
+                sources.append(job['id'])
+        for source in sources:
             try:
-                candidate_result = load_result(candidate_job['id'])
-                candidate_player = player_snapshot(candidate_result, entry['player_id'])
-                if candidate_player.get('modules', {}).get('player_ability'):
-                    current_ability = candidate_player['modules']['player_ability']
-                    break
-            except Exception:
+                report = load_result(source) if isinstance(source, str) else source
+            except HTTPException as error:
+                if error.status_code in (404, 409, 410):
+                    continue
+                raise
+            ability = report.get('modules', {}).get('player_ability') or {}
+            if (report['demo']['demo_hash'] != entry['demo_hash'] or ability.get('status') == 'failed'
+                or not any(m.get('scope', {}).get('player_id') == entry['player_id'] for m in ability.get('metrics', []))):
                 continue
-    saved_ability = saved_snapshot.get('modules', {}).get('player_ability')
-    if current_ability and (not saved_ability or saved_ability.get('status') == 'failed'):
-        refreshed.setdefault('modules', {})['player_ability'] = current_ability
-        refreshed['ability_backfilled'] = True
-        improved.append('player_ability')
+            selected = player_snapshot(report, entry['player_id'])['modules']['player_ability']
+            refreshed['modules']['player_ability'] = {**selected, 'source_job_id': report['job_id']}
+            refreshed['ability_backfilled'] = True
+            improved.append('player_ability')
+            break
     if not improved:
+        if source_error:
+            raise source_error
         raise HTTPException(409, candidate.get('reason') or spatial.get('reason') or '没有可补全的新数据；请重新分析')
     # Recover whichever facts still exist without erasing a previously ready component.
-    return store_snapshots(profile_id, entry['job_id'], [(entry['player_id'], refreshed)],
-                           expected_entry=entry)
+    updated = store_snapshots(profile_id, entry['job_id'], [(entry['player_id'], refreshed)], expected_entry=entry)
+    return {**updated, 'improved': improved}

@@ -105,11 +105,16 @@ export default function Explain({metricId, term, definition, metric, title, comp
     let left = rect.left;
     if (left + width > window.innerWidth - margin) left = rect.right - width;
     left = Math.max(margin, Math.min(left, window.innerWidth - width - margin));
-    const spaceBelow = window.innerHeight - rect.bottom - 16;
-    const spaceAbove = rect.top - 16;
-    const above = spaceBelow < 340 && spaceAbove > spaceBelow;
-    const maxHeight = Math.max(220, Math.min(560, (above ? spaceAbove : spaceBelow) - 6));
-    setPosition({left, top: above ? 0 : rect.bottom + 8, bottom: above ? window.innerHeight - rect.top + 8 : null, width, above, maxHeight});
+    const height = window.innerHeight;
+    const belowStart = Math.max(margin, Math.min(rect.bottom + 8, height - margin));
+    const aboveEnd = Math.max(margin, Math.min(rect.top - 8, height - margin));
+    const spaceBelow = height - margin - belowStart;
+    const spaceAbove = aboveEnd - margin;
+    const docked = window.innerWidth <= 560 || Math.max(spaceAbove, spaceBelow) < 220;
+    const above = docked || (spaceBelow < 340 && spaceAbove > spaceBelow);
+    const maxHeight = Math.min(560, docked ? height - 2 * margin : above ? spaceAbove : spaceBelow);
+    setPosition({left, width, above, maxHeight, top:above ? 0 : belowStart,
+      bottom:docked ? margin : above ? height - aboveEnd : null});
   }
 
   useLayoutEffect(() => {
@@ -123,6 +128,14 @@ export default function Explain({metricId, term, definition, metric, title, comp
     };
   }, [open]);
 
+  function dismiss() {
+    suppressFocus.current = true;
+    setPinned(false);
+    setOpen(false);
+    trigger.current?.focus({preventScroll: true});
+    requestAnimationFrame(() => { suppressFocus.current = false; });
+  }
+
   useEffect(() => {
     if (!open) return;
     const onPointer = (event: PointerEvent) => {
@@ -132,13 +145,7 @@ export default function Explain({metricId, term, definition, metric, title, comp
       setOpen(false);
     };
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        suppressFocus.current = true;
-        setPinned(false);
-        setOpen(false);
-        trigger.current?.focus();
-        requestAnimationFrame(() => { suppressFocus.current = false; });
-      }
+      if (event.key === 'Escape') dismiss();
     };
     document.addEventListener('pointerdown', onPointer);
     document.addEventListener('keydown', onKey);
@@ -181,6 +188,9 @@ export default function Explain({metricId, term, definition, metric, title, comp
           const next = !(open && pinned);
           setPinned(next);
           setOpen(next);
+          if (next && event.detail === 0) {
+            requestAnimationFrame(() => popover.current?.querySelector('button')?.focus({preventScroll: true}));
+          }
         }}
       ><span aria-hidden="true">?</span></button>
       {open && createPortal(
@@ -198,7 +208,7 @@ export default function Explain({metricId, term, definition, metric, title, comp
               <span className="eyebrow">{tr('指标说明', 'Metric notes')}</span>
               <h3>{resolvedTitle}</h3>
             </div>
-            <button type="button" className="explain-close" aria-label={tr('关闭说明', 'Close explanation')} onClick={() => { setPinned(false); setOpen(false); }}>×</button>
+            <button type="button" className="explain-close" aria-label={tr('关闭说明', 'Close explanation')} onClick={dismiss}>×</button>
           </div>
           <p className="explain-lead">{copy.oneLine}</p>
           {metric?.quality === 'estimated' && <p className="explain-estimate">{tr('估算值 · 非官方指标', 'Estimate · not an official metric')}</p>}
@@ -214,10 +224,10 @@ export default function Explain({metricId, term, definition, metric, title, comp
               {definition?.numerator_denominator && <><dt>{tr('分母与样本', 'Denominator and samples')}</dt><dd>{definition.numerator_denominator}</dd></>}
               {definition?.time_requirements && <><dt>{tr('时间要求', 'Timing')}</dt><dd>{definition.time_requirements}</dd></>}
               {definition?.limitations && <><dt>{tr('已知局限', 'Known limits')}</dt><dd>{definition.limitations}</dd></>}
-              {metric && <><dt>{tr('本次统计', 'This run')}</dt><dd>{metric.denominator !== null && metric.denominator !== undefined ? tr('分子 ', 'Numerator ') + (metric.numerator ?? '—') + tr(' / 分母 ', ' / denominator ') + metric.denominator : tr('有效样本 ', 'Valid samples ') + metric.evaluated_count}，未知 {metric.unknown_count}，排除 {metric.excluded_count}。</dd></>}
+              {metric && <><dt>{tr('本次统计', 'This run')}</dt><dd>{metric.denominator !== null && metric.denominator !== undefined ? tr('分子 ', 'Numerator ') + (metric.numerator ?? '—') + tr(' / 分母 ', ' / denominator ') + metric.denominator : tr('有效样本 ', 'Valid samples ') + metric.evaluated_count}{tr('，未知 ', ', unknown ')}{metric.unknown_count}{tr('，排除 ', ', excluded ')}{metric.excluded_count}{tr('。', '.')}</dd></>}
               {metric?.parameter_snapshot && Object.keys(metric.parameter_snapshot).length > 0 && <><dt>{tr('当前参数', 'Parameters')}</dt><dd>{Object.entries(metric.parameter_snapshot).map(([key, value]) => (paramName(key) || key) + tr('：', ': ') + String(value)).join('；')}</dd></>}
             </dl>
-            {!definition?.formula && !copy.detail && <p className="muted">{tr('这份结果没有附带完整公式；请以当前分析版本的指标定义为准。', 'This result has no full formula; refer to the metric definition of the current version.')}</p>}
+            {metricId && !definition?.formula && !copy.detail && <p className="muted">{tr('这份结果没有附带完整公式；请以当前分析版本的指标定义为准。', 'This result has no full formula; refer to the metric definition of the current version.')}</p>}
           </details>
         </div>,
         document.body,

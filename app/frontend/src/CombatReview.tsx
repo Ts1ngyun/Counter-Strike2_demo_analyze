@@ -1,3 +1,4 @@
+import {api as request} from './app/api';
 import React,{useEffect,useState} from 'react';
 import Explain from './explain/MetricExplain';
 import './combat-review.css';
@@ -7,7 +8,6 @@ const annotationLabels:Obj={unreviewed:'未复查',problem:'确实有问题',rea
 const firstLabels:Obj={ready:'低速参考达标',moving:'高于低速参考',ambiguous:'阈值边界',unknown:'未知',no_shot:'片段中未开火',airborne_or_unknown:'空中或地面状态未知'};
 const eventNames:Obj={weapon_fire:'开火',player_hurt:'伤害',player_death:'死亡',player_blind:'致盲事件',weapon_reload:'换弹事件'};
 const fmt=(v:any,d=1)=>typeof v==='number'?v.toFixed(d):'未知';
-async function request(url:string,options?:RequestInit){const r=await fetch('/api'+url,options);if(!r.ok){const e=await r.json().catch(()=>({}));throw Error(e.detail||`读取失败 ${r.status}`)}return r.json()}
 function ReviewCard({row,annotation,playerName,onSave,onReplay,technical}:{row:Obj;annotation:Obj;playerName?:string;onSave:(body:Obj)=>Promise<void>;onReplay?:Props['onReplay'];technical?:boolean}){
  const [label,setLabel]=useState(annotation.label||'unreviewed'),[note,setNote]=useState(annotation.note||''),[starred,setStarred]=useState(Boolean(annotation.starred)),[saving,setSaving]=useState(false),[message,setMessage]=useState('');
  useEffect(()=>{setLabel(annotation.label||'unreviewed');setNote(annotation.note||'');setStarred(Boolean(annotation.starred))},[annotation.label,annotation.note,annotation.starred,row.evidence_id]);

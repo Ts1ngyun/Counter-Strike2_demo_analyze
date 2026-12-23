@@ -10,6 +10,7 @@ def test_roles_preserve_sides_unknown_and_duplicate_events():
     p = dict(min_rounds=1, min_shots=30, dominant_share=.6)
     result = analyze(ctx, p, None, lambda *args: None)
     assert all(r['role'] == 'sniper' and r['shots'] == 30 for r in result['details']['roles'])
+    assert all(r['weapon_shots']=={'sniper':30} and r['examples']['sniper']['tick']==0 for r in result['details']['roles'])
     assert {m['scope'].get('team') for m in result['metrics']} == {None, 2}
     p['min_rounds'] = 5
     result = analyze(ctx, p, None, lambda *args: None)

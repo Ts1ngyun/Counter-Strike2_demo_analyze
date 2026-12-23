@@ -93,3 +93,47 @@ def test_retired_impact_projection_leaves_original_and_other_modules_intact():
     assert len(projected['modules']['basic_stats']['details']['round_stats'][0]['metrics'])==1
     assert projected['modules']['other'] is original['modules']['other']
     assert without_retired_impact({})=={}
+
+
+@pytest.mark.parametrize('window,clip', [(10, True), (1.5, False), (0, False), (None, False)])
+def test_saved_kast_window_and_trade_ticks(window, clip):
+    from backend.modules.basic_stats.kast import project_round_evidence
+    raw = {'kind':'round_stats', 'round_id':'r2', 'player_id':'p', 'values':{'traded':1}}
+    if window is not None:
+        raw['parameter_snapshot'] = {'trade_seconds': window}
+    pairs = [{'round_id':'r2','attacker_id':'e','victim_id':'p','tick':100},
+             {'round_id':'r2','attacker_id':'t','victim_id':'e','tick':200}]
+    details = {'round_stats':[{'round_id':'r2','player_id':pid,'team':side} for pid,side in [('p',2),('e',3),('t',2)]],
+               'highlights':{'duels':pairs}}
+    basic = {'evidence':[raw],'details':details}
+    snapshot = deepcopy(basic)
+    item = project_round_evidence(basic, {'trade_seconds':5} if window is not None else {}, 1/64)['evidence'][0]
+    assert basic == snapshot
+    assert ('trade_clip' in item) == clip
+    if clip:
+        assert item['trade_clip'] == {'death_tick':100,'trade_tick':200,'seconds':100/64}
+    assert ('未记录' in item['reason']) if window is None else (f'{window:g} 秒内' in item['reason'])
+    details['round_stats'][2]['team'] = 3
+    assert 'trade_clip' not in project_round_evidence(basic, {}, 1/64)['evidence'][0]
+
+
+def test_adr_sample_uses_same_player_round_and_side_and_keeps_unknown():
+    def metric(rid=None, team=None, unknown=0):
+        scope={'player_id':'a'}
+        if rid: scope['round_id']=rid
+        if team: scope['team']=team
+        return {'metric_id':'adr_effective','scope':scope,'unknown_count':unknown}
+    def hurt(rid, tick, hp):
+        return {'kind':'damage','evidence_id':str(tick),'round_id':rid,'tick':tick,'player_id':'a','values':{'effective_damage':hp}}
+    basic={'metrics':[metric(unknown=1),metric(team=3),metric(team=2,unknown=1)],
+           'evidence':[hurt('first',15,10),hurt('second',35,None)],
+           'details':{'round_stats':[{'round_id':'first','player_id':'a','team':3,'metrics':[metric('first',3)]},
+                                     {'round_id':'second','player_id':'a','team':2,'metrics':[metric('second',2,1)]}]}}
+    source={'modules':{'basic_stats':basic}}
+    old=deepcopy(source)
+    read=without_retired_impact(source)['modules']['basic_stats']
+    assert [m['damage_sample']['tick'] for m in read['metrics']]==[35,15,35]
+    assert [row['metrics'][0]['damage_sample']['tick'] for row in read['details']['round_stats']]==[15,35]
+    assert source==old
+    basic['evidence']=[hurt('first',15,10)]
+    assert 'damage_sample' not in without_retired_impact(source)['modules']['basic_stats']['metrics'][0]

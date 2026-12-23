@@ -1,3 +1,4 @@
+import {localizeError} from './app/api';
 import React, {useEffect, useState} from 'react';
 import {formatDate} from './app/format';
 import {tr} from './i18n';
@@ -31,7 +32,7 @@ export default function ArchiveBatch({archive, result, revision, onSaved, onBusy
     try {
       const response = await fetch('/api/profiles/' + archive.id + '/batch-entries', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({job_ids: chosen, player_ids: players})});
       const data = await response.json();
-      if (!response.ok) throw Error(typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail));
+      if (!response.ok) throw Error(localizeError(typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail),response.status));
       setOutcome(data);
       await onSaved();
     } catch (e: any) { setError(e.message); } finally { setBusy(false); onBusyChange(false); }

@@ -11,9 +11,12 @@ try{
     }
   }
   p=p||{};
-  var themes=['signal','midnight','sepia','frost'];
+  var themes=['signal','daylight','midnight','sepia','frost'];
   var theme=themes.indexOf(p.themeStyle)>=0?p.themeStyle:'signal';
   var d=document.documentElement;
+  var savedLanguage=localStorage.getItem('cs2.language.v1');
+  var language=savedLanguage==='zh'||savedLanguage==='en'?savedLanguage:(navigator.language.toLowerCase().startsWith('zh')?'zh':'en');
+  d.lang=language==='zh'?'zh-CN':'en';
   d.dataset.theme=theme;
   d.dataset.themeStyle=theme;
   d.dataset.density=p.density==='compact'?'compact':'comfortable';

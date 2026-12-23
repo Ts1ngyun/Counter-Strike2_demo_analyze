@@ -10,9 +10,9 @@
    ───────────────────────────────────────────────────────────────────────── */
 
 :root {
-  --font-sans: "HarmonyOS Sans SC", "HarmonyOS Sans", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
-  --font-label: "Saira", "HarmonyOS Sans SC", "Microsoft YaHei UI", system-ui, sans-serif;
-  --font-mono: "Saira", "Cascadia Mono", Consolas, "Courier New", monospace;
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI Variable", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "HarmonyOS Sans SC", sans-serif;
+  --font-label: var(--font-sans);
+  --font-mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
 
   --fs-body: 18px;
   --fs-small: 15px;
@@ -22,12 +22,12 @@
   --fs-h3: 21px;
   --fs-data: 30px;
 
-  --r-xs: 0px;
-  --r-sm: 0px;
-  --r-md: 0px;
-  --r-lg: 0px;
-  --r-xl: 0px;
-  --r-2xl: 0px;
+  --r-xs: 5px;
+  --r-sm: 8px;
+  --r-md: 12px;
+  --r-lg: 16px;
+  --r-xl: 20px;
+  --r-2xl: 24px;
   --cut: 12px;
 
   --sp-1: 4px;
@@ -43,31 +43,32 @@
   --nav-w: 248px;
   --max-w: 1680px;
 
-  --dur-1: 100ms;
+  --dur-press: 65ms;
+  --dur-1: 145ms;
   --dur-2: 160ms;
   --dur-3: 240ms;
   --ease: cubic-bezier(.2,.7,.2,1);
   --snap: cubic-bezier(.16,1,.3,1);
   --mech: cubic-bezier(.7,0,.2,1);
 
-  --bg: #ffffff;
-  --bg-deep: #ffffff;
+  --bg: #f5f5f7;
+  --bg-deep: #ededf1;
   --paper: #ffffff;
-  --paper-deep: #f4f4f1;
+  --paper-deep: #f5f5f7;
   --surface: #ffffff;
-  --surface-2: #f4f4f1;
-  --surface-3: #e8e8e3;
-  --text: #111111;
-  --ink: #111111;
+  --surface-2: #f4f5f7;
+  --surface-3: #e8ebef;
+  --text: #1d1d1f;
+  --ink: #1d1d1f;
 
-  --accent: #f2e500;
-  --accent-2: #111111;
-  --accent-contrast: #111111;
-  --accent-ink: #111111;
-  --accent-hover: #dfd400;
-  --accent-soft: #fbf7c7;
-  --accent-soft-2: #f7ef95;
-  --accent-border: #d7ca00;
+  --accent: #0066cc;
+  --accent-2: #284a6a;
+  --accent-contrast: #ffffff;
+  --accent-ink: #005db9;
+  --accent-hover: #0054ad;
+  --accent-soft: #e9f2ff;
+  --accent-soft-2: #d9eaff;
+  --accent-border: #a2c6ef;
 
   --band: #111111;
   --band-2: #1c1c1b;
@@ -77,13 +78,13 @@
 
   --paper-line: rgba(17,17,17,.10);
   --grid-line: rgba(17,17,17,.07);
-  --border: rgba(17,17,17,.18);
-  --border-strong: rgba(17,17,17,.68);
+  --border: #d5d8dd;
+  --border-strong: #969ba2;
   --rule: rgba(17,17,17,.15);
   --rule-soft: rgba(17,17,17,.08);
 
   --text-2: #333331;
-  --muted: #666660;
+  --muted: #60636a;
   --faint: #8d8d85;
 
   --field: #ffffff;
@@ -107,10 +108,10 @@
   --danger-soft: #f8e7e4;
   --danger-border: #e3bcb7;
 
-  --focus: #111111;
+  --focus: #0071e3;
   --chart-grid: rgba(17,17,17,.13);
   --chart-1: #111111;
-  --chart-2: #d7ca00;
+  --chart-2: #0071e3;
   --chart-3: #8d8d85;
   --chart-4: #c9c9c2;
   --stage: #101010;
@@ -131,15 +132,15 @@
 
   --sidebar-bg: #111111;
   --header-bg: #ffffff;
-  --nav-marker: #f2e500;
-  --tag-bg: #111111;
-  --tag-fg: #f2e500;
+  --nav-marker: var(--accent);
+  --tag-bg: #e8f1fc;
+  --tag-fg: #14558f;
   --wallpaper-wash: rgba(255,255,255,.82);
 
   --button-bg: #111111;
   --button-fg: #ffffff;
-  --button-accent-bg: #f2e500;
-  --button-accent-fg: #111111;
+  --button-accent-bg: var(--accent);
+  --button-accent-fg: #fff;
 
   color-scheme: light;
 }
@@ -147,23 +148,23 @@
 /* 2. Midnight — complete dark theme, not an inverted white theme. */
 :root[data-theme="midnight"] {
   color-scheme: dark;
-  --bg: #08090a;
+  --bg: #141517;
   --bg-deep: #050606;
-  --paper: #08090a;
+  --paper: #17181b;
   --paper-deep: #111214;
-  --surface: #111214;
-  --surface-2: #17191b;
-  --surface-3: #202326;
-  --text: #f3f2e9;
+  --surface: #202125;
+  --surface-2: #282a2e;
+  --surface-3: #34363b;
+  --text: #f5f5f7;
   --ink: #f3f2e9;
-  --accent: #e8e44d;
+  --accent: #79baff;
   --accent-2: #f3f2e9;
-  --accent-contrast: #11110a;
-  --accent-ink: #e8e44d;
-  --accent-hover: #f2ef72;
-  --accent-soft: #24240f;
-  --accent-soft-2: #343413;
-  --accent-border: #77742a;
+  --accent-contrast: #081522;
+  --accent-ink: #90c6ff;
+  --accent-hover: #a1cfff;
+  --accent-soft: #1b3046;
+  --accent-soft-2: #203f60;
+  --accent-border: #456a91;
 
   --band: #050606;
   --band-2: #111214;
@@ -177,7 +178,7 @@
   --rule: rgba(243,242,233,.15);
   --rule-soft: rgba(243,242,233,.075);
   --text-2: #d2d1c7;
-  --muted: #a4a69e;
+  --muted: #b1b3ba;
   --faint: #747870;
   --field: #111214;
   --accent-2-ink: #f3f2e9;
@@ -193,16 +194,16 @@
   --warn: #e7cc75;
   --warn-soft: rgba(118,90,0,.2);
   --warn-border: rgba(231,204,117,.32);
-  --info: #e8e44d;
-  --info-soft: #1a1b0f;
+  --info: #92c9ff;
+  --info-soft: #1a2938;
   --danger: #f0a097;
   --danger-soft: rgba(179,38,30,.22);
   --danger-border: rgba(240,160,151,.34);
 
-  --focus: #e8e44d;
+  --focus: #81bdff;
   --chart-grid: rgba(243,242,233,.13);
   --chart-1: #f3f2e9;
-  --chart-2: #e8e44d;
+  --chart-2: #79baff;
   --chart-3: #8b8f89;
   --chart-4: #4f5550;
   --stage: #030404;
@@ -219,13 +220,13 @@
   --glass-bg: #111214;
   --sidebar-bg: #050606;
   --header-bg: #08090a;
-  --tag-bg: #e8e44d;
-  --tag-fg: #11110a;
+  --tag-bg: #283d51;
+  --tag-fg: #a5d2ff;
   --wallpaper-wash: rgba(8,9,10,.84);
   --button-bg: #f3f2e9;
   --button-fg: #111214;
-  --button-accent-bg: #e8e44d;
-  --button-accent-fg: #11110a;
+  --button-accent-bg: var(--accent);
+  --button-accent-fg: #081522;
 }
 
 /* 3. Reading sepia — the previous warm paper, now opt-in. */
@@ -374,4 +375,48 @@
   --sp-8: 50px;
   --sp-9: 68px;
   --fs-body: 17px;
+}
+
+/* Original signal palette, typography and square hardware controls. */
+:root[data-theme="signal"] {
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Noto Sans CJK SC", "HarmonyOS Sans SC", sans-serif;
+  --font-label: "Saira", var(--font-sans);
+  --font-mono: "Saira", "Cascadia Mono", Consolas, "Courier New", monospace;
+  --r-xs: 0px;
+  --r-sm: 0px;
+  --r-md: 0px;
+  --r-lg: 0px;
+  --r-xl: 0px;
+  --r-2xl: 0px;
+  --bg: #ffffff;
+  --bg-deep: #ffffff;
+  --paper-deep: #f4f4f1;
+  --surface-2: #f4f4f1;
+  --surface-3: #e8e8e3;
+  --text: #111111;
+  --ink: #111111;
+  --accent: #f2e500;
+  --accent-2: #111111;
+  --accent-contrast: #111111;
+  --accent-ink: #111111;
+  --accent-hover: #dfd400;
+  --accent-soft: #fbf7c7;
+  --accent-soft-2: #f7ef95;
+  --accent-border: #d7ca00;
+  --border: rgba(17,17,17,.18);
+  --border-strong: rgba(17,17,17,.68);
+  --muted: #666660;
+  --focus: #111111;
+  --chart-2: #d7ca00;
+  --nav-marker: #f2e500;
+  --tag-bg: #111111;
+  --tag-fg: #f2e500;
+  --button-accent-bg: #f2e500;
+  --button-accent-fg: #111111;
+}
+
+/* The Latin interface uses the host UI face. CJK player names still use the OS fallback. */
+:root[data-theme="signal"]:lang(en) {
+  --font-sans: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", sans-serif;
+  --font-label: "Saira", var(--font-sans);
 }

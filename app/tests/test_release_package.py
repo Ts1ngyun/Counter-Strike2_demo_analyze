@@ -22,7 +22,7 @@ def test_private_or_generated_files_excluded(relative):
 
 
 def test_release_identity_and_required_files():
-    assert APP_VERSION=='1.2.0'
+    assert APP_VERSION=='2.0.0-alpha.3'
     assert health()['version']==app.version==APP_VERSION
     frontend = packager.APP / 'frontend'
     package = json.loads((frontend / 'package.json').read_text(encoding='utf-8'))
@@ -45,3 +45,24 @@ def test_entrance_assets_and_frontend_checks_are_portable():
                  'frontend/public/fonts/caveat/OFL.txt',
                  'frontend/scripts/batch-smoke.mjs']:
         assert packager.included(packager.APP/name)
+
+
+def test_windows_app_window_and_default_browser(tmp_path):
+    from scripts.open_window import launch, URL
+    env = {'ProgramFiles': str(tmp_path / 'Program Files')}
+    seen = []
+    launch(env, seen.append, seen.append)
+    assert seen.pop() == URL
+    for product, exe in [('Google/Chrome', 'chrome.exe'), ('Microsoft/Edge', 'msedge.exe')]:
+        path = Path(env['ProgramFiles']) / product / 'Application' / exe
+        path.parent.mkdir(parents=True)
+        path.touch()
+        launch(env, seen.append, seen.append)
+        assert seen.pop()[:2] == [str(path), '--app=' + URL]
+
+    def blocked(args):
+        raise PermissionError()
+    launch(env, blocked, seen.append)
+    assert seen == [URL]
+    assert packager.included(packager.APP/'scripts/open_window.py')
+    assert 'PREPACKAGE_REVIEW.md' in packager.PREVIEW_DOCS

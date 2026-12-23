@@ -55,3 +55,21 @@ def put_annotation(jid:str,body:Annotation):
     with database() as con:
         con.execute('INSERT INTO annotations VALUES (:demo_hash,:version,:evidence_id,:label,:note,:starred,:updated_at) ON CONFLICT(demo_hash,version,evidence_id) DO UPDATE SET label=excluded.label,note=excluded.note,starred=excluded.starred,updated_at=excluded.updated_at',row)
     return row
+
+
+@router.get('/jobs/{jid}/first-shot-review')
+def first_shot_review(jid: str, player: str, side: Literal['both', 'T', 'CT'] = 'both', round_id: str | None = None):
+    from ..modules.combat_review.engagements import summarize
+    _, module = result(jid)
+    report = module.get('details', {}).get('first_shot_review')
+    if not report:
+        raise HTTPException(409, '当前结果没有首枪交火统计，请重新分析并启用交战复盘')
+    team = {'T': 2, 'CT': 3}.get(side)
+    rows = [row for row in report['players'].get(player, {}).get('episodes', [])
+            if (team is None or row['team'] == team) and (not round_id or row['round_id'] == round_id)]
+    moving = [r for r in rows if r['status'] == 'moving'][:3]
+    ready = next((r for r in rows if r['status'] == 'ready'), None)
+    unknown = next((r for r in rows if r['status'] not in ('ready','moving')), None)
+    examples = [*moving, *(r for r in (ready, unknown) if r is not None)]
+    return {**summarize(rows), 'gap_seconds': report['gap_seconds'], 'speed_margin': report['speed_margin'],
+            'examples': examples}

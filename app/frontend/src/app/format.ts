@@ -19,6 +19,8 @@ export type Metric = {
   parameter_snapshot?: Obj;
   evidence_refs?: string[];
   evidence_count?: number;
+  damage_sample?: {evidence_id: string; round_id: string; tick: number};
+  quantile_sample?: {evidence_id: string; round_id: string; tick: number};
   aggregation?: string;
   demo_count?: number;
   unavailable_demos?: number;
@@ -47,6 +49,7 @@ export type Result = {
   demo: Obj;
   players: Obj[];
   rounds: Obj[];
+  round_coverage?: {status: 'partial' | 'continuous' | 'unknown'; recorded: number; first?: number; last?: number; gaps?: number[][]};
   modules: Record<string, Obj>;
   config: {modules: string[]; parameters: Obj; players: string[]};
   performance: Obj;
@@ -192,6 +195,14 @@ export function phaseText(phase: string): string {
 export function exclusionText(reason: string | null | undefined): string {
   if (!reason) return tr('没有给出排除原因。', 'No exclusion reason was given.');
   return reasonText[reason] ? localized(reasonText[reason]) : tr('排除原因：' + reason + '。', 'Excluded: ' + reason + '.');
+}
+
+export function formatBytes(value: unknown): string {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return '—';
+  if (value < 1024) return value + ' B';
+  if (value < 1024 ** 2) return (value / 1024).toFixed(1) + ' KiB';
+  if (value < 1024 ** 3) return (value / 1024 ** 2).toFixed(1) + ' MiB';
+  return (value / 1024 ** 3).toFixed(2) + ' GiB';
 }
 
 export function formatNumber(value: number | null | undefined, digits = 2): string {

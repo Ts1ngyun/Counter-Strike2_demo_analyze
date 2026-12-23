@@ -346,3 +346,20 @@ def test_utility_conflict_is_visible_in_effect():
     effect = result['details']['flash_review'][0]['effects'][0]
     assert effect['team_conflict'] is True and effect['event_team'] == 2
     assert effect['relation'] == 'teammate'
+
+def test_missing_detonation_input_keeps_side_incidents_unknown():
+    ctx = Context([blind()])
+    ctx.meta['event_inventory']['requested'] = ['player_blind']
+    metrics = analyze(ctx, {}, None, lambda *args: None)['metrics']
+    incidents = [m for m in metrics if m['scope']['player_id'] == '1' and m['metric_id'] == 'teammate_flash_incidents']
+    assert len(incidents) == 2 and all(m['value'] is None and m['quality'] == 'unknown' for m in incidents)
+
+
+def test_unknown_victim_team_preserves_side_duration_denominator_and_known_incident():
+    result = run([det(), blind(), det('det:2', tick=201, entity=22),
+                  blind('blind:2', tick=201, entity=22, victim_team=None)])
+    metrics = {m['metric_id']: m for m in result['metrics'] if m['scope'] == {'player_id': '1', 'team': 2}}
+    duration = metrics['teammate_blind_seconds']
+    assert (duration['eligible_count'], duration['evaluated_count'], duration['unknown_count']) == (2, 1, 1)
+    incidents = metrics['teammate_flash_incidents']
+    assert (incidents['value'], incidents['quality'], incidents['unknown_count']) == (1, 'estimated', 1)

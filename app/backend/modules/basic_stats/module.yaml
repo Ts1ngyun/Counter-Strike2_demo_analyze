@@ -1,6 +1,6 @@
 {
   "id": "basic_stats",
-  "version": "1.4.3",
+  "version": "1.7.0",
   "contract_version": 1,
   "title": "基础比赛统计",
   "title_en": "Basic match stats",
@@ -54,7 +54,15 @@
     "multikill_2k",
     "multikill_3k",
     "multikill_4k",
-    "multikill_5k_plus"
+    "multikill_5k_plus",
+    "lab_kill_rating",
+    "lab_damage_rating",
+    "lab_survival_rating",
+    "lab_kast_rating",
+    "lab_multi_kill_rating",
+    "lab_swing_rating",
+    "lab_rating_3_raw",
+    "rating_3_estimate"
   ],
   "views": [
     "summary_cards",
